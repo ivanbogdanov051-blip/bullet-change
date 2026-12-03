@@ -41,6 +41,89 @@ function limb(from, to, t, mat) {
   return m;
 }
 
+// ------------------------------------------------------------
+//  FIRST-PERSON VIEW MODEL — the gun + both hands in front of the camera
+//  (rendered in its own scene on top of the world so it never clips walls)
+// ------------------------------------------------------------
+export class ViewModel {
+  constructor(color) {
+    this.scene = new THREE.Scene();
+    this.root = new THREE.Group();          // follows the camera
+    this.scene.add(this.root);
+    this.hold = new THREE.Group();          // bob / sway / recoil
+    this.root.add(this.hold);
+    this.base = new THREE.Vector3(0.2, -0.2, -0.56);
+    this.hold.scale.setScalar(0.5);
+    this.bodyMat = new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.1 });
+    this.handMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.35), roughness: 0.35 });
+    this.cuffMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(2.4), toneMapped: false });
+    const gun = makeGun(color);
+    this.gun = gun.group; this.muzzle = gun.muzzle; this.glow = gun.glow;
+    this.hold.add(this.gun);
+    // hands on the grip and the foregrip, arms coming in from below the screen
+    const rHand = new THREE.Vector3(0.02, -0.2, 0.05), lHand = new THREE.Vector3(-0.03, -0.17, -0.44);
+    const rSh = new THREE.Vector3(0.45, -0.9, 1.1), lSh = new THREE.Vector3(-0.85, -0.95, 0.4);
+    for (const [sh, h] of [[rSh, rHand], [lSh, lHand]]) {
+      this.hold.add(limb(sh, h, 0.2, this.bodyMat));
+      const d = new THREE.Vector3().subVectors(sh, h).normalize();
+      const cuff = limb(h.clone().addScaledVector(d, 0.12), h.clone().addScaledVector(d, 0.18), 0.215, this.cuffMat);
+      this.hold.add(cuff);
+      const hand = new THREE.Mesh(G('vhand', () => new THREE.SphereGeometry(0.12, 16, 12)), this.handMat);
+      hand.position.copy(h); this.hold.add(hand);
+    }
+    this.scene.add(new THREE.HemisphereLight(0xcfe3ff, 0x6b5a48, 1.3));
+    this.sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
+    this.scene.add(this.sun, this.sun.target);
+    this.phase = 0; this.kick = 0; this.sprintK = 0; this.dip = 0; this.awayK = 0; this.reloadK = 0;
+    this.sway = new THREE.Vector2(); this.swayV = new THREE.Vector2();
+    this.color = color;
+  }
+  setColor(color) {
+    if (color === this.color) return;
+    this.color = color;
+    this.bodyMat.color.set(color);
+    this.handMat.color.set(color).lerp(new THREE.Color('#ffffff'), 0.35);
+    this.cuffMat.color.set(color).multiplyScalar(2.4);
+  }
+  setGlow(color) { this.glow.color.set(color).multiplyScalar(3); }
+  fire(strength = 1) { this.kick = Math.min(0.35, this.kick + 0.12 * strength); }
+  look(dx, dy) { this.swayV.x += dx; this.swayV.y += dy; }
+  land(v) { this.dip = Math.min(0.12, this.dip + v * 0.004); }
+  // s: { camera, sunDir, speed, onGround, sprint, gunAway, reloading }
+  update(dt, s) {
+    const cam = s.camera;
+    this.root.position.copy(cam.position);
+    this.root.quaternion.copy(cam.quaternion);
+    this.sun.position.copy(cam.position).addScaledVector(s.sunDir, 10);
+    this.sun.target.position.copy(cam.position);
+    const k = s.onGround ? Math.min(1, s.speed / 8) : 0;
+    this.phase += dt * Math.min(s.speed, 30) * 1.15;
+    this.sprintK += ((s.sprint ? 1 : 0) - this.sprintK) * Math.min(1, dt * 10);
+    this.awayK += ((s.gunAway ? 1 : 0) - this.awayK) * Math.min(1, dt * 12);
+    this.reloadK += ((s.reloading ? 1 : 0) - this.reloadK) * Math.min(1, dt * 10);
+    this.kick = Math.max(0, this.kick - dt * 2.2);
+    this.dip = Math.max(0, this.dip - dt * 0.5);
+    // mouse sway springs back to center
+    this.sway.addScaledVector(this.swayV, 1);
+    this.swayV.set(0, 0);
+    this.sway.multiplyScalar(Math.exp(-dt * 9));
+    this.sway.clampScalar(-0.08, 0.08);
+    const bob = 0.022 * (1 + this.sprintK * 0.8);
+    const h = this.hold;
+    h.position.set(
+      this.base.x + Math.sin(this.phase) * bob * k - this.sway.x * 0.5 - this.sprintK * 0.05,
+      this.base.y - Math.abs(Math.cos(this.phase)) * bob * k + this.sway.y * 0.5 - this.dip - this.awayK * 0.5 - this.reloadK * 0.06 - this.sprintK * 0.04,
+      this.base.z + this.kick * 0.55,
+    );
+    h.rotation.set(
+      this.kick * 1.1 - this.sprintK * 0.35 - this.reloadK * 0.5 + this.sway.y * 1.5,
+      0.035 + this.sprintK * 0.55 + this.sway.x * 1.5,
+      Math.sin(this.phase * 0.5) * 0.02 * k + this.reloadK * 0.6 + this.sway.x * 1.2,
+    );
+    this.root.visible = s.visible;
+  }
+}
+
 export class Avatar {
   constructor(scene, color, name, isLocal = false) {
     this.scene = scene;

@@ -13,7 +13,7 @@ import { UPGRADES, RARITY, RARITY_ORDER, computeStats, rollChoices, highestRarit
 import { iconURL } from './icons.js';
 import { Net } from './net.js';
 import { Sfx } from './audio.js';
-import { Avatar, makeGun } from './avatar.js';
+import { Avatar, ViewModel, makeGun } from './avatar.js';
 
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -31,20 +31,20 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPrefer
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.15;
+renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-const FOG = new THREE.Color().setRGB(0.16, 0.075, 0.2);
-scene.fog = new THREE.FogExp2(FOG, 0.0034);
+const FOG = new THREE.Color().setRGB(0.56, 0.68, 0.84);
+scene.fog = new THREE.FogExp2(FOG, 0.0026);
 scene.background = FOG;
 const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 4000);
 camera.rotation.order = 'YXZ';
 
 // ---------------------------------------------------------------- sky
-const SUN_DIR = new V3(-0.62, 0.16, -0.77).normalize();
+const SUN_DIR = new V3(-0.5, 0.72, -0.48).normalize();
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
   uniforms: { sunDir: { value: SUN_DIR }, uTime: { value: 0 }, fogCol: { value: FOG } },
@@ -54,16 +54,13 @@ const skyMat = new THREE.ShaderMaterial({
   float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,45.164)))*43758.5453); }
   void main(){
     vec3 d = normalize(vDir); float h = d.y;
-    vec3 top = vec3(0.008,0.012,0.06), mid = vec3(0.07,0.035,0.16);
-    vec3 col = mix(mid, top, smoothstep(0.05, 0.55, h));
-    col = mix(fogCol, col, smoothstep(-0.02, 0.2, h));
+    vec3 top = vec3(0.09,0.26,0.72), mid = vec3(0.42,0.62,0.92);
+    vec3 col = mix(mid, top, smoothstep(0.0, 0.6, h));
+    col = mix(fogCol, col, smoothstep(-0.05, 0.12, h));
     float s = max(dot(d, sunDir), 0.0);
-    float nearH = 1.0 - smoothstep(0.0, 0.45, abs(h - 0.05));
-    col += vec3(1.0,0.42,0.18) * pow(s, 5.0) * 0.9 * nearH;
-    col += vec3(1.0,0.6,0.3) * pow(s, 60.0) * 1.6;
-    col += vec3(1.0,0.85,0.6) * smoothstep(0.9988, 0.9996, s) * 8.0;
-    vec3 sp = floor(d * 380.0); float st = hash(sp);
-    col += vec3(0.9,0.9,1.0) * step(0.9982, st) * smoothstep(0.12, 0.45, h) * (0.6 + 0.4*sin(uTime*3.0 + st*200.0)) * 1.5;
+    col += vec3(1.0,0.92,0.75) * pow(s, 8.0) * 0.35;
+    col += vec3(1.0,0.95,0.8) * pow(s, 90.0) * 1.2;
+    col += vec3(1.0,0.97,0.9) * smoothstep(0.9990, 0.9996, s) * 10.0;
     gl_FragColor = vec4(col, 1.0);
   }`,
 });
@@ -79,25 +76,31 @@ scene.add(sky);
 }
 
 // ---------------------------------------------------------------- lights
-const hemi = new THREE.HemisphereLight(0x8f7dff, 0x3a2030, 0.85);
+const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x6b5a48, 1.25);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xffa772, 3.4);
+const sun = new THREE.DirectionalLight(0xfff1dc, 3.3);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -50, right: 50, top: 50, bottom: -50, near: 1, far: 260 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
-const rim = new THREE.DirectionalLight(0x4a6cff, 0.9);
+const rim = new THREE.DirectionalLight(0x9fc4ff, 0.45);
 rim.position.set(0.6, 0.5, 0.7);
 scene.add(rim);
 
 // ---------------------------------------------------------------- post
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.6, 0.45, 0.92);
+// first-person gun + hands, drawn over the world (depth cleared) so it never clips into walls
+const vm = new ViewModel('#ffffff');
+vm.scene.environment = scene.environment;
+const vmPass = new RenderPass(vm.scene, camera);
+vmPass.clear = false; vmPass.clearDepth = true;
+composer.addPass(vmPass);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.35, 0.4, 0.95);
 composer.addPass(bloom);
 const finalPass = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uCA: { value: 0.0015 }, uVig: { value: 0.35 }, uDamage: { value: 0 }, uSpeed: { value: 0 }, uLow: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uCA: { value: 0.0015 }, uVig: { value: 0.22 }, uDamage: { value: 0 }, uSpeed: { value: 0 }, uLow: { value: 0 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
   fragmentShader: `
   uniform sampler2D tDiffuse; uniform float uTime,uCA,uVig,uDamage,uSpeed,uLow; varying vec2 vUv;
@@ -156,6 +159,7 @@ function brighten(c) { return '#' + new THREE.Color(c).lerp(new THREE.Color('#ff
 
 const saved = JSON.parse(localStorage.getItem('bc_profile') || '{}');
 const me = makeEntity('p' + Math.random().toString(36).slice(2, 10), saved.name || 'Player' + ((Math.random() * 900 + 100) | 0), saved.color || COLORS[(Math.random() * 8) | 0]);
+me.avatar.inner.visible = false; // first person: hide own body (others still see it)
 const others = new Map();
 const bots = [];
 let botSeq = 0;
@@ -178,7 +182,7 @@ function colorOf(id) { const e = entityById(id); return e ? e.color : '#fff'; }
 
 // ---------------------------------------------------------------- input
 const keys = {};
-let mouseDown = false, locked = false, jumpPressed = false;
+let mouseDown = false, locked = false, jumpPressed = false, sprintOn = false;
 addEventListener('keydown', (e) => {
   if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
   if (e.code === 'Tab') { e.preventDefault(); $('scoreboard').classList.remove('hidden'); renderScoreboard(); }
@@ -186,6 +190,7 @@ addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (!inGame) return;
   if (e.code === 'Space') jumpPressed = true;
+  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') sprintOn = !sprintOn; // tap to toggle run / walk
   if (e.code === 'KeyR') startReload(me);
   if (e.code === 'KeyQ') throwGun(me, aimDirFromMuzzle());
   if (e.code === 'KeyE') dash(me);
@@ -199,6 +204,7 @@ addEventListener('mousemove', (e) => {
   if (!locked || !me.alive) return;
   const s = 0.0022 * sens;
   me.yaw -= e.movementX * s;
+  vm.look(e.movementX * s * 0.6, e.movementY * s * 0.6);
   me.pitch = clamp(me.pitch - e.movementY * s, -1.45, 1.45);
 });
 canvas.addEventListener('click', () => { if (inGame && !locked) canvas.requestPointerLock()?.catch?.(() => {}); });
@@ -258,7 +264,7 @@ function startGame() {
   quality = $('quality').value;
   sens = parseFloat($('sens').value) || 1;
   localStorage.setItem('bc_profile', JSON.stringify({ name: me.name, color: me.color, quality, sens }));
-  me.avatar.setColor(me.color); me.avatar.setInfo(me.name, me.hp, me.stats.maxHp);
+  me.avatar.setColor(me.color); me.avatar.setInfo(me.name, me.hp, me.stats.maxHp); vm.setColor(me.color);
   me.bulletColor = brighten(me.color);
   applyQuality();
   $('menu').classList.add('hidden');
@@ -284,6 +290,7 @@ function applyStats(e) {
   const hr = highestRarity(e.upgrades);
   e.glow = hr >= 0 ? RARITY[RARITY_ORDER[hr]].color : e.color;
   e.avatar.setGlow(e.glow);
+  if (e === me) vm.setGlow(e.glow);
 }
 function spawnEntity(e) {
   e.pos.copy(world.randomSpawn());
@@ -294,6 +301,7 @@ function spawnEntity(e) {
   e.ammo = e.stats.mag; e.reload = 0; e.fireCd = 0; e.magShot = 0; e.spawnProt = 2; e.burn = e.slow = null;
   e.lastAttacker = null; e.slamming = false; e.gunAway = 0;
   e.yaw = Math.random() * Math.PI * 2; e.pitch = 0;
+  if (e === me) sprintOn = false;
   e.avatar.setVisible(true);
   fx.spawnBeam(e.pos, e.color);
   if (e === me) { sfx.spawn(); $('death').classList.add('hidden'); }
@@ -413,7 +421,7 @@ function computeAim() {
   }
   aimPt.copy(aimOrigin).addScaledVector(aimDir, Math.max(best, 4));
 }
-function muzzlePos(e) { return e.avatar.muzzle.getWorldPosition(new V3()); }
+function muzzlePos(e) { return (e === me && me.alive ? vm.muzzle : e.avatar.muzzle).getWorldPosition(new V3()); }
 function aimDirFromMuzzle() {
   const m = muzzlePos(me);
   const d = aimPt.clone().sub(m);
@@ -810,6 +818,7 @@ function shoot(e, origin, dir) {
   const heavy = clamp(Math.sqrt(st.dmg / 18), 0.8, 2);
   fx.muzzle(origin, dir, e.bulletColor, Math.min(2, 0.8 + st.size * 0.2));
   e.avatar.fire(heavy);
+  if (e === me) vm.fire(heavy);
   if (e === me) { sfx.shoot(0.7, heavy); me.pitch = Math.min(1.45, me.pitch + 0.004 * heavy); recoilKick = Math.min(1, recoilKick + 0.25); }
   else sfx.shoot(0.6 * hearVol(origin), heavy);
 }
@@ -934,7 +943,7 @@ function handleMoveEvents(e, ev) {
       if (e === me) sfx.slam();
     } else if (ev.landV > 13) {
       fx.landDust(e.pos, Math.min(2, ev.landV / 15));
-      if (e === me) { sfx.land(Math.min(1, ev.landV / 25)); fx.shake = Math.max(fx.shake, Math.min(0.4, ev.landV / 80)); }
+      if (e === me) { vm.land(ev.landV); sfx.land(Math.min(1, ev.landV / 25)); fx.shake = Math.max(fx.shake, Math.min(0.4, ev.landV / 80)); }
     }
   }
 }
@@ -956,7 +965,8 @@ function updateMe(dt) {
   if (keys.KeyD || keys.ArrowRight) wishVec.add(r);
   if (keys.KeyA || keys.ArrowLeft) wishVec.sub(r);
   if (wishVec.lengthSq() > 0) wishVec.normalize();
-  const ev = physics(me, dt, wishVec.x, wishVec.z, keys.ShiftLeft || keys.ShiftRight, jumpPressed, keys.Space);
+  const ev = physics(me, dt, wishVec.x, wishVec.z, sprintOn, jumpPressed, keys.Space);
+  if (me.exhausted) sprintOn = false; // out of stamina: back to walking
   jumpPressed = false;
   handleMoveEvents(me, ev);
   me.still = wishVec.lengthSq() === 0 && me.onGround ? me.still + dt : 0;
@@ -1169,14 +1179,14 @@ function updateOthers(dt) {
 }
 
 // ---------------------------------------------------------------- camera
-let camDist = 3.5, fovCur = 75, camT = 0;
+let headBob = 0, fovCur = 75, camT = 0;
 const camTmp = new V3();
 function updateCamera(dt) {
   camT += dt;
   if (!inGame) {
     const a = camT * 0.05;
-    camera.position.set(Math.cos(a) * 150, 105 + Math.sin(camT * 0.2) * 8, Math.sin(a) * 150);
-    camera.lookAt(0, 62, 0);
+    camera.position.set(Math.cos(a) * 150, 175 + Math.sin(camT * 0.2) * 8, Math.sin(a) * 150);
+    camera.lookAt(0, 140, 0);
     return;
   }
   if (!me.alive) {
@@ -1187,20 +1197,12 @@ function updateCamera(dt) {
     return;
   }
   const s = me.scale;
-  const head = new V3(me.pos.x, me.pos.y + 1.6 * s, me.pos.z);
-  const cp = Math.cos(me.pitch), sp = Math.sin(me.pitch);
-  const fwd = new V3(-Math.sin(me.yaw) * cp, sp, -Math.cos(me.yaw) * cp);
-  const right = new V3(Math.cos(me.yaw), 0, -Math.sin(me.yaw));
-  const back = 3.4 * (0.6 + 0.4 * s) + (me.sprinting ? 0.7 : 0);
-  const desired = head.clone().addScaledVector(right, 0.85 * Math.max(0.8, s)).addScaledVector(UP, 0.3 * s).addScaledVector(fwd, -back);
-  const dir = desired.clone().sub(head);
-  const len = dir.length(); dir.divideScalar(len);
-  const h = world.raycast(head, dir, len + 0.3);
-  const d = h ? Math.max(0.3, h.t - 0.3) : len;
-  camDist = d < camDist ? d : camDist + (d - camDist) * (1 - Math.exp(-6 * dt));
-  camera.position.copy(head).addScaledVector(dir, camDist);
+  // first person: eyes at head height, small walk bob
+  const k = me.onGround ? Math.min(1, me.moveSpeed / 8) : 0;
+  headBob += dt * Math.min(me.moveSpeed, 30) * 1.15;
+  camera.position.set(me.pos.x, me.pos.y + 1.68 * s + Math.abs(Math.cos(headBob)) * 0.05 * k - vm.dip * 0.6, me.pos.z);
   recoilKick = Math.max(0, recoilKick - dt * 5);
-  camera.rotation.set(me.pitch + recoilKick * 0.02, me.yaw, 0);
+  camera.rotation.set(me.pitch + recoilKick * 0.02, me.yaw, Math.sin(headBob * 0.5) * 0.004 * k);
   const sh = fx.shake * fx.shake;
   if (sh > 0) {
     camera.position.x += (Math.random() - 0.5) * sh * 0.6;
@@ -1415,7 +1417,7 @@ addEventListener('resize', onResize);
 let last = performance.now(), mmT = 0;
 function frame(t) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (t - last) / 1000);
+  const dt = clamp((t - last) / 1000, 0, 0.05); // rAF time can be older than performance.now()
   last = t;
   // targets this frame
   targets = [];
@@ -1437,6 +1439,7 @@ function frame(t) {
   }
   updateCamera(dt);
   camera.updateMatrixWorld();
+  vm.update(dt, { camera, sunDir: SUN_DIR, speed: me.moveSpeed, onGround: me.onGround, sprint: me.sprinting, gunAway: me.gunAway > 0, reloading: me.reload > 0, visible: inGame && me.alive });
   if (inGame && me.alive) computeAim();
   updateBullets(dt);
   updateThrown(dt);
@@ -1445,10 +1448,10 @@ function frame(t) {
   world.update(dt);
   fx.update(dt);
   // ambient embers
-  if (Math.random() < 0.6 * fx.q) {
+  if (Math.random() < 0.3 * fx.q) {
     const c = camera.position;
     fx.glow.spawn(c.x + rand(-40, 40), c.y + rand(-15, 10), c.z + rand(-40, 40), rand(-0.5, 0.5), rand(0.2, 0.8), rand(-0.5, 0.5),
-      rand(1, 2), rand(0.4, 0.8), rand(0.6, 1.4), rand(0.08, 0.18), rand(3, 6), 0, 0, 0);
+      rand(0.9, 1.1), rand(0.9, 1.0), rand(0.8, 0.95), rand(0.06, 0.12), rand(3, 6), 0, 0, 0);
   }
   // sun follows the action
   const focus = inGame ? (me.alive ? me.pos : deathPos || me.pos) : new V3();
@@ -1468,5 +1471,5 @@ function frame(t) {
 }
 
 buildMenu();
-window.__game = { me, bots, others, bullets, shoot, onKill, pickUpgrade, applyStats, explodeAt, throwGun, killEntity, UPGRADES };
+window.__game = { vm, me, bots, others, bullets, shoot, onKill, pickUpgrade, applyStats, explodeAt, throwGun, killEntity, UPGRADES };
 requestAnimationFrame(frame);

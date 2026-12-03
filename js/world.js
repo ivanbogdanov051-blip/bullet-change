@@ -24,10 +24,10 @@ function tex(c, srgb = true) {
 }
 
 const STYLES = [
-  { base: '#1b2233', slab: '#0e121b', glassA: '#34507e', glassB: '#0d1424', lit: 0.36, lights: ['#ffd08a', '#ffe7b0', '#ffb35c', '#bfe3ff'], pad: 5, padTop: 6 },
-  { base: '#2b2830', slab: '#18161c', glassA: '#4b3f66', glassB: '#120f19', lit: 0.3, lights: ['#ff9de2', '#ffd08a', '#9ad7ff'], pad: 8, padTop: 8 },
-  { base: '#0f262b', slab: '#08171a', glassA: '#226070', glassB: '#08151a', lit: 0.42, lights: ['#7df9ff', '#b5fff0', '#ffe7b0'], pad: 3, padTop: 4 },
-  { base: '#2d1f1a', slab: '#1a110d', glassA: '#6a4a36', glassB: '#160d09', lit: 0.33, lights: ['#ffcf7a', '#ffa860', '#fff0c8'], pad: 6, padTop: 7 },
+  { base: '#8a95a6', slab: '#59616e', glassA: '#b4d6f5', glassB: '#2f5b8f', lit: 0.12, lights: ['#ffe7b0', '#fff4d6'], pad: 5, padTop: 6 },
+  { base: '#c2ae93', slab: '#85725c', glassA: '#a3c3e0', glassB: '#33475e', lit: 0.1, lights: ['#ffe7b0', '#fff4d6'], pad: 8, padTop: 8 },
+  { base: '#76979a', slab: '#45605f', glassA: '#b0eeea', glassB: '#1f5f66', lit: 0.12, lights: ['#e8fff8', '#fff4d6'], pad: 3, padTop: 4 },
+  { base: '#a8644d', slab: '#683f31', glassA: '#b8d2ea', glassB: '#2c3c50', lit: 0.1, lights: ['#ffe7b0', '#fff4d6'], pad: 6, padTop: 7 },
 ];
 
 function facadeTextures(seed, st) {
@@ -156,7 +156,7 @@ export class World {
     this._q = [];
     this.roofs = [];
     this.towers = [];
-    this.killY = 32;
+    this.killY = 92; // roofs are ~140 high: fall into the clouds and you're out
     this.time = 0;
     this.build();
   }
@@ -252,7 +252,7 @@ export class World {
     const scene = this.scene, r = mulberry32(1337);
     const facades = STYLES.map((s, i) => facadeTextures(100 + i, s));
     this.sideMats = facades.map((f) => new THREE.MeshStandardMaterial({
-      map: f.map, emissiveMap: f.emissive, emissive: 0xffffff, emissiveIntensity: 1.7, roughness: 0.3, metalness: 0.6, envMapIntensity: 0.9,
+      map: f.map, emissiveMap: f.emissive, emissive: 0xffffff, emissiveIntensity: 0.3, roughness: 0.32, metalness: 0.35, envMapIntensity: 1.0,
     }));
     const roofMat = new THREE.MeshStandardMaterial({ map: roofTexture(), roughness: 0.92, metalness: 0.05, envMapIntensity: 0.35 });
     this.roofMat = roofMat;
@@ -266,7 +266,7 @@ export class World {
       red: new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 0.2, 0.15), toneMapped: false }),
     };
     this.blinkMat = mats.red;
-    NEON.forEach((c, i) => { mats['neon' + i] = new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(3.2), toneMapped: false }); });
+    NEON.forEach((c, i) => { mats['neon' + i] = new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(1.9), toneMapped: false }); });
     const geos = {};
     const add = (key, geo, x, y, z, ry = 0, rx = 0) => {
       const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, 0)), new THREE.Vector3(1, 1, 1));
@@ -279,7 +279,7 @@ export class World {
     const cyl = (rt, rb, h, s = 12) => new THREE.CylinderGeometry(rt, rb, h, s);
 
     const N = 9, SP = 32, off = -((N - 1) * SP) / 2;
-    const BOTTOM = -80;
+    const BOTTOM = -80, LIFT = 80;
     const cells = [];
     this.bounds = { min: off - SP, max: -off + SP };
     for (let i = 0; i < N; i++) {
@@ -289,7 +289,7 @@ export class World {
         const w = 21 + r() * 6, d = 21 + r() * 6;
         const center = Math.abs(i - 4) <= 1 && Math.abs(j - 4) <= 1;
         const tall = !center && r() < 0.13;
-        const top = tall ? 88 + r() * 70 : 60 + [-2, 0, 0, 0, 2, 2, 4][(r() * 7) | 0];
+        const top = LIFT + (tall ? 88 + r() * 70 : 60 + [-2, 0, 0, 0, 2, 2, 4][(r() * 7) | 0]);
         const style = (r() * STYLES.length) | 0;
         const neon = (r() * NEON.length) | 0;
         cells[i][j] = { cx, cz, w, d, top, tall, i, j, neon };
@@ -510,7 +510,7 @@ export class World {
     for (let k = 0; k < 340; k++) {
       const a = r() * Math.PI * 2, rad = 190 + r() * 520;
       const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
-      const w = 14 + r() * 30, d = 14 + r() * 30, h = 70 + Math.pow(r(), 2) * 280 + rad * 0.08;
+      const w = 14 + r() * 30, d = 14 + r() * 30, h = 150 + Math.pow(r(), 2) * 300 + rad * 0.08;
       const g = new THREE.BoxGeometry(w, h + 80, d);
       boxUV(g, w, h + 80, d, 48, 8, r(), r());
       g.translate(x, h / 2 - 40, z);
@@ -525,7 +525,7 @@ export class World {
     // ---- clouds sea below the roofs ----
     const ct = cloudTexture();
     this.clouds = [];
-    const layers = [[47, 0.55, '#d79ad0'], [40, 0.75, '#b77fb8'], [32, 0.95, '#8a5f9e'], [22, 1, '#5c3f7a']];
+    const layers = [[104, 0.6, '#ffffff'], [94, 0.8, '#f1f5fb'], [80, 0.95, '#dde7f3'], [62, 1, '#c6d5e8']];
     for (const [y, op, col] of layers) {
       const t = ct.clone(); t.needsUpdate = true; t.repeat.set(5, 5);
       const m = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), new THREE.MeshBasicMaterial({ map: t, color: col, transparent: true, opacity: op, depthWrite: false, fog: true }));
@@ -534,8 +534,8 @@ export class World {
       this.clouds.push(m);
     }
     // solid haze floor
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: '#3a2552', fog: true }));
-    floor.rotation.x = -Math.PI / 2; floor.position.y = 10; scene.add(floor);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: '#b9cbe0', fog: true }));
+    floor.rotation.x = -Math.PI / 2; floor.position.y = 40; scene.add(floor);
   }
 
   update(dt) {

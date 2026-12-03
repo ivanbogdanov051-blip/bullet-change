@@ -4,7 +4,7 @@
 //  everything. If the host leaves, the remaining players race to
 //  claim the id again (automatic host migration). No codes needed.
 // ============================================================
-const HOST_ID = 'bulletchange-rooftop-ffa-v1-host';
+const HOST_ID = 'bulletchange-rooftop-ffa-v2-host';
 
 export class Net {
   constructor(onMessage, onStatus) {

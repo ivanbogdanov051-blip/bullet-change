@@ -11,7 +11,7 @@ Die and you lose them all. Fall off a roof and you die.
 | Key | Action |
 | --- | --- |
 | WASD | move |
-| Shift | sprint (fast, with speed effects, uses stamina) |
+| Shift | tap to switch between running and walking (running is fast, uses stamina) |
 | Space | jump (hold to glide if you have a glide upgrade) |
 | Mouse / Left click | aim / shoot |
 | R | reload |
