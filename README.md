@@ -1,0 +1,69 @@
+# BULLET CHANGE — Rooftop Free-For-All
+
+A 3D multiplayer browser shooter on the roofs of a neon skyscraper city.
+Every kill lets you pick **1 of 3 random gun upgrades** (239 upgrades, 6 rarities).
+Die and you lose them all. Fall off a roof and you die.
+
+**No install, no codes.** Open the page and you are in the one public lobby with everyone else.
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| WASD | move |
+| Shift | sprint (fast, with speed effects, uses stamina) |
+| Space | jump (hold to glide if you have a glide upgrade) |
+| Mouse / Left click | aim / shoot |
+| R | reload |
+| 1 / 2 / 3 | pick an upgrade after a kill |
+| Q | throw your gun (needs a throw upgrade) |
+| E | dash (needs a dash upgrade) |
+| C | ground-pound in mid-air (needs a slam upgrade) |
+| Tab | scoreboard |
+
+## How multiplayer works
+
+It uses [PeerJS](https://peerjs.com) (WebRTC) with the free public PeerJS signalling server:
+
+- The first player to open the page claims a fixed "host" id and relays game messages for everyone.
+- Everyone after that connects to that host automatically. There are no room codes.
+- If the host leaves, the remaining players race to become the new host (host migration).
+- While fewer than 4 people are online, the host adds bots so there is always someone to shoot.
+
+There is no game server to run: it is a static website. Some strict networks (corporate or school firewalls, some mobile carriers) block WebRTC without a TURN relay.
+
+## Run it locally
+
+ES modules do not load from `file://`, so start any static server in this folder:
+
+```bash
+npx serve .
+# or
+python -m http.server 8000
+```
+
+Then open http://localhost:8000 (open it in 2 tabs to test multiplayer).
+
+## Publish on GitHub Pages
+
+1. Create an empty repository on github.com (for example `bullet-change`).
+2. Push this folder:
+   ```bash
+   git remote add origin https://github.com/<your-username>/bullet-change.git
+   git branch -M main
+   git push -u origin main
+   ```
+3. On GitHub, go to **Settings → Pages**, set **Source: Deploy from a branch**, choose **main** and **/ (root)**, then save.
+4. After about a minute the game is live at `https://<your-username>.github.io/bullet-change/`.
+
+## Files
+
+- `index.html`, `css/style.css`: page, HUD and menu
+- `js/main.js`: game loop, physics, combat, bots, HUD
+- `js/world.js`: procedural city (same seed for everyone) and collision
+- `js/fx.js`: particles, explosions, debris, lights, lightning, black holes
+- `js/avatar.js`: square-body, round-head characters holding the gun with both hands
+- `js/upgrades.js`: all 239 upgrades and the stat system
+- `js/icons.js`: hand-drawn canvas icons for upgrades (no emoji)
+- `js/net.js`: PeerJS lobby, relay and host migration
+- `js/audio.js`: synthesized sound effects

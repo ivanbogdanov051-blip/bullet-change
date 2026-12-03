@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Crect x=%2215%22 y=%2240%22 width=%2270%22 height=%2255%22 rx=%228%22 fill=%22%23ff2bd6%22/%3E%3Ccircle cx=%2250%22 cy=%2224%22 r=%2220%22 fill=%22%2300f0ff%22/%3E%3C/svg%3E">
+  <title>Bullet Change — Rooftop Free-For-All</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- ================= HUD ================= -->
+  <div id="hud" class="hidden">
+    <div id="netStatus"><span id="netDot" class="dot"></span><span id="netText"></span><span id="netCount"></span><span id="kd"></span></div>
+    <canvas id="minimap" width="170" height="170"></canvas>
+    <div id="killfeed"></div>
+    <div id="announce"></div>
+    <div id="crosshair"><i></i><i></i><i></i><i></i><b></b></div>
+    <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
+    <div id="dmgDir"><svg viewBox="0 0 100 40"><path d="M10 38 Q50 -6 90 38 Q50 14 10 38z" fill="#ff3b3b"/></svg></div>
+    <div id="dmgLayer"></div>
+
+    <div id="bottomLeft">
+      <div class="bar" id="hpBar">
+        <svg class="bi" viewBox="0 0 100 100"><path d="M50 88C10 62 8 24 30 20c10-2 17 5 20 12 3-7 10-14 20-12 22 4 20 42-20 68z" fill="#ff4d6d"/><ellipse cx="33" cy="34" rx="7" ry="5" fill="#fff" opacity=".6" transform="rotate(-35 33 34)"/></svg>
+        <div class="track"><div class="fill" id="hpFill"></div><span id="hpText">100 / 100</span></div>
+      </div>
+      <div class="bar" id="stBar">
+        <svg class="bi" viewBox="0 0 100 100"><path d="M58 6 22 56h24l-8 40 40-56H54l10-34z" fill="#ffd23f"/></svg>
+        <div class="track thin"><div class="fill" id="stFill"></div></div>
+      </div>
+    </div>
+
+    <div id="bottomRight">
+      <div id="abilities"></div>
+      <div id="ammo">
+        <svg class="bi" viewBox="0 0 100 100"><g transform="rotate(35 50 50)"><path d="M40 86V40q0-22 10-30 10 8 10 30v46z" fill="#ffd27a"/><rect x="38" y="78" width="24" height="12" fill="#c9922f"/></g></svg>
+        <span id="ammoNum">14</span><small id="ammoMax">/ 14</small>
+      </div>
+      <div id="reloadBar"><div id="reloadFill"></div></div>
+    </div>
+
+    <div id="owned"></div>
+    <div id="choices"></div>
+    <div id="scoreboard" class="hidden"></div>
+    <div id="death" class="hidden"></div>
+    <div id="clickToPlay" class="hidden"><div>CLICK TO RESUME</div><small>Esc frees the mouse · Tab = scoreboard</small></div>
+  </div>
+
+  <!-- ================= MENU ================= -->
+  <div id="menu">
+    <div class="menuInner">
+      <div class="logo">
+        <span class="l1">BULLET</span><span class="l2">CHANGE</span>
+        <div class="tag">rooftop free-for-all · every kill changes your gun</div>
+      </div>
+      <div class="panel">
+        <label>Name</label>
+        <input id="nameInput" maxlength="16" autocomplete="off" spellcheck="false">
+        <label>Color</label>
+        <div id="swatches"></div>
+        <div class="row">
+          <div><label>Graphics</label>
+            <select id="quality"><option value="high">High (bloom + shadows)</option><option value="medium">Medium</option><option value="low">Low (fast)</option></select>
+          </div>
+          <div><label>Mouse sensitivity</label><input id="sens" type="range" min="0.2" max="3" step="0.05"></div>
+        </div>
+        <button id="playBtn">PLAY</button>
+        <div class="note">One public lobby · no codes · just jump in</div>
+      </div>
+      <div class="controls">
+        <div><kbd>WASD</kbd> move</div><div><kbd>Shift</kbd> sprint (uses stamina)</div><div><kbd>Space</kbd> jump</div>
+        <div><kbd>Mouse</kbd> aim · <kbd>LMB</kbd> shoot</div><div><kbd>R</kbd> reload</div><div><kbd>1 2 3</kbd> pick upgrade</div>
+        <div><kbd>Q</kbd> <kbd>E</kbd> <kbd>C</kbd> abilities (unlocked by upgrades)</div><div><kbd>Tab</kbd> scoreboard</div>
+      </div>
+      <div class="galleryTitle"><b id="upCount">200</b> upgrades to discover — lose them all when you die</div>
+      <div id="gallery"></div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

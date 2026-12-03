@@ -1,0 +1,74 @@
+// ============================================================
+//  AUDIO — every sound is synthesized live with WebAudio
+// ============================================================
+export class Sfx {
+  constructor() { this.ctx = null; this.vol = 0.5; }
+  init() {
+    if (this.ctx) { this.ctx.resume(); return; }
+    const C = (this.ctx = new (window.AudioContext || window.webkitAudioContext)());
+    this.master = C.createGain(); this.master.gain.value = this.vol;
+    const comp = C.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 6;
+    this.master.connect(comp); comp.connect(C.destination);
+    const len = C.sampleRate * 1.5;
+    this.noiseBuf = C.createBuffer(1, len, C.sampleRate);
+    const d = this.noiseBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  }
+  get ok() { return !!this.ctx && this.ctx.state === 'running'; }
+  env(g, t, a, peak, dur) {
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + a);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  }
+  tone(type, f0, f1, dur, vol, delay = 0) {
+    if (!this.ok) return;
+    const C = this.ctx, t = C.currentTime + delay;
+    const o = C.createOscillator(), g = C.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    this.env(g, t, 0.005, vol, dur);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.05);
+  }
+  noise(dur, vol, freq, type = 'lowpass', f1 = null, q = 1, delay = 0) {
+    if (!this.ok) return;
+    const C = this.ctx, t = C.currentTime + delay;
+    const s = C.createBufferSource(); s.buffer = this.noiseBuf;
+    s.playbackRate.value = 0.8 + Math.random() * 0.4;
+    const f = C.createBiquadFilter(); f.type = type; f.Q.value = q;
+    f.frequency.setValueAtTime(freq, t);
+    if (f1) f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = C.createGain(); this.env(g, t, 0.004, vol, dur);
+    s.connect(f); f.connect(g); g.connect(this.master);
+    s.start(t, Math.random()); s.stop(t + dur + 0.05);
+  }
+  shoot(v = 1, heavy = 1) {
+    const p = 0.85 + Math.random() * 0.3;
+    this.noise(0.12 * heavy, 0.5 * v, 4000 * p, 'lowpass', 400, 0.7);
+    this.tone('square', 900 * p / heavy, 120, 0.09 * heavy, 0.12 * v);
+    this.tone('sine', 160 / heavy, 40, 0.12 * heavy, 0.35 * v);
+  }
+  boom(v = 1, size = 1) {
+    this.noise(0.6 + size * 0.1, 0.9 * v, 1800, 'lowpass', 60, 0.8);
+    this.tone('sine', 90, 25, 0.6, 0.8 * v);
+    this.tone('triangle', 200, 40, 0.25, 0.3 * v);
+  }
+  hit(crit) {
+    this.tone('square', crit ? 1800 : 1200, crit ? 2400 : 900, 0.06, 0.12);
+    if (crit) this.tone('sine', 2600, 3200, 0.1, 0.12, 0.03);
+  }
+  hurt() { this.noise(0.15, 0.4, 900, 'bandpass', 300, 2); this.tone('sawtooth', 220, 90, 0.15, 0.12); }
+  kill() { [660, 880, 1320].forEach((f, i) => this.tone('triangle', f, f * 1.01, 0.18, 0.18, i * 0.06)); }
+  jump() { this.tone('sine', 300, 650, 0.12, 0.12); this.noise(0.1, 0.08, 2000, 'highpass'); }
+  airJump() { this.tone('sine', 500, 1100, 0.15, 0.13); this.noise(0.15, 0.1, 3000, 'bandpass', 6000, 2); }
+  land(k = 1) { this.noise(0.12, 0.2 * k, 500, 'lowpass', 100); }
+  dash() { this.noise(0.3, 0.35, 600, 'bandpass', 4000, 1.5); this.tone('sawtooth', 200, 800, 0.2, 0.08); }
+  pick(r = 0) { [523, 659, 784, 1046, 1318, 1568].slice(0, 3 + r).forEach((f, i) => this.tone('triangle', f, f, 0.16, 0.14, i * 0.05)); }
+  death() { this.tone('sawtooth', 400, 60, 0.6, 0.2); this.noise(0.5, 0.4, 1500, 'lowpass', 100); }
+  reload() { this.tone('square', 300, 280, 0.04, 0.06); this.tone('square', 500, 480, 0.04, 0.06, 0.12); }
+  empty() { this.tone('square', 180, 160, 0.04, 0.08); }
+  zap() { this.noise(0.18, 0.25, 3000, 'bandpass', 8000, 4); this.tone('sawtooth', 1500, 300, 0.15, 0.08); }
+  throwSnd() { this.noise(0.35, 0.25, 800, 'bandpass', 2500, 2); }
+  slam() { this.tone('sine', 120, 30, 0.5, 0.6); this.noise(0.4, 0.6, 900, 'lowpass', 80); }
+  hole() { this.tone('sine', 200, 30, 1.2, 0.35); this.noise(1.2, 0.2, 400, 'lowpass', 60); }
+  spawn() { this.tone('sine', 300, 1200, 0.35, 0.15); this.tone('triangle', 600, 2400, 0.35, 0.08, 0.05); }
+  click() { this.tone('square', 800, 800, 0.03, 0.06); }
+}
