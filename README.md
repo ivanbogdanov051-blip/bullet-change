@@ -12,9 +12,9 @@ Die and you lose them all. Fall off a roof and you die.
 | --- | --- |
 | WASD | move |
 | Shift | tap to switch between running and walking (running is fast, uses stamina) |
-| Space | jump (hold to glide if you have a glide upgrade) |
+| Space | jump; press again in mid-air to double jump (hold to glide if you have a glide upgrade) |
 | Mouse / Left click | look / shoot |
-| Right click (hold) | zoom in to aim (tighter shots) |
+| Right click | hold to zoom in (tighter shots); a quick click toggles zoom on and off |
 | R | reload |
 | 1 / 2 / 3 | pick an upgrade after a kill |
 | Q | throw your gun (needs a throw upgrade) |

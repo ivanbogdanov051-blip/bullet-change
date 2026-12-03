@@ -103,7 +103,9 @@ rim.position.set(0.6, 0.5, 0.7);
 scene.add(rim);
 
 // ---------------------------------------------------------------- post
-const composer = new EffectComposer(renderer);
+// multisampled (MSAA) render target: smooth edges instead of jaggies
+const MSAA = renderer.capabilities.isWebGL2 ? 4 : 0;
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: MSAA }));
 composer.addPass(new RenderPass(scene, camera));
 // first-person gun + hands, drawn over the world (depth cleared) so it never clips into walls
 const vm = new ViewModel('#ffffff');
@@ -142,7 +144,7 @@ const finalPass = new ShaderPass({
     float pulse = uLow*(0.5+0.5*sin(uTime*6.0));
     float edge = smoothstep(0.22,0.8,r);
     col = mix(col, col*vec3(1.3,0.25,0.25)+vec3(0.12,0.0,0.0), clamp(uDamage+pulse*0.6,0.0,1.0)*edge);
-    col += (hash(vUv*vec2(1920.0,1080.0)+fract(uTime))-0.5)*0.02;
+    col += (hash(vUv*vec2(1920.0,1080.0)+fract(uTime))-0.5)*0.006;
     gl_FragColor = vec4(col,1.0);
   }`,
 });
@@ -174,7 +176,7 @@ sunAnchor.add(flare);
 scene.add(sunAnchor);
 
 // ---------------------------------------------------------------- systems
-const world = new World(scene);
+const world = new World(scene, matchMedia('(hover: none) and (pointer: coarse)').matches ? 'low' : 'high');
 const fx = new FX(scene, world, 'high');
 const sfx = new Sfx();
 const net = new Net(onMessage, onNetStatus);
@@ -226,6 +228,7 @@ function colorOf(id) { const e = entityById(id); return e ? e.color : '#fff'; }
 // ---------------------------------------------------------------- input
 const keys = {};
 let mouseDown = false, locked = false, jumpPressed = false, sprintOn = false, aiming = false, aimK = 0;
+let aimHold = false, aimToggle = false, aimDownT = 0; // right mouse: hold to zoom, quick click toggles zoom
 addEventListener('keydown', (e) => {
   if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
   if (e.code === 'Tab') { e.preventDefault(); $('scoreboard').classList.remove('hidden'); renderScoreboard(); }
@@ -241,10 +244,24 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') pickUpgrade(+e.code.slice(5) - 1);
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'Tab') $('scoreboard').classList.add('hidden'); });
-addEventListener('mousedown', (e) => { if (e.button === 0 && locked) mouseDown = true; if (e.button === 2 && locked) aiming = true; });
-addEventListener('mouseup', (e) => { if (e.button === 0) mouseDown = false; if (e.button === 2) aiming = false; });
+addEventListener('mousedown', (e) => {
+  if (!inGame) return;
+  if (e.button === 0 && locked) mouseDown = true;
+  if (e.button === 2) {
+    e.preventDefault();
+    if (aimToggle) { aimToggle = false; aimDownT = -1; } else { aimHold = true; aimDownT = performance.now(); }
+  }
+});
+addEventListener('mouseup', (e) => {
+  if (e.button === 0) mouseDown = false;
+  if (e.button === 2) {
+    if (aimHold && aimDownT > 0 && performance.now() - aimDownT < 200) aimToggle = true; // tap = stay zoomed (touchpads)
+    aimHold = false;
+  }
+});
 addEventListener('contextmenu', (e) => { if (inGame) e.preventDefault(); });
 addEventListener('mousemove', (e) => {
+  if (aimHold && !(e.buttons & 2)) aimHold = false; // missed mouseup
   if (!locked || !me.alive) return;
   const s = 0.0022 * sens * (camera.fov / 75); // slower look while zoomed
   me.yaw -= e.movementX * s;
@@ -255,7 +272,7 @@ canvas.addEventListener('click', () => { if (inGame && !locked) canvas.requestPo
 $('clickToPlay').addEventListener('click', () => { if (inGame) canvas.requestPointerLock()?.catch?.(() => {}); });
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
-  if (!locked) mouseDown = false;
+  if (!locked) { mouseDown = false; aimHold = false; aimToggle = false; }
   $('clickToPlay').classList.toggle('hidden', locked || !inGame);
 });
 // ---------------------------------------------------------------- touch controls
@@ -360,9 +377,12 @@ function setPR() {
 }
 function applyQuality() {
   const dpr = devicePixelRatio || 1;
-  basePR = quality === 'high' ? Math.min(dpr, touchMode ? 1.25 : 1.5) : quality === 'medium' ? Math.min(dpr, 1) : Math.min(dpr, 1) * 0.75;
+  basePR = quality === 'high' ? Math.min(dpr, touchMode ? 1.5 : 2) : quality === 'medium' ? Math.min(dpr, 1.25) : Math.min(dpr, 1);
   resScale = 1;
   renderer.setPixelRatio(basePR); composer.setPixelRatio(basePR); onResize();
+  const ns = quality === 'low' ? 0 : MSAA;
+  for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== ns) { t.samples = ns; t.dispose(); }
+  fxaa.enabled = ns === 0; // FXAA only when MSAA is off
   sun.castShadow = quality !== 'low';
   renderer.shadowMap.type = quality === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
   const ms = quality === 'high' ? 2048 : 1024;
@@ -378,7 +398,7 @@ function adaptResolution(rawMs, dt) {
   resT += dt;
   if (resT < 1.2) return;
   resT = 0;
-  if (frameMs > 21 && resScale > 0.5) { resScale = Math.max(0.5, resScale - 0.1); goodChecks = 0; setPR(); }
+  if (frameMs > 21 && resScale > 0.75) { resScale = Math.max(0.75, resScale - 0.05); goodChecks = 0; setPR(); }
   else if (frameMs < 17.8) { if (++goodChecks >= 4 && resScale < 1) { resScale = Math.min(1, resScale + 0.05); goodChecks = 0; setPR(); } }
   else goodChecks = 0;
 }
@@ -1084,11 +1104,12 @@ let recoilKick = 0;
 function updateMe(dt) {
   if (!me.alive) {
     me.respawnT -= dt;
+    aimToggle = aimHold = false;
     if (me.respawnT <= 0) spawnEntity(me);
     else $('deathTimer').textContent = Math.ceil(me.respawnT);
     return;
   }
-  const wantAim = aiming && me.gunAway <= 0 && me.reload <= 0;
+  const wantAim = (aiming || aimHold || aimToggle) && me.gunAway <= 0;
   if (wantAim) sprintOn = false;
   aimK += ((wantAim ? 1 : 0) - aimK) * Math.min(1, dt * 14);
   const f = new V3(-Math.sin(me.yaw), 0, -Math.cos(me.yaw)), r = new V3(Math.cos(me.yaw), 0, -Math.sin(me.yaw));
@@ -1354,7 +1375,7 @@ function updateCamera(dt) {
     camera.position.y += (Math.random() - 0.5) * sh * 0.6;
     camera.rotation.z += (Math.random() - 0.5) * sh * 0.05;
   }
-  const fovT = (75 + (me.sprinting ? 13 : 0) + me.dashFov * 12 + (me.slamming ? 10 : 0)) * (1 - 0.45 * aimK);
+  const fovT = (75 + (me.sprinting ? 13 : 0) + me.dashFov * 12 + (me.slamming ? 10 : 0)) * (1 - 0.55 * aimK);
   fovCur += (fovT - fovCur) * (1 - Math.exp(-8 * dt));
   if (Math.abs(camera.fov - fovCur) > 0.01) { camera.fov = fovCur; camera.updateProjectionMatrix(); }
 }

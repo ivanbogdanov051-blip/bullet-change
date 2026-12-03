@@ -30,56 +30,177 @@ const STYLES = [
   { base: '#a8644d', slab: '#683f31', glassA: '#b8d2ea', glassB: '#2c3c50', lit: 0.1, lights: ['#ffe7b0', '#fff4d6'], pad: 6, padTop: 7 },
 ];
 
-function facadeTextures(seed, st) {
+// tileable value noise (period = n cells) for procedural surface detail
+function makeNoise(seed, n) {
+  const r = mulberry32(seed), grid = new Float32Array(n * n).map(() => r());
+  const sm = (t) => t * t * (3 - 2 * t);
+  return (u, v) => {
+    const gx = u * n, gy = v * n, x0 = Math.floor(gx), y0 = Math.floor(gy), tx = sm(gx - x0), ty = sm(gy - y0);
+    const at = (i, j) => grid[((i % n) + n) % n + (((j % n) + n) % n) * n];
+    const a = at(x0, y0), b = at(x0 + 1, y0), c = at(x0, y0 + 1), d = at(x0 + 1, y0 + 1);
+    return a + (b - a) * tx + (c + (d - c) * tx - a - (b - a) * tx) * ty;
+  };
+}
+// height field (Float32Array S*S, 0..1) -> tangent-space normal map texture (wraps at edges)
+function normalTex(h, S, strength) {
+  const c = makeCanvas(S, S), g = c.getContext('2d'), img = g.createImageData(S, S), d = img.data;
+  for (let y = 0; y < S; y++) {
+    const yu = ((y - 1 + S) % S) * S, yd = ((y + 1) % S) * S, yc = y * S;
+    for (let x = 0; x < S; x++) {
+      const xl = (x - 1 + S) % S, xr = (x + 1) % S;
+      const dx = (h[yc + xr] - h[yc + xl]) * strength, dy = (h[yd + x] - h[yu + x]) * strength;
+      const l = 1 / Math.sqrt(dx * dx + dy * dy + 1), i = (yc + x) * 4;
+      d[i] = (-dx * l * 0.5 + 0.5) * 255; d[i + 1] = (dy * l * 0.5 + 0.5) * 255; d[i + 2] = (l * 0.5 + 0.5) * 255; d[i + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  return tex(c, false);
+}
+// rasterize a rect into a height field
+function hRect(h, S, x, y, w, hh, v) {
+  const x0 = Math.max(0, Math.round(x)), y0 = Math.max(0, Math.round(y)), x1 = Math.min(S, Math.round(x + w)), y1 = Math.min(S, Math.round(y + hh));
+  for (let j = y0; j < y1; j++) h.fill(v, j * S + x0, j * S + x1);
+}
+
+function facadeTextures(seed, st, S = 1024) {
   const r = mulberry32(seed);
-  const S = 512, C = 16, cell = S / C;
+  const C = 16, cell = S / C, k = S / 512;
+  const pad = st.pad * k, padTop = st.padTop * k, bot = 6 * k, fr = 1.5 * k;
   const mc = makeCanvas(S, S), ec = makeCanvas(S, S), oc = makeCanvas(S, S);
   const g = mc.getContext('2d'), e = ec.getContext('2d'), o = oc.getContext('2d');
+  const h = new Float32Array(S * S).fill(0.6);
   o.fillStyle = 'rgb(255,215,15)'; o.fillRect(0, 0, S, S); // G = roughness, B = metalness
   g.fillStyle = st.base; g.fillRect(0, 0, S, S);
+  // weathered wall: blotches + fine grain + rain streaks
+  const nz = makeNoise(seed * 7 + 1, 16), nf = makeNoise(seed * 7 + 2, 128);
+  {
+    const img = g.getImageData(0, 0, S, S), d = img.data;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const u = x / S, v = y / S, n = nz(u, v) * 0.7 + nf(u, v) * 0.3, f = 0.86 + n * 0.24 + (Math.random() - 0.5) * 0.05;
+      const i = (y * S + x) * 4; d[i] *= f; d[i + 1] *= f; d[i + 2] *= f;
+      h[y * S + x] = 0.58 + nf(u, v) * 0.04;
+    }
+    g.putImageData(img, 0, 0);
+  }
   e.fillStyle = '#000'; e.fillRect(0, 0, S, S);
   for (let y = 0; y < C; y++) {
     const rowLit = r() < 0.15 ? 0.85 : st.lit; // some fully-lit office floors
     for (let x = 0; x < C; x++) {
-      const wx = x * cell + st.pad, wy = y * cell + st.padTop, ww = cell - st.pad * 2, wh = cell - st.padTop - 6;
-      const grd = g.createLinearGradient(wx, wy, wx + ww, wy + wh);
-      grd.addColorStop(0, st.glassA); grd.addColorStop(1, st.glassB);
+      const wx = x * cell + pad, wy = y * cell + padTop, ww = cell - pad * 2, wh = cell - padTop - bot;
+      // frame (raised) and recessed glass
+      g.fillStyle = st.slab; g.fillRect(wx - fr, wy - fr, ww + fr * 2, wh + fr * 2);
+      hRect(h, S, wx - fr, wy - fr, ww + fr * 2, wh + fr * 2, 0.75);
+      const grd = g.createLinearGradient(wx, wy, wx + ww * 0.6, wy + wh);
+      grd.addColorStop(0, st.glassA); grd.addColorStop(0.55, st.glassB); grd.addColorStop(1, st.glassA);
       g.fillStyle = grd; g.fillRect(wx, wy, ww, wh);
-      o.fillStyle = `rgb(255,${(20 + r() * 40) | 0},${(200 + r() * 55) | 0})`; o.fillRect(wx, wy, ww, wh);
+      hRect(h, S, wx, wy, ww, wh, 0.15);
+      // curtains / blinds behind some windows
+      if (r() < 0.3) { g.globalAlpha = 0.35; g.fillStyle = r() < 0.5 ? '#e8e2d2' : '#cfd8e0'; g.fillRect(wx, wy, ww, wh * (0.15 + r() * 0.5)); g.globalAlpha = 1; }
+      // mullion in the middle + sill
+      g.fillStyle = st.slab; g.fillRect(wx + ww / 2 - k, wy, 2 * k, wh);
+      hRect(h, S, wx + ww / 2 - k, wy, 2 * k, wh, 0.7);
+      hRect(h, S, wx - fr * 2, wy + wh + fr, ww + fr * 4, 2 * k, 0.85);
+      g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(wx - fr * 2, wy + wh + fr, ww + fr * 4, k);
+      o.fillStyle = `rgb(255,${(10 + r() * 30) | 0},${(200 + r() * 55) | 0})`; o.fillRect(wx, wy, ww, wh);
+      o.fillStyle = 'rgb(255,140,200)'; o.fillRect(wx + ww / 2 - k, wy, 2 * k, wh);
+      // dirt streak under the sill
+      if (r() < 0.5) {
+        const sg = g.createLinearGradient(0, wy + wh, 0, wy + wh + cell * 0.6);
+        sg.addColorStop(0, 'rgba(30,28,26,0.22)'); sg.addColorStop(1, 'rgba(30,28,26,0)');
+        g.fillStyle = sg; g.fillRect(wx + r() * ww * 0.7, wy + wh + fr * 2, ww * (0.15 + r() * 0.25), cell * 0.6);
+      }
       if (r() < rowLit) {
         const col = st.lights[(r() * st.lights.length) | 0];
-        const k = 0.35 + r() * 0.65;
-        e.globalAlpha = k; e.fillStyle = col; e.fillRect(wx, wy, ww, wh);
+        const kk = 0.35 + r() * 0.65;
+        e.globalAlpha = kk; e.fillStyle = col; e.fillRect(wx, wy, ww, wh);
         if (r() < 0.35) { e.globalAlpha = 0.7; e.fillStyle = '#000'; e.fillRect(wx, wy, ww, wh * (0.2 + r() * 0.5)); }
         if (r() < 0.2) { e.globalAlpha = 0.6; e.fillStyle = '#000'; e.fillRect(wx + ww * 0.2, wy + wh * 0.4, ww * 0.25, wh * 0.6); } // silhouette
         e.globalAlpha = 1;
-        g.globalAlpha = 0.35; g.fillStyle = col; g.fillRect(wx, wy, ww, wh); g.globalAlpha = 1;
+        e.fillStyle = '#000'; e.fillRect(wx + ww / 2 - k, wy, 2 * k, wh);
+        g.globalAlpha = 0.3; g.fillStyle = col; g.fillRect(wx, wy, ww, wh); g.globalAlpha = 1;
       }
     }
-    g.fillStyle = st.slab; g.fillRect(0, y * cell + cell - 5, S, 5);
+    // floor slab band (raised)
+    g.fillStyle = st.slab; g.fillRect(0, y * cell + cell - 5 * k, S, 5 * k);
+    g.fillStyle = 'rgba(255,255,255,0.1)'; g.fillRect(0, y * cell + cell - 5 * k, S, k);
+    hRect(h, S, 0, y * cell + cell - 5 * k, S, 5 * k, 0.9);
   }
-  g.fillStyle = st.slab; for (let x = 0; x < C; x += 4) g.fillRect(x * cell, 0, 3, S);
-  return { map: tex(mc), emissive: tex(ec), orm: tex(oc, false) };
+  // pilasters every 4 windows
+  g.fillStyle = st.slab; for (let x = 0; x < C; x += 4) { g.fillRect(x * cell, 0, 3 * k, S); hRect(h, S, x * cell, 0, 3 * k, S, 0.95); }
+  return { map: tex(mc), emissive: tex(ec), orm: tex(oc, false), normal: normalTex(h, S, S / 64) };
 }
 
-function roofTexture() {
-  const S = 256, c = makeCanvas(S, S), g = c.getContext('2d');
-  g.fillStyle = '#6b6d7a'; g.fillRect(0, 0, S, S);
-  const r = mulberry32(77);
-  for (let i = 0; i < 5000; i++) {
-    const v = 50 + r() * 50 | 0;
-    g.fillStyle = `rgba(${v},${v},${v + 8},${0.25 + r() * 0.4})`;
-    g.fillRect(r() * S, r() * S, 1 + r() * 2, 1 + r() * 2);
+function roofTexture(S = 1024) {
+  // tar / gravel membrane, 8 m per tile
+  const c = makeCanvas(S, S), g = c.getContext('2d'), img = g.createImageData(S, S), d = img.data;
+  const h = new Float32Array(S * S);
+  const n1 = makeNoise(77, 6), n2 = makeNoise(78, 48), n3 = makeNoise(79, 256);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const u = x / S, v = y / S;
+    const big = n1(u, v), mid = n2(u, v), fine = n3(u, v), grit = Math.random();
+    const stone = grit > 0.86 ? (grit - 0.86) * 4 : 0; // pebbles
+    let val = 92 + (big - 0.5) * 34 + (mid - 0.5) * 22 + (fine - 0.5) * 26 + stone * 60 - (grit < 0.08 ? 18 : 0);
+    const i = (y * S + x) * 4;
+    d[i] = val * 0.98; d[i + 1] = val * 0.98; d[i + 2] = val * 1.04; d[i + 3] = 255;
+    h[y * S + x] = fine * 0.5 + mid * 0.3 + stone * 0.6;
   }
-  for (let i = 0; i < 8; i++) {
-    const x = r() * S, y = r() * S, rad = 10 + r() * 40;
+  g.putImageData(img, 0, 0);
+  // water stains
+  const r = mulberry32(77);
+  for (let i = 0; i < 10; i++) {
+    const x = r() * S, y = r() * S, rad = S * (0.04 + r() * 0.14);
     const gr = g.createRadialGradient(x, y, 0, x, y, rad);
-    gr.addColorStop(0, 'rgba(20,20,26,.35)'); gr.addColorStop(1, 'rgba(20,20,26,0)');
+    gr.addColorStop(0, 'rgba(25,25,30,.32)'); gr.addColorStop(0.7, 'rgba(25,25,30,.12)'); gr.addColorStop(1, 'rgba(25,25,30,0)');
     g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
   }
-  g.strokeStyle = 'rgba(25,25,30,.7)'; g.lineWidth = 2;
-  for (let i = 0; i <= S; i += 64) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, S); g.moveTo(0, i); g.lineTo(S, i); g.stroke(); }
-  return tex(c);
+  // membrane seams (raised welds)
+  const step = S / 4, sw = Math.max(2, S / 256);
+  g.fillStyle = 'rgba(30,30,36,.55)';
+  for (let i = 0; i < S; i += step) {
+    g.fillRect(i, 0, sw, S); g.fillRect(0, i, S, sw);
+    for (let j = 0; j < S; j++) for (let t = -sw; t < sw * 2; t++) {
+      const a = ((i + t + S) % S), fall = 0.35 * (1 - Math.abs(t - sw / 2) / (sw * 1.5));
+      h[j * S + a] += fall; h[a * S + j] += fall;
+    }
+  }
+  return { map: tex(c), normal: normalTex(h, S, S / 160) };
+}
+
+// plank crate and brushed-metal panel textures for the rooftop props
+function crateTexture(S = 256) {
+  const c = makeCanvas(S, S), g = c.getContext('2d'), h = new Float32Array(S * S).fill(0.5), r = mulberry32(5);
+  const nz = makeNoise(6, 64);
+  const img = g.createImageData(S, S), d = img.data;
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const grain = nz(x / S * 0.25, y / S * 4) * 0.6 + nz(x / S, y / S) * 0.4, f = 0.8 + grain * 0.35;
+    const i = (y * S + x) * 4; d[i] = 168 * f; d[i + 1] = 116 * f; d[i + 2] = 63 * f; d[i + 3] = 255;
+    h[y * S + x] = 0.5 + grain * 0.1;
+  }
+  g.putImageData(img, 0, 0);
+  const pl = S / 5;
+  for (let i = 1; i < 5; i++) { g.fillStyle = 'rgba(40,22,10,.6)'; g.fillRect(0, i * pl - 1, S, 3); hRect(h, S, 0, i * pl - 1, S, 3, 0.2); }
+  const b = S * 0.09;
+  g.fillStyle = 'rgba(120,78,40,1)';
+  for (const [x, y, w, hh] of [[0, 0, S, b], [0, S - b, S, b], [0, 0, b, S], [S - b, 0, b, S]]) { g.fillRect(x, y, w, hh); hRect(h, S, x, y, w, hh, 0.9); }
+  g.strokeStyle = 'rgba(40,22,10,.6)'; g.lineWidth = 3; g.strokeRect(b, b, S - b * 2, S - b * 2);
+  g.fillStyle = '#3a3a3a';
+  for (const [x, y] of [[b / 2, b / 2], [S - b / 2, b / 2], [b / 2, S - b / 2], [S - b / 2, S - b / 2]]) { g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); }
+  void r;
+  return { map: tex(c), normal: normalTex(h, S, 6) };
+}
+function metalTexture(S = 256) {
+  const c = makeCanvas(S, S), g = c.getContext('2d'), h = new Float32Array(S * S), img = g.createImageData(S, S), d = img.data;
+  const nz = makeNoise(11, 32);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const brush = nz(x / S * 8, y / S * 0.25), f = 0.88 + brush * 0.2 + (Math.random() - 0.5) * 0.06;
+    const i = (y * S + x) * 4; d[i] = d[i + 1] = d[i + 2] = 235 * f; d[i + 3] = 255;
+    h[y * S + x] = brush * 0.15;
+  }
+  g.putImageData(img, 0, 0);
+  // vent slats
+  for (let y = S * 0.2; y < S * 0.8; y += S / 16) { g.fillStyle = 'rgba(20,22,26,.6)'; g.fillRect(S * 0.15, y, S * 0.7, S / 40); hRect(h, S, S * 0.15, y, S * 0.7, S / 40, -0.4); }
+  g.strokeStyle = 'rgba(30,30,36,.5)'; g.lineWidth = 3; g.strokeRect(2, 2, S - 4, S - 4);
+  return { map: tex(c), normal: normalTex(h, S, 4) };
 }
 
 function billboardTexture(text, sub, hue) {
@@ -267,18 +388,22 @@ export class World {
   // ---------- building ----------
   build() {
     const scene = this.scene, r = mulberry32(1337);
-    const facades = STYLES.map((s, i) => facadeTextures(100 + i, s));
+    const hi = this.quality !== 'low';
+    const facades = STYLES.map((s, i) => facadeTextures(100 + i, s, hi ? 1024 : 512));
     this.sideMats = facades.map((f) => new THREE.MeshStandardMaterial({
-      map: f.map, emissiveMap: f.emissive, roughnessMap: f.orm, metalnessMap: f.orm, emissive: 0xffffff, emissiveIntensity: 0.25, roughness: 1, metalness: 1, envMapIntensity: 1.15,
+      map: f.map, emissiveMap: f.emissive, roughnessMap: f.orm, metalnessMap: f.orm, normalMap: f.normal, normalScale: new THREE.Vector2(1, 1),
+      emissive: 0xffffff, emissiveIntensity: 0.25, roughness: 1, metalness: 1, envMapIntensity: 1.15,
     }));
-    const roofMat = new THREE.MeshStandardMaterial({ map: roofTexture(), roughness: 0.92, metalness: 0.05, envMapIntensity: 0.35 });
+    const rt = roofTexture(hi ? 1024 : 512);
+    const roofMat = new THREE.MeshStandardMaterial({ map: rt.map, normalMap: rt.normal, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.95, metalness: 0.02, envMapIntensity: 0.35 });
     this.roofMat = roofMat;
+    const crT = crateTexture(), mt = metalTexture();
     const mats = {
-      concrete: new THREE.MeshStandardMaterial({ color: 0x5d606b, roughness: 0.85, metalness: 0.05 }),
-      metal: new THREE.MeshStandardMaterial({ color: 0x8b93a3, roughness: 0.32, metalness: 0.85 }),
+      concrete: new THREE.MeshStandardMaterial({ color: 0x5d606b, roughness: 0.85, metalness: 0.05, map: rt.map, normalMap: rt.normal }),
+      metal: new THREE.MeshStandardMaterial({ color: 0x9aa2b0, roughness: 0.38, metalness: 0.85, map: mt.map, normalMap: mt.normal }),
       dark: new THREE.MeshStandardMaterial({ color: 0x23262e, roughness: 0.5, metalness: 0.6 }),
-      wood: new THREE.MeshStandardMaterial({ color: 0x7a5236, roughness: 0.8 }),
-      crate: new THREE.MeshStandardMaterial({ color: 0xa8743f, roughness: 0.75 }),
+      wood: new THREE.MeshStandardMaterial({ color: 0x9a7a5a, roughness: 0.8, map: crT.map, normalMap: crT.normal }),
+      crate: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, map: crT.map, normalMap: crT.normal }),
       solar: new THREE.MeshStandardMaterial({ color: 0x1b2c6b, roughness: 0.15, metalness: 0.9, emissive: 0x0a1440, emissiveIntensity: 0.5 }),
       red: new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 0.2, 0.15), toneMapped: false }),
     };
