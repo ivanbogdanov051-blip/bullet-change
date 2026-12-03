@@ -1155,12 +1155,14 @@ function manageBots(dt) {
   if (!authority) { while (bots.length) removeBot(bots.pop()); return; }
   let humans = 1;
   for (const o of others.values()) if (!o.bot) humans++;
-  const want = clamp(4 - humans, 0, 3);
+  const want = clamp(9 - humans, 2, 8); // fill the lobby to ~9 fighters, always keep at least 2 bots
   while (bots.length < want) addBot();
   while (bots.length > want) removeBot(bots.pop());
 }
 function addBot() {
-  const name = BOT_NAMES[(botSeq + ((Math.random() * 3) | 0)) % BOT_NAMES.length];
+  const used = new Set(bots.map((x) => x.name));
+  const free = BOT_NAMES.filter((n) => !used.has(n));
+  const name = free.length ? free[(Math.random() * free.length) | 0] : BOT_NAMES[botSeq % BOT_NAMES.length];
   const b = makeEntity('bot-' + me.id + '-' + botSeq++, name, COLORS[(Math.random() * 8) | 0], true);
   b.strafe = 1; b.think = 0; b.target = null; b.wander = null;
   bots.push(b);

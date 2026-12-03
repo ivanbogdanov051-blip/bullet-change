@@ -35,7 +35,7 @@ It uses [PeerJS](https://peerjs.com) (WebRTC) with the free public PeerJS signal
 - The first player to open the page claims a fixed "host" id and relays game messages for everyone.
 - Everyone after that connects to that host automatically. There are no room codes.
 - If the host leaves, the remaining players race to become the new host (host migration).
-- While fewer than 4 people are online, the host adds bots so there is always someone to shoot.
+- The host fills the lobby with bots up to about 9 fighters (8 bots when you are alone, always at least 2), so there is always someone to shoot.
 
 There is no game server to run: it is a static website. Some strict networks (corporate or school firewalls, some mobile carriers) block WebRTC without a TURN relay.
 
