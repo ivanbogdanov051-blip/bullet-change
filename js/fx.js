@@ -42,6 +42,7 @@ class PointCloud {
     this.aCol = new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage);
     this.aSz = new THREE.BufferAttribute(this.sz, 1).setUsage(THREE.DynamicDrawUsage);
     this.aAl = new THREE.BufferAttribute(this.al, 1).setUsage(THREE.DynamicDrawUsage);
+    this.attrs = [this.aPos, this.aCol, this.aSz, this.aAl];
     g.setAttribute('position', this.aPos); g.setAttribute('color', this.aCol); g.setAttribute('size', this.aSz); g.setAttribute('alpha', this.aAl);
     this.mat = new THREE.ShaderMaterial({
       uniforms: { uScale: { value: 500 } }, vertexShader: VERT, fragmentShader: additive ? FRAG_ADD : FRAG_SMOKE,
@@ -82,7 +83,11 @@ class PointCloud {
       this.al[i] = this.a0[i] * (1 - t * t);
     }
     this.points.geometry.setDrawRange(0, this.n);
-    this.aPos.needsUpdate = this.aCol.needsUpdate = this.aSz.needsUpdate = this.aAl.needsUpdate = true;
+    // upload only the live part of the buffers
+    for (const a of this.attrs) {
+      if (a.clearUpdateRanges) { a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(1, this.n) * a.itemSize); }
+      a.needsUpdate = true;
+    }
   }
 }
 
@@ -110,9 +115,10 @@ export class FX {
     this.debris.setColorAt(0, _c.set(1, 1, 1));
     scene.add(this.debris);
     this.dl = [];
+    this.nLights = 4;
     // light pool
     this.lights = [];
-    const nL = quality === 'low' ? 2 : 6;
+    const nL = 4;
     for (let i = 0; i < nL; i++) {
       const l = new THREE.PointLight(0xffaa55, 0, 18, 2);
       scene.add(l);
@@ -142,12 +148,16 @@ export class FX {
     this.holeGeo = hg;
   }
 
+  // fewer dynamic lights = much cheaper pixels (each light is paid by every lit pixel)
+  setLightCount(n) { this.nLights = n; this.lights.forEach((L, i) => { L.l.visible = i < n; }); }
   setScale(px) { this.glow.mat.uniforms.uScale.value = px; this.smoke.mat.uniforms.uScale.value = px; }
 
   // ---------- primitives ----------
   light(pos, color, intensity, dur, dist = 18) {
-    let best = this.lights[0];
-    for (const L of this.lights) if (L.t <= 0) { best = L; break; } else if (L.t < best.t) best = L;
+    if (!this.nLights) return;
+    const pool = this.lights.slice(0, this.nLights);
+    let best = pool[0];
+    for (const L of pool) if (L.t <= 0) { best = L; break; } else if (L.t < best.t) best = L;
     best.l.position.copy(pos); best.l.color.set(color); best.l.distance = dist;
     best.base = intensity; best.t = best.dur = dur; best.l.intensity = intensity;
   }

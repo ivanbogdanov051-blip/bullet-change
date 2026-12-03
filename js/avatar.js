@@ -110,6 +110,8 @@ export class ViewModel {
     this.sway.clampScalar(-0.08, 0.08);
     const bob = 0.022 * (1 + this.sprintK * 0.8);
     const h = this.hold;
+    const a = s.aim || 0;
+    this.base.set(0.2 * (1 - a), -0.2 + 0.012 * a, -0.56 + 0.1 * a); // gun slides to the centre, just under the red dot
     h.position.set(
       this.base.x + Math.sin(this.phase) * bob * k - this.sway.x * 0.5 - this.sprintK * 0.05,
       this.base.y - Math.abs(Math.cos(this.phase)) * bob * k + this.sway.y * 0.5 - this.dip - this.awayK * 0.5 - this.reloadK * 0.06 - this.sprintK * 0.04,
@@ -117,7 +119,7 @@ export class ViewModel {
     );
     h.rotation.set(
       this.kick * 1.1 - this.sprintK * 0.35 - this.reloadK * 0.5 + this.sway.y * 1.5,
-      0.035 + this.sprintK * 0.55 + this.sway.x * 1.5,
+      0.035 * (1 - a) + this.sprintK * 0.55 + this.sway.x * 1.5 * (1 - a * 0.7),
       Math.sin(this.phase * 0.5) * 0.02 * k + this.reloadK * 0.6 + this.sway.x * 1.2,
     );
     this.root.visible = s.visible;

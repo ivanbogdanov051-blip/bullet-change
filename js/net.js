@@ -16,7 +16,9 @@ export class Net {
     this.hostPeer = null;
     this.clientPeer = null;
     this.hostConn = null;
+    this.hostFast = null;       // unordered channel for position updates (no waiting on lost packets)
     this.conns = new Set();
+    this.fast = new Map();      // host: reliable conn -> its fast channel
     this.connPlayer = new Map();
     this.retrying = false;
     this.lastRecv = 0;
@@ -72,6 +74,12 @@ export class Net {
       this.hostConn = c; this.isHost = false; this.connected = true; this.offline = false; this.fails = 0;
       this.lastRecv = performance.now();
       this.status('client', 'Online · connected to lobby');
+      // second, unordered channel just for 's' state packets
+      const f = this.clientPeer.connect(HOST_ID, { serialization: 'json', reliable: false, metadata: { fast: 1 } });
+      f.on('open', () => { if (this.hostConn === c) this.hostFast = f; });
+      f.on('data', (d) => { this.lastRecv = performance.now(); this.onMessage(d); });
+      f.on('close', () => { if (this.hostFast === f) this.hostFast = null; });
+      f.on('error', () => { if (this.hostFast === f) this.hostFast = null; });
     });
     c.on('data', (d) => { this.lastRecv = performance.now(); this.onMessage(d); });
     c.on('close', () => { if (this.hostConn === c) this.lostHost(); });
@@ -80,6 +88,8 @@ export class Net {
   }
 
   lostHost() {
+    if (this.hostFast) { try { this.hostFast.close(); } catch (e) {} }
+    this.hostFast = null;
     this.hostConn = null; this.connected = false;
     this.status('connecting', 'Host left — migrating lobby…');
     this.onMessage({ t: 'hostlost' });
@@ -106,16 +116,18 @@ export class Net {
   }
 
   accept(c) {
+    if (c.metadata && c.metadata.fast) { this.acceptFast(c); return; }
     c.on('open', () => { this.conns.add(c); });
     c.on('data', (d) => {
       if (d && d.id && d.t === 's' && !d.b && !this.connPlayer.has(c)) this.connPlayer.set(c, d.id);
       this.onMessage(d);
       // relay to everyone else
-      for (const o of this.conns) if (o !== c && o.open) { try { o.send(d); } catch (e) {} }
+      this.relay(d, c);
     });
     const drop = () => {
       if (!this.conns.has(c)) return;
       this.conns.delete(c);
+      for (const [rc, f] of this.fast) if (rc === c) { try { f.close(); } catch (e) {} this.fast.delete(rc); }
       const pid = this.connPlayer.get(c);
       this.connPlayer.delete(c);
       if (pid) { const m = { t: 'leave', id: pid }; this.onMessage(m); this.send(m); }
@@ -124,9 +136,33 @@ export class Net {
     c.on('error', drop);
   }
 
+  // fast channel: match it to the reliable connection of the same peer
+  acceptFast(f) {
+    f.on('open', () => {
+      for (const c of this.conns) if (c.peer === f.peer) { this.fast.set(c, f); break; }
+    });
+    f.on('data', (d) => {
+      let src = null;
+      for (const [c, ff] of this.fast) if (ff === f) { src = c; break; }
+      if (src && d && d.id && d.t === 's' && !d.b && !this.connPlayer.has(src)) this.connPlayer.set(src, d.id);
+      this.onMessage(d);
+      this.relay(d, src);
+    });
+    const drop = () => { for (const [c, ff] of this.fast) if (ff === f) this.fast.delete(c); };
+    f.on('close', drop); f.on('error', drop);
+  }
+  sendTo(c, msg) {
+    const f = msg.t === 's' ? this.fast.get(c) : null;
+    try { (f && f.open ? f : c).send(msg); } catch (e) {}
+  }
+  relay(d, from) { for (const o of this.conns) if (o !== from && o.open) this.sendTo(o, d); }
+
   send(msg) {
-    if (this.isHost) { for (const c of this.conns) if (c.open) { try { c.send(msg); } catch (e) {} } }
-    else if (this.hostConn && this.hostConn.open) { try { this.hostConn.send(msg); } catch (e) {} }
+    if (this.isHost) { for (const c of this.conns) if (c.open) this.sendTo(c, msg); }
+    else if (this.hostConn && this.hostConn.open) {
+      const ch = msg.t === 's' && this.hostFast && this.hostFast.open ? this.hostFast : this.hostConn;
+      try { ch.send(msg); } catch (e) {}
+    }
   }
 
   get peerCount() { return this.isHost ? this.conns.size : 0; }

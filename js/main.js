@@ -7,6 +7,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
+import { Lensflare, LensflareElement } from 'three/addons/objects/Lensflare.js';
 import { World } from './world.js';
 import { FX } from './fx.js';
 import { UPGRADES, RARITY, RARITY_ORDER, computeStats, rollChoices, highestRarity } from './upgrades.js';
@@ -37,6 +39,18 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
+THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth;\n varying float vFogY;\n#endif';
+THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n vFogDepth = - mvPosition.z;\n vFogY = (inverse(viewMatrix) * mvPosition).y;\n#endif';
+THREE.ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\n uniform vec3 fogColor;\n varying float vFogDepth;\n varying float vFogY;\n #ifdef FOG_EXP2\n  uniform float fogDensity;\n #else\n  uniform float fogNear;\n  uniform float fogFar;\n #endif\n#endif';
+THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
+ #ifdef FOG_EXP2
+  float hd = fogDensity * (1.0 + 5.5 * smoothstep(130.0, 55.0, vFogY));
+  float fogFactor = 1.0 - exp(- hd * hd * vFogDepth * vFogDepth);
+ #else
+  float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
+ #endif
+ gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
+#endif`;
 const FOG = new THREE.Color().setRGB(0.56, 0.68, 0.84);
 scene.fog = new THREE.FogExp2(FOG, 0.0026);
 scene.background = FOG;
@@ -122,6 +136,9 @@ const finalPass = new ShaderPass({
       col += vec3(0.9,0.95,1.0)*line*uSpeed*0.5;
     }
     col *= 1.0 - uVig*r*r*1.6;
+    float lum = dot(col, vec3(0.2126,0.7152,0.0722));
+    col = mix(vec3(lum), col, 1.14);                 // a bit more colour
+    col *= mix(vec3(0.97,0.99,1.04), vec3(1.05,1.0,0.94), smoothstep(0.1, 0.9, lum)); // cool shadows, warm highlights
     float pulse = uLow*(0.5+0.5*sin(uTime*6.0));
     float edge = smoothstep(0.22,0.8,r);
     col = mix(col, col*vec3(1.3,0.25,0.25)+vec3(0.12,0.0,0.0), clamp(uDamage+pulse*0.6,0.0,1.0)*edge);
@@ -131,6 +148,30 @@ const finalPass = new ShaderPass({
 });
 composer.addPass(finalPass);
 composer.addPass(new OutputPass());
+const fxaa = new ShaderPass(FXAAShader);
+composer.addPass(fxaa);
+
+function flareTex(size, stops) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  stops.forEach(([o, col]) => gr.addColorStop(o, col));
+  g.fillStyle = gr; g.fillRect(0, 0, size, size);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const sunAnchor = new THREE.Object3D();
+const flare = new Lensflare();
+{
+  const glowT = flareTex(256, [[0, 'rgba(255,255,255,1)'], [0.12, 'rgba(255,245,220,.9)'], [0.4, 'rgba(255,220,170,.25)'], [1, 'rgba(255,200,150,0)']]);
+  const ringT = flareTex(128, [[0, 'rgba(255,255,255,0)'], [0.6, 'rgba(255,255,255,.0)'], [0.8, 'rgba(200,230,255,.35)'], [1, 'rgba(200,230,255,0)']]);
+  const dotT = flareTex(64, [[0, 'rgba(255,255,255,.6)'], [1, 'rgba(255,255,255,0)']]);
+  flare.addElement(new LensflareElement(glowT, 420, 0, new THREE.Color(1, 0.95, 0.85)));
+  flare.addElement(new LensflareElement(dotT, 60, 0.35, new THREE.Color(0.7, 0.9, 1)));
+  flare.addElement(new LensflareElement(ringT, 120, 0.55, new THREE.Color(1, 0.9, 0.7)));
+  flare.addElement(new LensflareElement(dotT, 40, 0.75, new THREE.Color(0.8, 1, 0.8)));
+  flare.addElement(new LensflareElement(ringT, 200, 1.0, new THREE.Color(0.7, 0.8, 1)));
+}
+sunAnchor.add(flare);
+scene.add(sunAnchor);
 
 // ---------------------------------------------------------------- systems
 const world = new World(scene);
@@ -168,7 +209,9 @@ const thrown = [];
 const holes = [];
 let targets = [];
 let inGame = false;
-let quality = saved.quality || 'high';
+const touchMode = matchMedia('(hover: none) and (pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
+if (touchMode) document.body.classList.add('touch');
+let quality = saved.quality || (touchMode ? 'low' : 'high');
 let sens = saved.sens || 1;
 
 function entityById(id) {
@@ -182,7 +225,7 @@ function colorOf(id) { const e = entityById(id); return e ? e.color : '#fff'; }
 
 // ---------------------------------------------------------------- input
 const keys = {};
-let mouseDown = false, locked = false, jumpPressed = false, sprintOn = false;
+let mouseDown = false, locked = false, jumpPressed = false, sprintOn = false, aiming = false, aimK = 0;
 addEventListener('keydown', (e) => {
   if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
   if (e.code === 'Tab') { e.preventDefault(); $('scoreboard').classList.remove('hidden'); renderScoreboard(); }
@@ -198,11 +241,12 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') pickUpgrade(+e.code.slice(5) - 1);
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'Tab') $('scoreboard').classList.add('hidden'); });
-addEventListener('mousedown', (e) => { if (e.button === 0 && locked) mouseDown = true; });
-addEventListener('mouseup', (e) => { if (e.button === 0) mouseDown = false; });
+addEventListener('mousedown', (e) => { if (e.button === 0 && locked) mouseDown = true; if (e.button === 2 && locked) aiming = true; });
+addEventListener('mouseup', (e) => { if (e.button === 0) mouseDown = false; if (e.button === 2) aiming = false; });
+addEventListener('contextmenu', (e) => { if (inGame) e.preventDefault(); });
 addEventListener('mousemove', (e) => {
   if (!locked || !me.alive) return;
-  const s = 0.0022 * sens;
+  const s = 0.0022 * sens * (camera.fov / 75); // slower look while zoomed
   me.yaw -= e.movementX * s;
   vm.look(e.movementX * s * 0.6, e.movementY * s * 0.6);
   me.pitch = clamp(me.pitch - e.movementY * s, -1.45, 1.45);
@@ -214,6 +258,68 @@ document.addEventListener('pointerlockchange', () => {
   if (!locked) mouseDown = false;
   $('clickToPlay').classList.toggle('hidden', locked || !inGame);
 });
+// ---------------------------------------------------------------- touch controls
+const touch = { moveId: null, ox: 0, oy: 0, mx: 0, my: 0, lookId: null, fireId: null, last: new Map() };
+function touchLook(t) {
+  const L = touch.last.get(t.identifier);
+  if (L && me.alive) {
+    const s = 0.0055 * sens * (camera.fov / 75), dx = t.clientX - L.x, dy = t.clientY - L.y;
+    me.yaw -= dx * s;
+    me.pitch = clamp(me.pitch - dy * s, -1.45, 1.45);
+    vm.look(dx * s * 0.6, dy * s * 0.6);
+  }
+  touch.last.set(t.identifier, { x: t.clientX, y: t.clientY });
+}
+function setupTouch() {
+  const stick = $('stick'), knob = $('stickKnob'), R = 58;
+  canvas.addEventListener('touchstart', (e) => {
+    if (!inGame) return;
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (t.clientX < innerWidth * 0.42 && touch.moveId === null) {
+        touch.moveId = t.identifier; touch.ox = t.clientX; touch.oy = t.clientY; touch.mx = touch.my = 0;
+        stick.style.left = t.clientX + 'px'; stick.style.top = t.clientY + 'px'; stick.classList.add('on'); knob.style.transform = '';
+      } else if (touch.lookId === null) { touch.lookId = t.identifier; touch.last.set(t.identifier, { x: t.clientX, y: t.clientY }); }
+    }
+  }, { passive: false });
+  addEventListener('touchmove', (e) => {
+    if (!inGame) return;
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (t.identifier === touch.moveId) {
+        let dx = t.clientX - touch.ox, dy = t.clientY - touch.oy;
+        const l = Math.hypot(dx, dy);
+        if (l > R) { dx *= R / l; dy *= R / l; }
+        touch.mx = dx / R; touch.my = dy / R;
+        knob.style.transform = `translate(${dx}px,${dy}px)`;
+      } else if (t.identifier === touch.lookId || t.identifier === touch.fireId) touchLook(t);
+    }
+  }, { passive: false });
+  const end = (e) => {
+    for (const t of e.changedTouches) {
+      touch.last.delete(t.identifier);
+      if (t.identifier === touch.moveId) { touch.moveId = null; touch.mx = touch.my = 0; stick.classList.remove('on'); knob.style.transform = ''; }
+      if (t.identifier === touch.lookId) touch.lookId = null;
+      if (t.identifier === touch.fireId) { touch.fireId = null; mouseDown = false; $('tFire').classList.remove('press'); }
+    }
+  };
+  addEventListener('touchend', end); addEventListener('touchcancel', end);
+  const btn = (id, down, up) => {
+    const el = $(id);
+    el.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); if (inGame) down(e.changedTouches[0]); el.classList.add('press'); }, { passive: false });
+    el.addEventListener('touchend', (e) => { e.preventDefault(); el.classList.remove('press'); if (up) up(); }, { passive: false });
+  };
+  btn('tFire', (t) => { touch.fireId = t.identifier; touch.last.set(t.identifier, { x: t.clientX, y: t.clientY }); mouseDown = true; });
+  btn('tJump', () => { jumpPressed = true; keys.Space = true; }, () => { keys.Space = false; });
+  btn('tRun', () => { sprintOn = !sprintOn; });
+  btn('tAim', () => { aiming = !aiming; });
+  btn('tReload', () => startReload(me));
+  btn('tQ', () => throwGun(me, aimDirFromMuzzle()));
+  btn('tE', () => dash(me));
+  btn('tC', () => slam(me));
+  btn('tScore', () => { const sb = $('scoreboard'); sb.classList.toggle('hidden'); if (!sb.classList.contains('hidden')) renderScoreboard(); });
+}
+if (touchMode) setupTouch();
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseDown = false; });
 
 // ---------------------------------------------------------------- menu
@@ -245,16 +351,36 @@ function buildMenu() {
 }
 function drawPreview() { $('playBtn').style.setProperty('--pc', me.color); }
 
+// resolution = base for the quality level x an automatic scale that drops when the game runs slow
+let basePR = 1, resScale = 1;
+function setPR() {
+  const pr = basePR * resScale;
+  if (Math.abs(renderer.getPixelRatio() - pr) < 0.01) return;
+  renderer.setPixelRatio(pr); composer.setPixelRatio(pr); onResize();
+}
 function applyQuality() {
-  const pr = quality === 'high' ? Math.min(devicePixelRatio, 2) : quality === 'medium' ? Math.min(devicePixelRatio, 1) : 0.75;
-  renderer.setPixelRatio(pr);
-  composer.setPixelRatio(pr);
-  onResize();
+  const dpr = devicePixelRatio || 1;
+  basePR = quality === 'high' ? Math.min(dpr, touchMode ? 1.25 : 1.5) : quality === 'medium' ? Math.min(dpr, 1) : Math.min(dpr, 1) * 0.75;
+  resScale = 1;
+  renderer.setPixelRatio(basePR); composer.setPixelRatio(basePR); onResize();
   sun.castShadow = quality !== 'low';
+  renderer.shadowMap.type = quality === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
   const ms = quality === 'high' ? 2048 : 1024;
   if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   bloom.enabled = quality !== 'low';
+  flare.visible = quality === 'high';
   fx.q = quality === 'low' ? 0.45 : quality === 'medium' ? 0.75 : 1;
+  fx.setLightCount(quality === 'high' ? 3 : quality === 'medium' ? 1 : 0);
+}
+let frameMs = 16.7, resT = 0, goodChecks = 0;
+function adaptResolution(rawMs, dt) {
+  frameMs += (Math.min(rawMs, 100) - frameMs) * 0.05;
+  resT += dt;
+  if (resT < 1.2) return;
+  resT = 0;
+  if (frameMs > 21 && resScale > 0.5) { resScale = Math.max(0.5, resScale - 0.1); goodChecks = 0; setPR(); }
+  else if (frameMs < 17.8) { if (++goodChecks >= 4 && resScale < 1) { resScale = Math.min(1, resScale + 0.05); goodChecks = 0; setPR(); } }
+  else goodChecks = 0;
 }
 
 let netStarted = false;
@@ -272,7 +398,10 @@ function startGame() {
   inGame = true;
   if (!netStarted) { netStarted = true; net.start(); }
   spawnEntity(me);
-  canvas.requestPointerLock()?.catch?.(() => {});
+  if (touchMode) {
+    $('touch').classList.remove('hidden');
+    try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.then?.(() => screen.orientation?.lock?.('landscape')?.catch?.(() => {}))?.catch?.(() => {}); } catch (e) {}
+  } else canvas.requestPointerLock()?.catch?.(() => {});
   renderOwned();
 }
 
@@ -806,11 +935,12 @@ function shoot(e, origin, dir) {
   e.ammo--;
   let n = st.pellets;
   if (Math.random() < st.luck) n += 4;
-  const spread = st.spread + (n > 1 && !st.fan ? 0.012 * Math.sqrt(n - 1) : 0) + (e.sprinting ? 0.01 : 0) + (e.onGround ? 0 : 0.006);
+  const aimF = e === me ? 1 - 0.6 * aimK : 1; // aiming down the scope = tighter shots
+  const spread = (st.spread + (n > 1 && !st.fan ? 0.012 * Math.sqrt(n - 1) : 0) + (e.sprinting ? 0.01 : 0) + (e.onGround ? 0 : 0.006)) * aimF;
   for (let i = 0; i < n; i++) {
     let d;
     if (st.fan && n > 1) d = jitter(dir.clone().applyAxisAngle(UP, (i / (n - 1) - 0.5) * Math.min(1.3, 0.13 * (n - 1))), st.spread * 0.5);
-    else d = jitter(dir, i === 0 ? st.spread : spread);
+    else d = jitter(dir, i === 0 ? st.spread * aimF : spread);
     makeBullet(e, origin, d, mult);
   }
   for (let k = 0; k < st.back; k++) makeBullet(e, origin, jitter(dir.clone().negate(), 0.03), mult);
@@ -958,6 +1088,9 @@ function updateMe(dt) {
     else $('deathTimer').textContent = Math.ceil(me.respawnT);
     return;
   }
+  const wantAim = aiming && me.gunAway <= 0 && me.reload <= 0;
+  if (wantAim) sprintOn = false;
+  aimK += ((wantAim ? 1 : 0) - aimK) * Math.min(1, dt * 14);
   const f = new V3(-Math.sin(me.yaw), 0, -Math.cos(me.yaw)), r = new V3(Math.cos(me.yaw), 0, -Math.sin(me.yaw));
   wishVec.set(0, 0, 0);
   if (keys.KeyW || keys.ArrowUp) wishVec.add(f);
@@ -965,15 +1098,21 @@ function updateMe(dt) {
   if (keys.KeyD || keys.ArrowRight) wishVec.add(r);
   if (keys.KeyA || keys.ArrowLeft) wishVec.sub(r);
   if (wishVec.lengthSq() > 0) wishVec.normalize();
+  if (touch.moveId !== null) {
+    const l = Math.hypot(touch.mx, touch.my), m = clamp((l - 0.15) / 0.6, 0, 1);
+    if (l > 0.001) wishVec.addScaledVector(f, -touch.my / l * m).addScaledVector(r, touch.mx / l * m);
+    if (wishVec.lengthSq() > 1) wishVec.normalize();
+  }
   const ev = physics(me, dt, wishVec.x, wishVec.z, sprintOn, jumpPressed, keys.Space);
   if (me.exhausted) sprintOn = false; // out of stamina: back to walking
+  if (aimK > 0.5 && me.onGround) { me.vel.x *= 1 - dt * 4; me.vel.z *= 1 - dt * 4; } // move slower while aiming
   jumpPressed = false;
   handleMoveEvents(me, ev);
   me.still = wishVec.lengthSq() === 0 && me.onGround ? me.still + dt : 0;
   tickEntity(me, dt);
   if (!me.alive) return;
   // shooting
-  if (mouseDown && locked && me.gunAway <= 0 && me.reload <= 0) {
+  if (mouseDown && (locked || touchMode) && me.gunAway <= 0 && me.reload <= 0) {
     let guard = 0;
     while (me.fireCd <= 0 && guard++ < 3) {
       if (me.ammo <= 0) { startReload(me); sfx.empty(); break; }
@@ -1076,7 +1215,7 @@ function stateMsg(e) {
   if (e.slow) f |= 2;
   if (e.gliding) f |= 4;
   return {
-    t: 's', id: e.id, n: e.name, c: e.color, b: e.isBot ? 1 : 0, p: e.pos.toArray().map(r2), v: e.vel.toArray().map(r2),
+    t: 's', q: (e.seq = (e.seq || 0) + 1), id: e.id, n: e.name, c: e.color, b: e.isBot ? 1 : 0, p: e.pos.toArray().map(r2), v: e.vel.toArray().map(r2),
     ya: r2(e.yaw), pi: r2(e.pitch), hp: Math.ceil(e.hp), mh: e.stats.maxHp, al: e.alive ? 1 : 0, sp: e.sprinting ? 1 : 0,
     sc: r2(e.scale), k: e.kills, d: e.deaths, u: e.upgrades.length, g: e.glow || e.color, f, o: e.stats.orbit,
     ga: e.gunAway > 0 ? 1 : 0, og: e.onGround ? 1 : 0, sh: e.spawnProt > 0 ? 1 : 0,
@@ -1086,7 +1225,7 @@ setInterval(() => {
   if (!inGame) return;
   net.send(stateMsg(me));
   for (const b of bots) net.send(stateMsg(b));
-}, 50);
+}, 33);
 
 function onState(m) {
   if (m.id === me.id || botById(m.id)) return;
@@ -1100,7 +1239,9 @@ function onState(m) {
     others.set(m.id, o);
     if (!m.b) addKillfeed({ join: true, n: m.n, c: m.c });
   }
-  o.lastSeen = now();
+  if (m.q && o.seq && m.q <= o.seq && o.seq - m.q < 500) return; // late packet on the unordered channel
+  o.seq = m.q;
+  o.lastSeen = now(); o.rxT = now();
   o.tpos.fromArray(m.p);
   if (m.v) o.vel.fromArray(m.v);
   o.tyaw = m.ya; o.tpitch = m.pi;
@@ -1162,9 +1303,13 @@ function updateOthers(dt) {
   const t = now();
   for (const o of [...others.values()]) {
     if (t - o.lastSeen > 4) { removeOther(o.id); continue; }
-    const k = 1 - Math.exp(-16 * dt);
+    const k = 1 - Math.exp(-20 * dt);
     const prev = o.pos.clone();
-    const target = o.tpos.clone().addScaledVector(o.vel, 0.05);
+    // predict where they are now from their last known velocity
+    const ahead = Math.min(0.2, t - (o.rxT || t) + 0.03);
+    const target = o.tpos.clone();
+    target.x += o.vel.x * ahead; target.z += o.vel.z * ahead;
+    if (!o.onGround) target.y += o.vel.y * ahead;
     if (o.pos.distanceTo(target) > 10) o.pos.copy(target); else o.pos.lerp(target, k);
     o.yaw = angLerp(o.yaw, o.tyaw ?? o.yaw, k);
     o.pitch += ((o.tpitch ?? 0) - o.pitch) * k;
@@ -1209,7 +1354,7 @@ function updateCamera(dt) {
     camera.position.y += (Math.random() - 0.5) * sh * 0.6;
     camera.rotation.z += (Math.random() - 0.5) * sh * 0.05;
   }
-  const fovT = 75 + (me.sprinting ? 13 : 0) + me.dashFov * 12 + (me.slamming ? 10 : 0);
+  const fovT = (75 + (me.sprinting ? 13 : 0) + me.dashFov * 12 + (me.slamming ? 10 : 0)) * (1 - 0.45 * aimK);
   fovCur += (fovT - fovCur) * (1 - Math.exp(-8 * dt));
   if (Math.abs(camera.fov - fovCur) > 0.01) { camera.fov = fovCur; camera.updateProjectionMatrix(); }
 }
@@ -1221,6 +1366,13 @@ function setStyle(el, prop, v) { const k = el.id + prop; if (hudCache[k] !== v) 
 let speedFx = 0;
 function updateHUD(dt) {
   const st = me.stats;
+  if (touchMode) {
+    $('tRun').classList.toggle('on', sprintOn);
+    $('tAim').classList.toggle('on', aiming);
+    $('tQ').classList.toggle('hidden', !(st.throwN > 0));
+    $('tE').classList.toggle('hidden', !(st.dash > 0));
+    $('tC').classList.toggle('hidden', !(st.slam > 0));
+  }
   setStyle($('hpFill'), 'width', (clamp(me.hp / st.maxHp, 0, 1) * 100).toFixed(1) + '%');
   setText('hpText', Math.ceil(Math.max(0, me.hp)) + ' / ' + st.maxHp);
   setStyle($('stFill'), 'width', (clamp(me.stamina / st.stam, 0, 1) * 100).toFixed(1) + '%');
@@ -1243,6 +1395,8 @@ function updateHUD(dt) {
   // crosshair
   const gap = 7 + st.spread * 260 + recoilKick * 10 + (me.sprinting ? 6 : 0) + Math.min(14, (st.pellets - 1) * 1.5);
   setStyle($('crosshair'), '--gap', gap.toFixed(1) + 'px');
+  setStyle($('crosshair'), 'opacity', aimK > 0.6 ? '0' : '1');
+  $('scope').classList.toggle('on', aimK > 0.6);
   setStyle($('crosshair'), 'display', me.alive ? 'block' : 'none');
   // net status
   let players = 1;
@@ -1411,14 +1565,18 @@ function onResize() {
   renderer.setSize(innerWidth, innerHeight);
   composer.setSize(innerWidth, innerHeight);
   bloom.resolution.set(innerWidth, innerHeight);
+  const pr = renderer.getPixelRatio();
+  fxaa.material.uniforms.resolution.value.set(1 / (innerWidth * pr), 1 / (innerHeight * pr));
 }
 addEventListener('resize', onResize);
 
 let last = performance.now(), mmT = 0;
 function frame(t) {
   requestAnimationFrame(frame);
-  const dt = clamp((t - last) / 1000, 0, 0.05); // rAF time can be older than performance.now()
+  const rawMs = t - last;
+  const dt = clamp(rawMs / 1000, 0, 0.05); // rAF time can be older than performance.now()
   last = t;
+  if (inGame) adaptResolution(rawMs, dt);
   // targets this frame
   targets = [];
   if (me.alive) { me.scale = me.stats.scale; targets.push(me); }
@@ -1439,7 +1597,7 @@ function frame(t) {
   }
   updateCamera(dt);
   camera.updateMatrixWorld();
-  vm.update(dt, { camera, sunDir: SUN_DIR, speed: me.moveSpeed, onGround: me.onGround, sprint: me.sprinting, gunAway: me.gunAway > 0, reloading: me.reload > 0, visible: inGame && me.alive });
+  vm.update(dt, { camera, sunDir: SUN_DIR, speed: me.moveSpeed, onGround: me.onGround, sprint: me.sprinting, gunAway: me.gunAway > 0, reloading: me.reload > 0, aim: aimK, visible: inGame && me.alive });
   if (inGame && me.alive) computeAim();
   updateBullets(dt);
   updateThrown(dt);
@@ -1458,6 +1616,7 @@ function frame(t) {
   sun.position.copy(focus).addScaledVector(SUN_DIR, 120);
   sun.target.position.copy(focus);
   sky.position.copy(camera.position);
+  sunAnchor.position.copy(camera.position).addScaledVector(SUN_DIR, 1500);
   skyMat.uniforms.uTime.value = t / 1000;
   finalPass.uniforms.uTime.value = t / 1000;
   fx.setScale((renderer.domElement.height) / (2 * Math.tan((camera.fov * Math.PI) / 360)));
@@ -1471,5 +1630,5 @@ function frame(t) {
 }
 
 buildMenu();
-window.__game = { vm, me, bots, others, bullets, shoot, onKill, pickUpgrade, applyStats, explodeAt, throwGun, killEntity, UPGRADES };
+window.__game = { setAim: (v) => { aiming = v; }, vm, me, bots, others, bullets, shoot, onKill, pickUpgrade, applyStats, explodeAt, throwGun, killEntity, UPGRADES };
 requestAnimationFrame(frame);

@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#0b0614">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Crect x=%2215%22 y=%2240%22 width=%2270%22 height=%2255%22 rx=%228%22 fill=%22%23ff2bd6%22/%3E%3Ccircle cx=%2250%22 cy=%2224%22 r=%2220%22 fill=%22%2300f0ff%22/%3E%3C/svg%3E">
   <title>Bullet Change — Rooftop Free-For-All</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -27,6 +30,7 @@
     <canvas id="minimap" width="170" height="170"></canvas>
     <div id="killfeed"></div>
     <div id="announce"></div>
+    <div id="scope"><i></i></div>
     <div id="crosshair"><i></i><i></i><i></i><i></i><b></b></div>
     <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
     <div id="dmgDir"><svg viewBox="0 0 100 40"><path d="M10 38 Q50 -6 90 38 Q50 14 10 38z" fill="#ff3b3b"/></svg></div>
@@ -56,6 +60,18 @@
     <div id="choices"></div>
     <div id="scoreboard" class="hidden"></div>
     <div id="death" class="hidden"></div>
+    <div id="touch" class="hidden">
+      <div id="stick"><div id="stickKnob"></div></div>
+      <div class="tb" id="tFire"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="30" fill="none" stroke="#fff" stroke-width="7"/><circle cx="50" cy="50" r="8" fill="#ff4d6d"/><path d="M50 6v22M50 72v22M6 50h22M72 50h22" stroke="#fff" stroke-width="7"/></svg></div>
+      <div class="tb" id="tAim"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="34" fill="none" stroke="#fff" stroke-width="6"/><circle cx="50" cy="50" r="7" fill="#ff3b3b"/></svg></div>
+      <div class="tb" id="tJump"><svg viewBox="0 0 100 100"><path d="M50 14 84 52H63v32H37V52H16z" fill="#fff"/></svg></div>
+      <div class="tb" id="tRun"><svg viewBox="0 0 100 100"><path d="M58 6 22 56h24l-8 40 40-56H54l10-34z" fill="#ffd23f"/></svg></div>
+      <div class="tb small" id="tReload"><svg viewBox="0 0 100 100"><path d="M78 50a28 28 0 1 1-9-20.6" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round"/><path d="M60 14l18 14-20 10z" fill="#fff"/></svg></div>
+      <div class="tb small hidden" id="tQ">Q</div>
+      <div class="tb small hidden" id="tE">E</div>
+      <div class="tb small hidden" id="tC">C</div>
+      <div class="tb small" id="tScore"><svg viewBox="0 0 100 100"><path d="M20 28h60M20 50h60M20 72h60" stroke="#fff" stroke-width="9" stroke-linecap="round"/></svg></div>
+    </div>
     <div id="clickToPlay" class="hidden"><div>CLICK TO RESUME</div><small>Esc frees the mouse · Tab = scoreboard</small></div>
   </div>
 
@@ -73,16 +89,17 @@
         <div id="swatches"></div>
         <div class="row">
           <div><label>Graphics</label>
-            <select id="quality"><option value="high">High (bloom + shadows)</option><option value="medium">Medium</option><option value="low">Low (fast)</option></select>
+            <select id="quality"><option value="high">High (best look)</option><option value="medium">Medium</option><option value="low">Low (phones / old PCs)</option></select>
           </div>
           <div><label>Mouse sensitivity</label><input id="sens" type="range" min="0.2" max="3" step="0.05"></div>
         </div>
         <button id="playBtn">PLAY</button>
         <div class="note">One public lobby · no codes · just jump in</div>
       </div>
-      <div class="controls">
+      <div class="controls touchHint">Left thumb: move · right thumb: look · lightning button: run · ring button: zoom</div>
+      <div class="controls keysHint">
         <div><kbd>WASD</kbd> move</div><div><kbd>Shift</kbd> tap to run / walk (uses stamina)</div><div><kbd>Space</kbd> jump</div>
-        <div><kbd>Mouse</kbd> aim · <kbd>LMB</kbd> shoot</div><div><kbd>R</kbd> reload</div><div><kbd>1 2 3</kbd> pick upgrade</div>
+        <div><kbd>LMB</kbd> shoot · <kbd>RMB</kbd> hold to zoom</div><div><kbd>R</kbd> reload</div><div><kbd>1 2 3</kbd> pick upgrade</div>
         <div><kbd>Q</kbd> <kbd>E</kbd> <kbd>C</kbd> abilities (unlocked by upgrades)</div><div><kbd>Tab</kbd> scoreboard</div>
       </div>
       <div class="galleryTitle"><b id="upCount">200</b> upgrades to discover — lose them all when you die</div>

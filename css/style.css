@@ -1,6 +1,6 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { width: 100%; height: 100%; overflow: hidden; background: #0b0614; font-family: 'Rubik', system-ui, sans-serif; color: #fff; user-select: none; }
-#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 .hidden { display: none !important; }
 
 /* ---------------- HUD ---------------- */
@@ -160,3 +160,76 @@ kbd { display: inline-block; padding: 2px 7px; border-radius: 5px; background: r
 @keyframes float { to { transform: translateY(-6px); } }
 
 @media (max-height: 760px) { .logo .l1, .logo .l2 { font-size: 64px; } .menuInner { gap: 12px; } }
+
+/* ---------------- ZOOM SIGHT ---------------- */
+#scope { position: absolute; inset: 0; opacity: 0; transition: opacity .12s; background: radial-gradient(circle at center, transparent 38%, rgba(0, 0, 0, .35) 75%); }
+#scope.on { opacity: 1; }
+#scope i { position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; background: #ff2d2d; box-shadow: 0 0 6px #ff2d2d, 0 0 14px #ff2d2d; }
+
+/* ---------------- TOUCH ---------------- */
+.touchHint { display: none; }
+body.touch .touchHint { display: block; text-align: center; }
+body.touch .keysHint { display: none; }
+#touch { position: absolute; inset: 0; pointer-events: none; }
+#touch .tb { position: absolute; pointer-events: auto; width: 66px; height: 66px; border-radius: 50%; background: rgba(10, 6, 22, .42); border: 2px solid rgba(255, 255, 255, .35); display: flex; align-items: center; justify-content: center; font-family: 'Russo One'; font-size: 20px; color: #fff; touch-action: none; -webkit-tap-highlight-color: transparent; transition: transform .06s; }
+#touch .tb svg { width: 52%; height: 52%; pointer-events: none; }
+#touch .tb.small { width: 50px; height: 50px; font-size: 16px; }
+#touch .tb.press { transform: scale(.9); background: rgba(255, 255, 255, .25); }
+#touch .tb.on { background: rgba(255, 210, 63, .38); border-color: #ffd23f; }
+#tFire { right: max(4vw, env(safe-area-inset-right)); bottom: 15vh; width: 100px !important; height: 100px !important; border-color: rgba(255, 77, 109, .8) !important; }
+#tAim { right: calc(max(4vw, env(safe-area-inset-right)) + 8px); bottom: calc(15vh + 112px); }
+#tJump { right: calc(max(4vw, env(safe-area-inset-right)) + 116px); bottom: 6vh; width: 78px !important; height: 78px !important; }
+#tRun { right: calc(max(4vw, env(safe-area-inset-right)) + 122px); bottom: calc(6vh + 92px); }
+#tReload { right: calc(max(4vw, env(safe-area-inset-right)) + 88px); bottom: calc(15vh + 150px); }
+#tQ { right: calc(max(4vw, env(safe-area-inset-right)) + 205px); bottom: calc(6vh + 20px); }
+#tE { right: calc(max(4vw, env(safe-area-inset-right)) + 205px); bottom: calc(6vh + 80px); }
+#tC { right: calc(max(4vw, env(safe-area-inset-right)) + 205px); bottom: calc(6vh + 140px); }
+#tScore { left: 50%; top: 10px; transform: translateX(-50%); width: 40px !important; height: 40px !important; }
+#stick { position: absolute; left: 18vw; top: 72vh; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .3); background: rgba(10, 6, 22, .25); opacity: .35; }
+#stick.on { opacity: 1; }
+#stickKnob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: rgba(255, 255, 255, .55); box-shadow: 0 0 14px rgba(255, 255, 255, .4); }
+body.touch #abilities, body.touch #clickToPlay { display: none !important; }
+body.touch #bottomLeft { left: max(12px, env(safe-area-inset-left)); bottom: auto; top: 50px; gap: 5px; }
+body.touch .track { width: 170px; height: 18px; }
+body.touch .track.thin { width: 150px; height: 9px; }
+body.touch .bi { width: 22px; height: 22px; }
+body.touch #hpText { font-size: 11px; }
+body.touch #bottomRight { right: auto; left: 50%; transform: translateX(-50%); bottom: auto; top: 56px; align-items: center; }
+body.touch #ammoNum { font-size: 30px; }
+body.touch #ammo .bi { width: 24px; height: 24px; }
+body.touch #reloadBar { width: 110px; }
+body.touch #owned { left: max(12px, env(safe-area-inset-left)); bottom: auto; top: 112px; max-width: 220px; flex-wrap: wrap; }
+body.touch .own { width: 26px; height: 26px; border-radius: 6px; }
+body.touch #minimap { width: 104px; height: 104px; top: 8px; right: max(10px, env(safe-area-inset-right)); }
+body.touch #killfeed { top: 120px; right: max(10px, env(safe-area-inset-right)); }
+body.touch .kf { font-size: 11px; padding: 4px 8px; }
+body.touch #netStatus { top: 8px; left: max(10px, env(safe-area-inset-left)); font-size: 11px; padding: 5px 9px; }
+body.touch #choices { bottom: auto; top: 50%; transform: translate(-50%, -50%); }
+body.touch .card .key { display: none; }
+body.touch #announce { font-size: 28px; }
+
+@media (max-width: 760px), (max-height: 520px) {
+  .card { width: 150px; padding: 10px; }
+  .card img { width: 54px; height: 54px; }
+  .card .nm { font-size: 14px; }
+  .card .ds { font-size: 11px; }
+  .cards { gap: 8px; }
+  #death h1 { font-size: 44px; }
+  #scoreboard { min-width: 0; width: 92vw; padding: 12px; }
+  .logo .l1, .logo .l2 { font-size: 46px; letter-spacing: 4px; }
+  .logo .tag { font-size: 11px; }
+  .panel { width: min(440px, 92vw); padding: 14px 16px; }
+  .menuInner { padding: 14px; gap: 10px; }
+  #playBtn { padding: 11px; font-size: 22px; margin-top: 12px; }
+  .controls { grid-template-columns: repeat(2, auto); font-size: 11px; }
+}
+@media (max-height: 520px) {
+  .menuInner { flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: center; max-width: none; }
+  .logo { width: 300px; }
+  .logo .tag { margin-top: 8px; }
+  .panel label { margin: 6px 0 4px; }
+  #nameInput { padding: 8px 12px; font-size: 16px; }
+  .swatch { width: 26px; height: 26px; }
+  .controls { width: 100%; justify-content: center; }
+  .galleryTitle { width: 100%; text-align: center; }
+}

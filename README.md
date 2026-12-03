@@ -13,13 +13,20 @@ Die and you lose them all. Fall off a roof and you die.
 | WASD | move |
 | Shift | tap to switch between running and walking (running is fast, uses stamina) |
 | Space | jump (hold to glide if you have a glide upgrade) |
-| Mouse / Left click | aim / shoot |
+| Mouse / Left click | look / shoot |
+| Right click (hold) | zoom in to aim (tighter shots) |
 | R | reload |
 | 1 / 2 / 3 | pick an upgrade after a kill |
 | Q | throw your gun (needs a throw upgrade) |
 | E | dash (needs a dash upgrade) |
 | C | ground-pound in mid-air (needs a slam upgrade) |
 | Tab | scoreboard |
+
+## On phones and tablets
+
+Touch controls appear automatically: drag on the left side to move, drag on the right side to look, and use the buttons for fire, zoom, jump, run, reload and abilities. Play in landscape. Pick **Low** graphics on older phones.
+
+The game lowers its resolution by itself when the frame rate drops, so it stays smooth.
 
 ## How multiplayer works
 

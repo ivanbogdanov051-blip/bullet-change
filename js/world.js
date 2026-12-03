@@ -33,8 +33,9 @@ const STYLES = [
 function facadeTextures(seed, st) {
   const r = mulberry32(seed);
   const S = 512, C = 16, cell = S / C;
-  const mc = makeCanvas(S, S), ec = makeCanvas(S, S);
-  const g = mc.getContext('2d'), e = ec.getContext('2d');
+  const mc = makeCanvas(S, S), ec = makeCanvas(S, S), oc = makeCanvas(S, S);
+  const g = mc.getContext('2d'), e = ec.getContext('2d'), o = oc.getContext('2d');
+  o.fillStyle = 'rgb(255,215,15)'; o.fillRect(0, 0, S, S); // G = roughness, B = metalness
   g.fillStyle = st.base; g.fillRect(0, 0, S, S);
   e.fillStyle = '#000'; e.fillRect(0, 0, S, S);
   for (let y = 0; y < C; y++) {
@@ -44,6 +45,7 @@ function facadeTextures(seed, st) {
       const grd = g.createLinearGradient(wx, wy, wx + ww, wy + wh);
       grd.addColorStop(0, st.glassA); grd.addColorStop(1, st.glassB);
       g.fillStyle = grd; g.fillRect(wx, wy, ww, wh);
+      o.fillStyle = `rgb(255,${(20 + r() * 40) | 0},${(200 + r() * 55) | 0})`; o.fillRect(wx, wy, ww, wh);
       if (r() < rowLit) {
         const col = st.lights[(r() * st.lights.length) | 0];
         const k = 0.35 + r() * 0.65;
@@ -57,7 +59,7 @@ function facadeTextures(seed, st) {
     g.fillStyle = st.slab; g.fillRect(0, y * cell + cell - 5, S, 5);
   }
   g.fillStyle = st.slab; for (let x = 0; x < C; x += 4) g.fillRect(x * cell, 0, 3, S);
-  return { map: tex(mc), emissive: tex(ec) };
+  return { map: tex(mc), emissive: tex(ec), orm: tex(oc, false) };
 }
 
 function roofTexture() {
@@ -140,6 +142,21 @@ function boxUV(geo, w, h, d, T, roofT, ou, ov) {
       const i = f * 4 + k;
       uv.setXY(i, uv.getX(i) * a / tt + ou, uv.getY(i) * b / tt + ov);
     }
+  }
+}
+
+// split a BoxGeometry (with per-face groups) into side faces and the top face, already placed
+function splitBox(geo, x, y, z, sides, tops) {
+  geo.translate(x, y, z);
+  const g = geo.toNonIndexed();
+  for (const grp of geo.groups) {
+    if (grp.materialIndex === 3) continue; // bottom: never visible
+    const sub = new THREE.BufferGeometry();
+    for (const name of ['position', 'normal', 'uv']) {
+      const a = g.attributes[name];
+      sub.setAttribute(name, new THREE.BufferAttribute(a.array.slice(grp.start * a.itemSize, (grp.start + grp.count) * a.itemSize), a.itemSize));
+    }
+    (grp.materialIndex === 2 ? tops : sides).push(sub);
   }
 }
 
@@ -252,7 +269,7 @@ export class World {
     const scene = this.scene, r = mulberry32(1337);
     const facades = STYLES.map((s, i) => facadeTextures(100 + i, s));
     this.sideMats = facades.map((f) => new THREE.MeshStandardMaterial({
-      map: f.map, emissiveMap: f.emissive, emissive: 0xffffff, emissiveIntensity: 0.3, roughness: 0.32, metalness: 0.35, envMapIntensity: 1.0,
+      map: f.map, emissiveMap: f.emissive, roughnessMap: f.orm, metalnessMap: f.orm, emissive: 0xffffff, emissiveIntensity: 0.25, roughness: 1, metalness: 1, envMapIntensity: 1.15,
     }));
     const roofMat = new THREE.MeshStandardMaterial({ map: roofTexture(), roughness: 0.92, metalness: 0.05, envMapIntensity: 0.35 });
     this.roofMat = roofMat;
@@ -281,6 +298,7 @@ export class World {
     const N = 9, SP = 32, off = -((N - 1) * SP) / 2;
     const BOTTOM = -80, LIFT = 80;
     const cells = [];
+    const sideGeos = STYLES.map(() => []), roofGeos = [];
     this.bounds = { min: off - SP, max: -off + SP };
     for (let i = 0; i < N; i++) {
       cells.push([]);
@@ -297,10 +315,7 @@ export class World {
         const h = top - BOTTOM;
         const geo = new THREE.BoxGeometry(w, h, d);
         boxUV(geo, w, h, d, 48, 8, r(), r());
-        const mesh = new THREE.Mesh(geo, [this.sideMats[style], this.sideMats[style], roofMat, roofMat, this.sideMats[style], this.sideMats[style]]);
-        mesh.position.set(cx, BOTTOM + h / 2, cz);
-        mesh.castShadow = true; mesh.receiveShadow = true;
-        scene.add(mesh);
+        splitBox(geo, cx, BOTTOM + h / 2, cz, sideGeos[style], roofGeos);
         this.addCollider(cx - w / 2, BOTTOM, cz - d / 2, cx + w / 2, top, cz + d / 2);
         // corner neon strips
         if (r() < 0.45) {
@@ -359,8 +374,7 @@ export class World {
           if (p) {
             const tgeo = new THREE.BoxGeometry(tw, th, td);
             boxUV(tgeo, tw, th, td, 48, 8, r(), r());
-            const tm = new THREE.Mesh(tgeo, [this.sideMats[style], this.sideMats[style], roofMat, roofMat, this.sideMats[style], this.sideMats[style]]);
-            tm.position.set(p.x, top + th / 2, p.z); tm.castShadow = tm.receiveShadow = true; scene.add(tm);
+            splitBox(tgeo, p.x, top + th / 2, p.z, sideGeos[style], roofGeos);
             this.addCollider(p.x - tw / 2, top, p.z - td / 2, p.x + tw / 2, top + th, p.z + td / 2);
             add(nk, box(tw + 0.1, 0.12, td + 0.1), p.x, top + th, p.z);
             // stairs: crate (2 high) beside it
@@ -493,6 +507,13 @@ export class World {
         }
       }
     }
+
+    // ---- merged buildings: one draw call per facade style + one for all roofs ----
+    sideGeos.forEach((list, i) => {
+      const m = new THREE.Mesh(mergeGeometries(list, false), this.sideMats[i]);
+      m.castShadow = m.receiveShadow = true; scene.add(m);
+    });
+    { const m = new THREE.Mesh(mergeGeometries(roofGeos, false), roofMat); m.castShadow = m.receiveShadow = true; scene.add(m); }
 
     // ---- merge static props per material ----
     for (const key in geos) {
