@@ -4,6 +4,7 @@ A 3D multiplayer browser shooter on the roofs of a neon skyscraper city.
 Every kill fully heals you and lets you pick **1 of 5 random gun upgrades** (540 upgrades, 6 rarities).
 Die and you lose them all. Fall off a roof and you die.
 Go 5 seconds without taking damage and you heal back to full.
+Strong upgrades show on you: your gun gets parts like scopes and drum mags, and your body gets wings, horns, a crown, a halo, flame hair, a jetpack, a cape and more.
 
 **No install, no codes.** Open the page and you are in the one public lobby with everyone else.
 

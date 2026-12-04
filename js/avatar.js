@@ -215,8 +215,8 @@ const BODY_PARTS = [
   // 6 flame hair (strong burn)
   () => on('head', ...[[0, 0.3, 0.02, 1.2], [-0.13, 0.27, 0.08, 0.9], [0.13, 0.27, 0.08, 0.9], [0, 0.26, 0.17, 0.8], [-0.08, 0.28, -0.1, 0.75], [0.08, 0.28, -0.1, 0.75]]
     .flatMap(([x, y, z, h], i) => [
-      tag(part(G('flm', () => new THREE.ConeGeometry(0.08, 0.32, 8)), bm.flame, x, y + 0.14 * h, z), 'flame', { ph: i * 1.7, h }),
-      tag(part(G('flmC', () => new THREE.ConeGeometry(0.045, 0.2, 8)), bm.flameCore, x, y + 0.08 * h, z), 'flame', { ph: i * 1.7 + 1, h: h * 0.8 })])),
+      tag(part(G('flm', () => new THREE.ConeGeometry(0.1, 0.44, 8)), bm.flame, x, y + 0.2 * h, z), 'flame', { ph: i * 1.7, h }),
+      tag(part(G('flmC', () => new THREE.ConeGeometry(0.055, 0.28, 8)), bm.flameCore, x, y + 0.12 * h, z), 'flame', { ph: i * 1.7 + 1, h: h * 0.8 })])),
   // 7 frost crystals (strong slow)
   () => on('torso', ...[[0.42, 0.48, 0.05, 0.3], [0.36, 0.5, -0.12, -0.4], [0.5, 0.42, -0.05, 0.9], [-0.42, 0.48, 0.0, -0.3], [-0.34, 0.5, 0.14, 0.5], [-0.5, 0.42, -0.08, -0.9], [0.2, 0.46, 0.2, 0.2]]
     .map(([x, y, z, r]) => { const m = part(G('ice', () => new THREE.OctahedronGeometry(0.045, 0)), xm.ice, x, y, z, r * 0.4, r, -Math.sign(x) * 0.4); m.scale.set(1.4, 3.2, 1.4); return m; })),
@@ -239,7 +239,7 @@ const BODY_PARTS = [
   () => on('head', part(G('visor', () => new THREE.CylinderGeometry(0.355, 0.355, 0.1, 24, 1, true, Math.PI - 0.95, 1.9)), bm.visor, 0, 0.05, 0)),
   // 12 hero cape (air damage / kill novas)
   (av) => {
-    av.capeMat ||= new THREE.MeshStandardMaterial({ color: new THREE.Color(av.color).multiplyScalar(0.55), roughness: 0.75, side: THREE.DoubleSide });
+    av.capeMat ||= new THREE.MeshStandardMaterial({ color: new THREE.Color(av.color).multiplyScalar(0.38), roughness: 0.75, side: THREE.DoubleSide });
     const g = tag(new THREE.Group(), 'cape'); g.userData.p = 'torso'; g.position.set(0, 0.4, 0.56);
     const m = part(G('cape', () => new THREE.PlaneGeometry(0.86, 1.15)), av.capeMat, 0, -0.56, 0);
     g.add(m); return [g];
@@ -496,7 +496,7 @@ export class Avatar {
     this.stripeMat.color.set(color).multiplyScalar(2.4);
     this.orbMat.color.set(color).multiplyScalar(4);
     this.shield.material.color.set(color).multiplyScalar(0.5);
-    if (this.capeMat) this.capeMat.color.set(color).multiplyScalar(0.55);
+    if (this.capeMat) this.capeMat.color.set(color).multiplyScalar(0.38);
   }
   setGlow(color) { this.gunGlow.color.set(color).multiplyScalar(3); }
   setLook(mask) { setGunLook(this.gunObj, mask); }
