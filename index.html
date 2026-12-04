@@ -117,7 +117,13 @@
   <script type="module" src="js/main.js"></script>
   <script>
     // installable app: service worker + install button
-    if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+    if ('serviceWorker' in navigator) {
+      // when a new version of the game is published, the new service worker takes over: reload once to run it
+      const hadSW = !!navigator.serviceWorker.controller;
+      let reloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadSW && !reloaded) { reloaded = true; location.reload(); } });
+      addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => {}));
+    }
     (() => {
       const btn = document.getElementById('installBtn'), hint = document.getElementById('installHint');
       const standalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone;

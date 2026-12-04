@@ -1,6 +1,8 @@
 // Service worker: makes the game installable and lets it start without a connection.
 // Network first (so updates show up right away), falling back to the cached copy.
-const CACHE = 'bullet-change-v1';
+// Our own files are fetched with cache: 'no-cache' so the browser always asks the server
+// for the newest version (GitHub Pages otherwise lets browsers reuse files for 10 minutes).
+const CACHE = 'bullet-change-v2';
 const SHELL = ['./', './index.html', './css/style.css', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
   './js/main.js', './js/world.js', './js/avatar.js', './js/upgrades.js', './js/fx.js', './js/audio.js', './js/net.js', './js/icons.js'];
 const CDN = ['cdn.jsdelivr.net', 'unpkg.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
@@ -18,7 +20,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== location.origin && !CDN.includes(url.hostname)) return; // PeerJS etc. go straight to the network
   e.respondWith(
-    fetch(req).then((res) => {
+    (url.origin === location.origin ? fetch(url.href, { cache: 'no-cache' }) : fetch(req)).then((res) => {
       if (res.ok || res.type === 'opaque') { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
       return res;
     }).catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match('./index.html')))
