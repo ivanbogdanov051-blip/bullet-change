@@ -29,6 +29,13 @@ Touch controls appear automatically: drag on the left side to move, drag on the 
 
 The game lowers its resolution by itself when the frame rate drops, so it stays smooth.
 
+## Install it as an app
+The game is a Progressive Web App, so it can be installed like a normal app, with its own icon (a flying bullet trailing fire, ice and lightning).
+- **Chrome / Edge on PC, Android:** press **INSTALL GAME** on the menu, or use the install icon in the address bar.
+- **iPhone / iPad (Safari):** tap Share, then **Add to Home Screen**.
+
+The installed app opens full screen. It always loads the newest version when online, and can still start when offline (multiplayer needs a connection; offline you play against bots).
+
 ## How multiplayer works
 
 It uses [PeerJS](https://peerjs.com) (WebRTC) with the free public PeerJS signalling server:
@@ -72,6 +79,7 @@ Then open http://localhost:8000 (open it in 2 tabs to test multiplayer).
 - `js/world.js`: procedural city (same seed for everyone) and collision
 - `js/fx.js`: particles, explosions, debris, lights, lightning, black holes
 - `js/avatar.js`: square-body, round-head characters holding the gun with both hands
+- `manifest.webmanifest`, `sw.js`, `icons/`: what makes the game installable (app info, offline cache, app icons)
 - `js/upgrades.js`: all 340 upgrades and the stat system
 - `js/icons.js`: hand-drawn canvas icons for upgrades (no emoji)
 - `js/net.js`: PeerJS lobby, relay and host migration

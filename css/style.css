@@ -145,6 +145,8 @@ select { width: 100%; padding: 9px; border-radius: 8px; background: rgba(0, 0, 0
 select option { background: #1a1030; }
 input[type=range] { width: 100%; margin-top: 8px; accent-color: #ff2bd6; }
 #playBtn { --pc: #ff2bd6; margin-top: 20px; width: 100%; padding: 15px; font-family: 'Russo One'; font-size: 28px; letter-spacing: 6px; color: #fff; border: none; border-radius: 12px; cursor: pointer; background: linear-gradient(135deg, var(--pc), #6d28d9); box-shadow: 0 0 30px color-mix(in srgb, var(--pc) 60%, transparent); transition: transform .1s, box-shadow .2s; }
+#installBtn { margin-top: 10px; width: 100%; padding: 10px; font-family: 'Russo One'; font-size: 16px; letter-spacing: 3px; color: #fff; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .25); border-radius: 10px; cursor: pointer; }
+#installBtn:hover { background: rgba(255, 255, 255, .16); }
 #playBtn:hover { transform: translateY(-2px) scale(1.02); box-shadow: 0 0 50px var(--pc); }
 .note { text-align: center; font-size: 13px; opacity: .6; margin-top: 10px; }
 .controls { display: grid; grid-template-columns: repeat(4, auto); gap: 8px 22px; font-size: 13px; opacity: .85; }

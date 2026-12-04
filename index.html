@@ -6,7 +6,12 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0b0614">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Crect x=%2215%22 y=%2240%22 width=%2270%22 height=%2255%22 rx=%228%22 fill=%22%23ff2bd6%22/%3E%3Ccircle cx=%2250%22 cy=%2224%22 r=%2220%22 fill=%22%2300f0ff%22/%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="apple-mobile-web-app-title" content="Bullet Change">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Bullet Change — Rooftop Free-For-All</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
@@ -94,12 +99,14 @@
           <div><label>Mouse sensitivity</label><input id="sens" type="range" min="0.2" max="3" step="0.05"></div>
         </div>
         <button id="playBtn">PLAY</button>
+        <button id="installBtn" class="hidden">INSTALL GAME</button>
+        <div id="installHint" class="note hidden">To install: tap Share, then <b>Add to Home Screen</b></div>
         <div class="note">One public lobby · no codes · just jump in</div>
       </div>
       <div class="controls touchHint">Left thumb: move · right thumb: look · lightning button: run · ring button: zoom</div>
       <div class="controls keysHint">
         <div><kbd>WASD</kbd> move</div><div><kbd>Shift</kbd> tap to run / walk (uses stamina)</div><div><kbd>Space</kbd> jump · again in the air to double jump</div>
-        <div><kbd>LMB</kbd> shoot · <kbd>RMB</kbd> hold (or click) to zoom</div><div><kbd>R</kbd> reload</div><div><kbd>1 2 3</kbd> pick upgrade</div>
+        <div><kbd>LMB</kbd> shoot · <kbd>RMB</kbd> hold (or click) to zoom</div><div><kbd>R</kbd> reload</div><div><kbd>1</kbd>–<kbd>5</kbd> pick upgrade</div>
         <div><kbd>Q</kbd> <kbd>E</kbd> <kbd>C</kbd> abilities (unlocked by upgrades)</div><div><kbd>Tab</kbd> scoreboard</div>
       </div>
       <div class="galleryTitle"><b id="upCount">200</b> upgrades to discover — lose them all when you die</div>
@@ -108,5 +115,20 @@
   </div>
 
   <script type="module" src="js/main.js"></script>
+  <script>
+    // installable app: service worker + install button
+    if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+    (() => {
+      const btn = document.getElementById('installBtn'), hint = document.getElementById('installHint');
+      const standalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone;
+      if (standalone) return;
+      let ev = null;
+      addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); ev = e; btn.classList.remove('hidden'); });
+      btn.addEventListener('click', async () => { if (!ev) return; ev.prompt(); await ev.userChoice; ev = null; btn.classList.add('hidden'); });
+      addEventListener('appinstalled', () => btn.classList.add('hidden'));
+      // iPhone / iPad Safari has no install prompt: show how to do it by hand
+      if (/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) hint.classList.remove('hidden');
+    })();
+  </script>
 </body>
 </html>

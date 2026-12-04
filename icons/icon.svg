@@ -1,0 +1,167 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bg" cx="62%" cy="36%" r="80%">
+      <stop offset="0" stop-color="#2a1850"/>
+      <stop offset="0.55" stop-color="#120a26"/>
+      <stop offset="1" stop-color="#05030c"/>
+    </radialGradient>
+    <linearGradient id="brass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7a5310"/>
+      <stop offset="0.18" stop-color="#f6d77a"/>
+      <stop offset="0.32" stop-color="#fff3c4"/>
+      <stop offset="0.5" stop-color="#d9a43a"/>
+      <stop offset="0.8" stop-color="#8a5c12"/>
+      <stop offset="1" stop-color="#4a2f06"/>
+    </linearGradient>
+    <linearGradient id="copper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6e2a10"/>
+      <stop offset="0.2" stop-color="#ffb37a"/>
+      <stop offset="0.34" stop-color="#ffe2c8"/>
+      <stop offset="0.55" stop-color="#d4692e"/>
+      <stop offset="1" stop-color="#4a1806"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5a3a08"/>
+      <stop offset="0.3" stop-color="#e2b65a"/>
+      <stop offset="1" stop-color="#3a2404"/>
+    </linearGradient>
+    <linearGradient id="fireG" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0" stop-color="#fff6c0"/>
+      <stop offset="0.25" stop-color="#ffc23a"/>
+      <stop offset="0.6" stop-color="#ff5a14"/>
+      <stop offset="1" stop-color="#b0100a" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="iceG" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.35" stop-color="#9eeaff"/>
+      <stop offset="1" stop-color="#2a7cff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="voidG" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0" stop-color="#f0c8ff"/>
+      <stop offset="0.4" stop-color="#b04dff"/>
+      <stop offset="1" stop-color="#5a12a8" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="noseGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.95"/>
+      <stop offset="0.3" stop-color="#ffe9a8" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#ff8a00" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="6" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="10"/></filter>
+    <filter id="bloom" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="3" result="b1"/>
+      <feGaussianBlur stdDeviation="10" result="b2"/>
+      <feMerge><feMergeNode in="b2"/><feMergeNode in="b1"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- distant stars / sparks -->
+  <g fill="#fff">
+    <circle cx="70" cy="80" r="1.6" opacity=".7"/><circle cx="130" cy="40" r="1.2" opacity=".5"/>
+    <circle cx="440" cy="430" r="1.5" opacity=".6"/><circle cx="470" cy="300" r="1.1" opacity=".5"/>
+    <circle cx="300" cy="470" r="1.3" opacity=".5"/><circle cx="40" cy="220" r="1.1" opacity=".5"/>
+    <circle cx="210" cy="60" r="1" opacity=".4"/><circle cx="470" cy="70" r="1.2" opacity=".5"/>
+  </g>
+
+  <!-- everything in the bullet's frame: flying toward the upper right -->
+  <g transform="translate(250 262) rotate(-38) scale(1.14)">
+    <!-- speed lines -->
+    <g stroke="#ffffff" stroke-linecap="round" opacity=".35">
+      <line x1="-120" y1="-86" x2="-330" y2="-86" stroke-width="3"/>
+      <line x1="-60" y1="92" x2="-300" y2="92" stroke-width="2.5"/>
+      <line x1="-160" y1="-120" x2="-320" y2="-120" stroke-width="2"/>
+      <line x1="-150" y1="124" x2="-340" y2="124" stroke-width="2"/>
+    </g>
+
+    <!-- void swirl (purple), outermost -->
+    <g filter="url(#glow)" opacity=".85">
+      <path d="M-10 -40 C -80 -110, -160 -30, -230 -90 S -330 -60, -360 -110" fill="none" stroke="url(#voidG)" stroke-width="9" stroke-linecap="round"/>
+      <path d="M-10 40 C -90 110, -170 40, -240 100 S -330 80, -370 120" fill="none" stroke="url(#voidG)" stroke-width="7" stroke-linecap="round"/>
+    </g>
+
+    <!-- fire trail: layered flames -->
+    <g filter="url(#glow)">
+      <path d="M0 -30 C -60 -44, -110 -70, -180 -52 C -230 -40, -270 -64, -330 -40 C -270 -18, -240 -6, -190 -10 C -140 -14, -80 -4, 0 -4 Z" fill="url(#fireG)" opacity=".95"/>
+      <path d="M0 30 C -60 46, -120 72, -190 54 C -240 42, -280 70, -340 46 C -280 20, -240 8, -190 12 C -140 16, -80 6, 0 4 Z" fill="url(#fireG)" opacity=".9"/>
+      <path d="M0 -16 C -70 -24, -140 -30, -260 -8 C -140 4, -70 12, 0 16 Z" fill="url(#fireG)"/>
+      <path d="M0 -8 C -50 -10, -100 -12, -170 0 C -100 10, -50 10, 0 8 Z" fill="#fff6d0" opacity=".9"/>
+    </g>
+    <!-- embers -->
+    <g fill="#ffb02e" filter="url(#glow)">
+      <circle cx="-150" cy="-66" r="4"/><circle cx="-215" cy="-30" r="3"/><circle cx="-110" cy="58" r="3.5"/>
+      <circle cx="-250" cy="40" r="2.5"/><circle cx="-90" cy="-48" r="2.5"/><circle cx="-290" cy="-6" r="2"/>
+    </g>
+
+    <!-- ice: frost stream + crystal shards along the top -->
+    <g filter="url(#glow)">
+      <path d="M-20 -26 C -90 -70, -160 -120, -270 -150 C -190 -110, -120 -70, -30 -14 Z" fill="url(#iceG)" opacity=".8"/>
+    </g>
+    <g fill="#d8f6ff" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round" filter="url(#glow)">
+      <path d="M-70 -62 L -58 -96 L -50 -64 L -60 -52 Z" opacity=".95"/>
+      <path d="M-120 -86 L -100 -132 L -94 -90 L -108 -76 Z" opacity=".9"/>
+      <path d="M-175 -112 L -166 -146 L -156 -112 L -166 -104 Z" opacity=".85"/>
+      <path d="M-215 -128 L -222 -160 L -204 -132 Z" opacity=".75"/>
+      <path d="M-95 -60 L -120 -64 L -100 -52 Z" opacity=".8"/>
+    </g>
+    <g fill="#ffffff">
+      <circle cx="-140" cy="-100" r="2.2"/><circle cx="-190" cy="-90" r="1.8"/><circle cx="-80" cy="-80" r="1.6"/><circle cx="-240" cy="-136" r="1.6"/>
+    </g>
+    <!-- snowflake -->
+    <g stroke="#e8fbff" stroke-width="2.4" stroke-linecap="round" transform="translate(-150 -150)" filter="url(#glow)">
+      <line x1="-12" y1="0" x2="12" y2="0"/><line x1="-6" y1="-10.4" x2="6" y2="10.4"/><line x1="-6" y1="10.4" x2="6" y2="-10.4"/>
+    </g>
+
+    <!-- electricity: jagged bolts along the bottom -->
+    <g fill="none" stroke-linejoin="round" stroke-linecap="round" filter="url(#bloom)">
+      <polyline points="-6,22 -40,48 -62,36 -96,74 -122,58 -160,96 -186,80 -236,118" stroke="#5fd4ff" stroke-width="7" opacity=".7"/>
+      <polyline points="-6,22 -40,48 -62,36 -96,74 -122,58 -160,96 -186,80 -236,118" stroke="#ffffff" stroke-width="2.6"/>
+      <polyline points="-96,74 -110,104 -132,100 -146,130" stroke="#bdefff" stroke-width="2"/>
+      <polyline points="-30,30 -70,22 -90,40 -140,32 -170,52" stroke="#9fe6ff" stroke-width="1.8" opacity=".9"/>
+    </g>
+
+    <!-- shockwave rings in front of the nose -->
+    <g fill="none" stroke="#ffffff" stroke-linecap="round">
+      <path d="M150 -58 Q 196 0 150 58" stroke-width="3" opacity=".55"/>
+      <path d="M172 -80 Q 232 0 172 80" stroke-width="2" opacity=".3"/>
+    </g>
+    <circle cx="150" cy="0" r="70" fill="url(#noseGlow)" filter="url(#soft)" opacity=".7"/>
+
+    <!-- THE BULLET -->
+    <g>
+      <ellipse cx="40" cy="38" rx="120" ry="8" fill="#000" opacity=".25" filter="url(#soft)"/>
+      <!-- casing -->
+      <rect x="-30" y="-27" width="96" height="54" rx="4" fill="url(#brass)"/>
+      <!-- extraction groove + rim -->
+      <rect x="-18" y="-24" width="7" height="48" fill="#5a3a08" opacity=".8"/>
+      <rect x="-34" y="-30" width="14" height="60" rx="3" fill="url(#rim)"/>
+      <!-- primer -->
+      <ellipse cx="-34" cy="0" rx="3" ry="11" fill="#c08a2a" stroke="#5a3a08" stroke-width="1.5"/>
+      <!-- casing neck -->
+      <path d="M66 -27 L 80 -22 L 80 22 L 66 27 Z" fill="url(#brass)"/>
+      <!-- copper projectile (ogive) -->
+      <path d="M80 -22 L 100 -22 C 140 -20, 168 -8, 182 0 C 168 8, 140 20, 100 22 L 80 22 Z" fill="url(#copper)"/>
+      <!-- cannelure ring -->
+      <rect x="88" y="-22" width="4" height="44" fill="#5a2008" opacity=".6"/>
+      <!-- highlights -->
+      <rect x="-26" y="-17" width="88" height="5" rx="2.5" fill="#fffbe8" opacity=".75"/>
+      <path d="M96 -15 C 130 -14, 156 -7, 172 -1" stroke="#fff3ea" stroke-width="3.5" fill="none" stroke-linecap="round" opacity=".85"/>
+      <!-- engraved stamp -->
+      <g fill="#6a4508" opacity=".55">
+        <rect x="10" y="10" width="34" height="3" rx="1.5"/>
+      </g>
+      <!-- hot tip -->
+      <circle cx="180" cy="0" r="7" fill="#fff" filter="url(#bloom)" opacity=".9"/>
+    </g>
+  </g>
+
+  <!-- foreground sparkles -->
+  <g fill="#ffffff" filter="url(#glow)">
+    <path d="M420 120 l4 12 l12 4 l-12 4 l-4 12 l-4 -12 l-12 -4 l12 -4 Z"/>
+    <path d="M110 400 l3 9 l9 3 l-9 3 l-3 9 l-3 -9 l-9 -3 l9 -3 Z" opacity=".8"/>
+    <path d="M380 380 l2.5 7 l7 2.5 l-7 2.5 l-2.5 7 l-2.5 -7 l-7 -2.5 l7 -2.5 Z" opacity=".7"/>
+  </g>
+</svg>
