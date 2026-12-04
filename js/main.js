@@ -1292,13 +1292,25 @@ function manageBots(dt) {
   if (botTimer > 0) return;
   botTimer = 2;
   updateBotDifficulty();
-  const authority = inGame && (net.isHost || net.offline);
+  // The host runs the bots. But if we're in the game and nobody's bots have shown up for a while
+  // (the host is idle, in the background, or on an old version), we run them ourselves.
+  // Only the lowest-id up-to-date player does this, so there is never a double set.
+  const host = inGame && (net.isHost || net.offline);
+  let foreign = 0;
+  for (const o of others.values()) if (o.bot && !o.id.startsWith('bot-' + me.id + '-')) foreign++;
+  noBotsT = !inGame || host || foreign ? 0 : noBotsT + 2;
+  const authority = host || (inGame && noBotsT >= 6 && amBotLeader());
   if (!authority) { while (bots.length) removeBot(bots.pop()); return; }
   let humans = 1;
   for (const o of others.values()) if (!o.bot) humans++;
   const want = clamp(9 - humans, 2, 8); // fill the lobby to ~9 fighters, always keep at least 2 bots
   while (bots.length < want) addBot();
   while (bots.length > want) removeBot(bots.pop());
+}
+let noBotsT = 0;
+function amBotLeader() {
+  for (const o of others.values()) if (!o.bot && o.fb && o.id < me.id) return false;
+  return true;
 }
 function addBot() {
   const used = new Set(bots.map((x) => x.name));
@@ -1413,7 +1425,7 @@ function stateMsg(e) {
     t: 's', q: (e.seq = (e.seq || 0) + 1), id: e.id, n: e.name, c: e.color, b: e.isBot ? 1 : 0, p: e.pos.toArray().map(r2), v: e.vel.toArray().map(r2),
     ya: r2(e.yaw), pi: r2(e.pitch), hp: Math.ceil(e.hp), mh: e.stats.maxHp, al: e.alive ? 1 : 0, sp: e.sprinting ? 1 : 0,
     sc: r2(e.scale), k: e.kills, d: e.deaths, u: e.upgrades.length, g: e.glow || e.color, f, o: e.stats.orbit, gl: e.look || 0, bl: e.bodyLook || 0,
-    ga: e.gunAway > 0 ? 1 : 0, og: e.onGround ? 1 : 0, sh: e.spawnProt > 0 ? 1 : 0,
+    ga: e.gunAway > 0 ? 1 : 0, fb: e.isBot ? 0 : 1, og: e.onGround ? 1 : 0, sh: e.spawnProt > 0 ? 1 : 0,
   };
 }
 setInterval(() => {
@@ -1441,7 +1453,7 @@ function onState(m) {
   if (m.v) o.vel.fromArray(m.v);
   o.tyaw = m.ya; o.tpitch = m.pi;
   o.hp = m.hp; o.maxHp = m.mh; o.kills = m.k; o.deaths = m.d; o.ups = m.u; o.sprint = m.sp; o.flags = m.f;
-  o.gunAway = m.ga; o.onGround = m.og; o.spawnProt = m.sh ? 1 : 0; o.bot = !!m.b;
+  o.fb = m.fb; o.gunAway = m.ga; o.onGround = m.og; o.spawnProt = m.sh ? 1 : 0; o.bot = !!m.b;
   if (m.c !== o.color) { o.color = m.c; o.avatar.setColor(m.c); }
   if (m.g !== o.glow) { o.glow = m.g; o.avatar.setGlow(m.g); }
   if (m.sc !== o.scale) { o.scale = m.sc; o.avatar.setScale(m.sc); }
@@ -1828,5 +1840,5 @@ function frame(t) {
 }
 
 buildMenu();
-window.__game = { setLook: (e, m) => { e.avatar.setLook(m); if (e === me) vm.setLook(m); }, setBodyLook: (e, m) => e.avatar.setBodyLook(m), setAim: (v) => { aiming = v; }, fire: () => shoot(me, muzzlePos(me), aimDirFromMuzzle()), holeMesh, caseMesh, vm, me, bots, others, bullets, shoot, onKill, pickUpgrade, applyStats, explodeAt, throwGun, killEntity, UPGRADES };
+window.__game = { net, setLook: (e, m) => { e.avatar.setLook(m); if (e === me) vm.setLook(m); }, setBodyLook: (e, m) => e.avatar.setBodyLook(m), setAim: (v) => { aiming = v; }, fire: () => shoot(me, muzzlePos(me), aimDirFromMuzzle()), holeMesh, caseMesh, vm, me, bots, others, bullets, shoot, onKill, pickUpgrade, applyStats, explodeAt, throwGun, killEntity, UPGRADES };
 requestAnimationFrame(frame);
