@@ -1,8 +1,9 @@
 # BULLET CHANGE — Rooftop Free-For-All
 
 A 3D multiplayer browser shooter on the roofs of a neon skyscraper city.
-Every kill fully heals you and lets you pick **1 of 5 random gun upgrades** (239 upgrades, 6 rarities).
+Every kill fully heals you and lets you pick **1 of 5 random gun upgrades** (340 upgrades, 6 rarities).
 Die and you lose them all. Fall off a roof and you die.
+Go 5 seconds without taking damage and you heal back to full.
 
 **No install, no codes.** Open the page and you are in the one public lobby with everyone else.
 
@@ -36,6 +37,7 @@ It uses [PeerJS](https://peerjs.com) (WebRTC) with the free public PeerJS signal
 - Everyone after that connects to that host automatically. There are no room codes.
 - If the host leaves, the remaining players race to become the new host (host migration).
 - The host fills the lobby with bots up to about 9 fighters (8 bots when you are alone, always at least 2), so there is always someone to shoot.
+- Bots adapt: they start out weak and get more accurate, faster and harder-hitting as the best player racks up kills and upgrades. If someone runs away with lots of upgrades, the bots power up too so they can fight back.
 
 There is no game server to run: it is a static website. Some strict networks (corporate or school firewalls, some mobile carriers) block WebRTC without a TURN relay.
 
@@ -70,7 +72,7 @@ Then open http://localhost:8000 (open it in 2 tabs to test multiplayer).
 - `js/world.js`: procedural city (same seed for everyone) and collision
 - `js/fx.js`: particles, explosions, debris, lights, lightning, black holes
 - `js/avatar.js`: square-body, round-head characters holding the gun with both hands
-- `js/upgrades.js`: all 239 upgrades and the stat system
+- `js/upgrades.js`: all 340 upgrades and the stat system
 - `js/icons.js`: hand-drawn canvas icons for upgrades (no emoji)
 - `js/net.js`: PeerJS lobby, relay and host migration
 - `js/audio.js`: synthesized sound effects

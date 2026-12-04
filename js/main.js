@@ -862,7 +862,7 @@ function condMult(e) {
 }
 function bulletHitEntity(b, t, point, head) {
   const st = b.st;
-  const weak = botById(b.owner) ? BOT_DMG : 1; // bots hit softer
+  const weak = botById(b.owner) ? botDmg() : 1; // bots hit softer
   let dmg = st.dmg * b.dmgMult * weak, crit = false;
   if (Math.random() < st.crit) { dmg *= st.critMult; crit = true; }
   if (head) dmg *= st.headMult;
@@ -913,6 +913,7 @@ function receiveHit(e, p) {
   if (!e.alive || e.spawnProt > 0) return;
   const dmg = p.dmg * (1 - e.stats.armor);
   e.hp -= dmg;
+  e.calm = 0;
   if (p.from && p.from !== e.id) e.lastAttacker = { id: p.from, t: now() };
   if (p.kb) { const sc = 1 / Math.max(0.6, e.scale); e.vel.x += p.kb[0] * sc; e.vel.y += p.kb[1] * sc; e.vel.z += p.kb[2] * sc; }
   if (p.burn) e.burn = { dps: Math.max(e.burn ? e.burn.dps : 0, p.burn), t: 3, src: p.from };
@@ -1158,6 +1159,9 @@ function tickEntity(e, dt) {
   if (e.gunAway > 0) { e.gunAway -= dt; if (e.gunAway <= 0) fx.burst(muzzlePos(e), e.color, 15, 4, 0.2, 0.3); }
   if (e.reload > 0) { e.reload -= dt; if (e.reload <= 0) { e.reload = 0; e.ammo = st.mag; e.magShot = 0; if (e === me) sfx.click(); } }
   if (st.regen && e.hp < st.maxHp) heal(e, st.regen * dt);
+  // 5 seconds without getting hurt -> back to full health
+  e.calm = e.burn ? 0 : (e.calm || 0) + dt;
+  if (e.calm >= 5 && e.hp < st.maxHp) { e.hp = st.maxHp; fx.heal(e.pos); if (e === me) sfx.pick(0); }
   if (e.slow) { e.slow.t -= dt; if (e.slow.t <= 0) e.slow = null; else fx.frost(e.pos, e.scale); }
   if (e.burn) {
     e.burn.t -= dt;
@@ -1239,6 +1243,7 @@ function manageBots(dt) {
   botTimer -= dt;
   if (botTimer > 0) return;
   botTimer = 2;
+  updateBotDifficulty();
   const authority = inGame && (net.isHost || net.offline);
   if (!authority) { while (bots.length) removeBot(bots.pop()); return; }
   let humans = 1;
@@ -1263,8 +1268,29 @@ function los(a, b) {
   const d = b.clone().sub(a), l = d.length();
   return !world.raycast(a, d.divideScalar(l), l - 0.5);
 }
-const BOT_DMG = 0.6; // bot bullet damage/knockback multiplier
+// ---- adaptive bots ----
+// botD goes 0 -> 1 as the best human gets more upgrades (current life) or kills (whole session).
+let botD = 0, topUps = 0;
+function updateBotDifficulty() {
+  let ups = me.upgrades.length, kills = me.kills;
+  for (const o of others.values()) if (!o.bot) { ups = Math.max(ups, o.ups || 0); kills = Math.max(kills, o.kills || 0); }
+  topUps = ups;
+  botD = clamp(Math.max(ups / 20, kills / 40), 0, 1);
+}
+const botDmg = () => 0.6 + 0.5 * botD; // bot bullet damage/knockback multiplier: 0.6 easy -> 1.1 hardest
+function botCatchUp(b, dt) {
+  // a human who runs away with upgrades makes the bots power up too, so they can still fight back
+  b.boostT = (b.boostT ?? rand(3, 6)) - dt;
+  if (b.boostT > 0 || !b.alive) return;
+  b.boostT = rand(4, 8) * (1.2 - botD * 0.6);
+  if (b.upgrades.length >= Math.round(topUps * 0.75)) return;
+  const c = rollChoices(3, 1 + botD * 0.6);
+  b.upgrades.push(c[(Math.random() * c.length) | 0]);
+  applyStats(b);
+  fx.ring(b.pos.clone().add(new V3(0, 0.1, 0)), b.color, 0.3, 4, 0.6);
+}
 function updateBot(b, dt) {
+  botCatchUp(b, dt);
   if (!b.alive) { b.respawnT -= dt; if (b.respawnT <= 0) spawnEntity(b); return; }
   const head = b.pos.clone().add(new V3(0, 1.5 * b.scale, 0));
   b.think -= dt;
@@ -1276,11 +1302,11 @@ function updateBot(b, dt) {
       const d = t.pos.distanceTo(b.pos);
       if (d < bd && los(head, center(t))) { best = t; bd = d; }
     }
-    if (best !== b.target) b.react = rand(0.5, 1.0) * (1.5 - b.skill); // reaction time before the first shot
+    if (best !== b.target) b.react = rand(0.5, 1.0) * (1.5 - b.skill) * (1 - 0.55 * botD); // reaction time before the first shot
     b.target = best;
     if (best) { // pick a new aim error: worse at range, against moving targets and while moving
       const dist = best.pos.distanceTo(b.pos), tsp = best.vel ? Math.hypot(best.vel.x, best.vel.z) : 0;
-      const err = (0.55 + dist * 0.035 + tsp * 0.12 + (b.onGround ? 0 : 0.5)) * (1.5 - b.skill);
+      const err = (0.55 + dist * 0.035 + tsp * 0.12 + (b.onGround ? 0 : 0.5)) * Math.max(0.35, 1.5 - b.skill - 0.5 * botD);
       b.aimGoal.copy(randSphere()).multiplyScalar(err * Math.cbrt(Math.random()));
     }
     if (Math.random() < 0.3) b.strafe = -b.strafe;
@@ -1306,7 +1332,7 @@ function updateBot(b, dt) {
       const tv = b.target.vel || new V3();
       const lead = c.clone().addScaledVector(tv, Math.min(0.5, m.distanceTo(c) / b.stats.speed) * rand(0.2, 0.9)).add(b.aimOff);
       shoot(b, m, jitter(lead.sub(m).normalize(), 0.02));
-      b.fireCd = 1 / (b.stats.rate * 0.38) + rand(0.05, 0.3);
+      b.fireCd = 1 / (b.stats.rate * (0.38 + 0.27 * botD)) + rand(0.05, 0.3) * (1 - botD * 0.6);
     }
     if (b.stats.throwN > 0 && Math.random() < 0.005) throwGun(b, c.clone().sub(muzzlePos(b)).normalize());
   } else if (b.wander) {
