@@ -71,4 +71,5 @@ export class Sfx {
   hole() { this.tone('sine', 200, 30, 1.2, 0.35); this.noise(1.2, 0.2, 400, 'lowpass', 60); }
   spawn() { this.tone('sine', 300, 1200, 0.35, 0.15); this.tone('triangle', 600, 2400, 0.35, 0.08, 0.05); }
   click() { this.tone('square', 800, 800, 0.03, 0.06); }
+  casing() { const f = 3800 + Math.random() * 900; this.tone('sine', f, f * 0.97, 0.05, 0.025); this.tone('sine', f * 1.5, f * 1.45, 0.04, 0.015, 0.01); }
 }

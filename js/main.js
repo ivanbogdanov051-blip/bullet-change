@@ -65,13 +65,24 @@ const skyMat = new THREE.ShaderMaterial({
   vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
   fragmentShader: `
   varying vec3 vDir; uniform vec3 sunDir; uniform float uTime; uniform vec3 fogCol;
-  float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,45.164)))*43758.5453); }
+  float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+  float n2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+    return mix(mix(h2(i),h2(i+vec2(1,0)),f.x), mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x), f.y); }
+  float fbm(vec2 p){ float v=0.0, a=0.5; for(int i=0;i<5;i++){ v+=a*n2(p); p=p*2.03+vec2(1.7,9.2); a*=0.5; } return v; }
   void main(){
     vec3 d = normalize(vDir); float h = d.y;
     vec3 top = vec3(0.09,0.26,0.72), mid = vec3(0.42,0.62,0.92);
     vec3 col = mix(mid, top, smoothstep(0.0, 0.6, h));
-    col = mix(fogCol, col, smoothstep(-0.05, 0.12, h));
     float s = max(dot(d, sunDir), 0.0);
+    if (h > 0.0) {
+      vec2 uv = d.xz / (h + 0.08) * 1.1 + vec2(uTime * 0.006, uTime * 0.003);
+      float c = smoothstep(0.48, 0.78, fbm(uv));
+      float shade = smoothstep(0.45, 0.85, fbm(uv + sunDir.xz * 0.12));      // thicker toward the sun = darker belly
+      vec3 cc = mix(vec3(1.0, 0.99, 0.97), vec3(0.62, 0.68, 0.78), shade * 0.75);
+      cc += vec3(1.0, 0.9, 0.75) * pow(s, 6.0) * 0.5 * (1.0 - shade);        // silver lining near the sun
+      col = mix(col, cc, c * smoothstep(0.0, 0.22, h) * 0.92);
+    }
+    col = mix(fogCol, col, smoothstep(-0.05, 0.12, h));
     col += vec3(1.0,0.92,0.75) * pow(s, 8.0) * 0.35;
     col += vec3(1.0,0.95,0.8) * pow(s, 90.0) * 1.2;
     col += vec3(1.0,0.97,0.9) * smoothstep(0.9990, 0.9996, s) * 10.0;
@@ -659,6 +670,78 @@ function nearestTarget(p, owner, maxD, ahead) {
   return best;
 }
 
+// ---------------------------------------------------------------- bullet holes + shell casings
+const HOLES = 140;
+const holeTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 30);
+  gr.addColorStop(0, 'rgba(8,8,10,1)'); gr.addColorStop(0.25, 'rgba(15,14,14,.95)'); gr.addColorStop(0.45, 'rgba(45,42,40,.6)'); gr.addColorStop(1, 'rgba(60,55,50,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  g.strokeStyle = 'rgba(20,20,22,.55)'; g.lineWidth = 1.2;
+  for (let i = 0; i < 7; i++) { const a = Math.random() * 6.28, l = 12 + Math.random() * 16; g.beginPath(); g.moveTo(32 + Math.cos(a) * 6, 32 + Math.sin(a) * 6); g.lineTo(32 + Math.cos(a + 0.2) * l * 0.6, 32 + Math.sin(a + 0.2) * l * 0.6); g.lineTo(32 + Math.cos(a) * l, 32 + Math.sin(a) * l); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const holeMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({
+  map: holeTex, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+}), HOLES);
+holeMesh.count = 0; holeMesh.frustumCulled = false; holeMesh.renderOrder = 1;
+scene.add(holeMesh);
+let holeI = 0;
+const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _sc = new V3(), _hn = new V3(), _hp = new V3();
+function wallHit(p, nArr, size = 1) {
+  if (!nArr) return;
+  _hn.fromArray(nArr);
+  _hp.copy(p).addScaledVector(_hn, 0.02);
+  _q.setFromUnitVectors(ZAX, _hn);
+  _q.multiply(new THREE.Quaternion().setFromAxisAngle(ZAX, Math.random() * 6.28));
+  const s = (0.16 + Math.random() * 0.06) * Math.min(3, Math.sqrt(size));
+  holeMesh.setMatrixAt(holeI, _m4.compose(_hp, _q, _sc.set(s, s, 1)));
+  holeI = (holeI + 1) % HOLES; holeMesh.count = Math.max(holeMesh.count, holeI === 0 ? HOLES : holeI);
+  holeMesh.instanceMatrix.needsUpdate = true;
+  fx.smokePuff(_hp, 2, 0.08, 0.25, 0.7, 0.5, 0.5);
+}
+const CASES = 30;
+const caseMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.012, 0.012, 0.05, 8), new THREE.MeshStandardMaterial({ color: 0xc8a24a, metalness: 1, roughness: 0.3 }), CASES);
+caseMesh.frustumCulled = false; caseMesh.count = 0; scene.add(caseMesh);
+const cases = [];
+let caseI = 0;
+function ejectCase() {
+  const right = new V3(1, 0, 0).applyQuaternion(camera.quaternion), up = new V3(0, 1, 0).applyQuaternion(camera.quaternion), fwd = new V3(0, 0, -1).applyQuaternion(camera.quaternion);
+  const c = cases[caseI] || (cases[caseI] = { p: new V3(), v: new V3(), q: new THREE.Quaternion(), w: new V3(), t: 0 });
+  c.p.copy(camera.position).addScaledVector(right, 0.12 * (1 - aimK) + 0.03).addScaledVector(up, -0.07).addScaledVector(fwd, 0.35);
+  c.v.copy(me.vel).addScaledVector(right, 2.5 + Math.random()).addScaledVector(up, 1.8 + Math.random()).addScaledVector(fwd, -0.4);
+  c.w.set(Math.random() * 30 - 15, Math.random() * 30 - 15, Math.random() * 30 - 15);
+  c.t = 1.6; c.bounced = 0;
+  caseI = (caseI + 1) % CASES; caseMesh.count = Math.max(caseMesh.count, caseI === 0 ? CASES : caseI);
+}
+const _dq = new THREE.Quaternion(), _e = new THREE.Euler();
+function updateCases(dt) {
+  if (!caseMesh.count) return;
+  for (let i = 0; i < caseMesh.count; i++) {
+    const c = cases[i];
+    if (!c || c.t <= 0) { caseMesh.setMatrixAt(i, _m4.makeScale(0, 0, 0)); continue; }
+    c.t -= dt;
+    c.v.y -= 22 * dt;
+    const step = c.v.length() * dt;
+    if (step > 1e-5) {
+      const dir = _hn.copy(c.v).normalize();
+      const h = world.raycast(c.p, dir, step + 0.02);
+      if (h) {
+        const n = _sc.fromArray(h.n);
+        c.p.addScaledVector(dir, Math.max(0, h.t - 0.02));
+        c.v.addScaledVector(n, -1.5 * c.v.dot(n)).multiplyScalar(0.45);
+        c.w.multiplyScalar(0.6);
+        if (c.bounced++ < 2 && i % 2 === 0) sfx.casing?.();
+      } else c.p.addScaledVector(c.v, dt);
+    }
+    _dq.setFromEuler(_e.set(c.w.x * dt, c.w.y * dt, c.w.z * dt));
+    c.q.multiply(_dq);
+    caseMesh.setMatrixAt(i, _m4.compose(c.p, c.q, _sc.set(1, 1, 1)));
+  }
+  caseMesh.instanceMatrix.needsUpdate = true;
+}
+
 const _n = new V3(), _perp = new V3(), _c = new V3();
 function updateBullets(dt) {
   for (let i = bullets.length - 1; i >= 0; i--) {
@@ -729,17 +812,21 @@ function updateBullets(dt) {
         b.v.addScaledVector(n, -2 * b.v.dot(n));
         b.p.copy(hp); b.q.copy(hp);
         fx.sparks(hp, hitN, b.color, 5);
+        wallHit(hp, hitN, b.size);
         continue;
       }
       fx.sparks(hp, hitN, b.color, 10);
+      wallHit(hp, hitN, b.size);
       if (b.local) impact(b, hp, hitN, null);
       removeBullet(i); continue;
     } else b.p.copy(next);
     // visuals
-    const r = 0.09 * b.size;
-    b.mesh.position.copy(b.p);
-    b.mesh.quaternion.setFromUnitVectors(ZAX, _n.copy(b.v).normalize());
-    b.mesh.scale.set(r, r, r * clamp(sp / 30, 1.5, 6));
+    const r = 0.055 * b.size + 0.02;
+    const L = Math.max(r * 2.5, Math.min(sp * 0.018, 6, b.age * sp)); // tracer length, never behind the muzzle
+    _n.copy(b.v).normalize();
+    b.mesh.position.copy(b.p).addScaledVector(_n, -L * 0.5);
+    b.mesh.quaternion.setFromUnitVectors(ZAX, _n);
+    b.mesh.scale.set(r, r, L * 0.5);
     if (Math.random() < 0.8 * fx.q) fx.trail(b.p, b.color, 0.25 * Math.sqrt(b.size));
   }
 }
@@ -968,7 +1055,7 @@ function shoot(e, origin, dir) {
   const heavy = clamp(Math.sqrt(st.dmg / 18), 0.8, 2);
   fx.muzzle(origin, dir, e.bulletColor, Math.min(2, 0.8 + st.size * 0.2));
   e.avatar.fire(heavy);
-  if (e === me) vm.fire(heavy);
+  if (e === me) { vm.fire(heavy); ejectCase(); }
   if (e === me) { sfx.shoot(0.7, heavy); me.pitch = Math.min(1.45, me.pitch + 0.004 * heavy); recoilKick = Math.min(1, recoilKick + 0.25); }
   else sfx.shoot(0.6 * hearVol(origin), heavy);
 }
@@ -1641,6 +1728,7 @@ function frame(t) {
   sky.position.copy(camera.position);
   sunAnchor.position.copy(camera.position).addScaledVector(SUN_DIR, 1500);
   skyMat.uniforms.uTime.value = t / 1000;
+  updateCases(dt);
   finalPass.uniforms.uTime.value = t / 1000;
   fx.setScale((renderer.domElement.height) / (2 * Math.tan((camera.fov * Math.PI) / 360)));
   if (inGame) {
@@ -1653,5 +1741,5 @@ function frame(t) {
 }
 
 buildMenu();
-window.__game = { setAim: (v) => { aiming = v; }, vm, me, bots, others, bullets, shoot, onKill, pickUpgrade, applyStats, explodeAt, throwGun, killEntity, UPGRADES };
+window.__game = { setAim: (v) => { aiming = v; }, fire: () => shoot(me, muzzlePos(me), aimDirFromMuzzle()), holeMesh, caseMesh, vm, me, bots, others, bullets, shoot, onKill, pickUpgrade, applyStats, explodeAt, throwGun, killEntity, UPGRADES };
 requestAnimationFrame(frame);

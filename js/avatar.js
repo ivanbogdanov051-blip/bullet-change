@@ -3,31 +3,90 @@
 // ============================================================
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const geoCache = {};
 const G = (k, f) => geoCache[k] || (geoCache[k] = f());
 
-const gunMetal = new THREE.MeshStandardMaterial({ color: 0x262a35, metalness: 0.9, roughness: 0.25 });
-const gunMetal2 = new THREE.MeshStandardMaterial({ color: 0x6a7387, metalness: 0.95, roughness: 0.18 });
-const gunGrip = new THREE.MeshStandardMaterial({ color: 0x15161b, metalness: 0.2, roughness: 0.7 });
+// realistic rifle materials: anodized receiver, polymer furniture, bare steel, rubber
+const gunMetal = new THREE.MeshStandardMaterial({ color: 0x2a2d32, metalness: 0.7, roughness: 0.42 });
+const gunPoly = new THREE.MeshStandardMaterial({ color: 0x1b1c1f, metalness: 0.05, roughness: 0.78 });
+const gunSteel = new THREE.MeshStandardMaterial({ color: 0x50555d, metalness: 0.95, roughness: 0.28 });
+const gunGrip = new THREE.MeshStandardMaterial({ color: 0x0e0f11, metalness: 0.1, roughness: 0.9 });
+const gunGlass = new THREE.MeshStandardMaterial({ color: 0x6fa8ff, metalness: 0.9, roughness: 0.05, transparent: true, opacity: 0.45 });
+
+// the rifle is built from many small parts, merged into one geometry per material (cheap to draw)
+function gunGeometries() {
+  return G('rifle', () => {
+    const parts = { metal: [], poly: [], steel: [], grip: [], glow: [], glass: [] };
+    const put = (key, geo, x, y, z, rx = 0, ry = 0, rz = 0) => {
+      geo = geo.index ? geo.toNonIndexed() : geo;
+      for (const a of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(a)) geo.deleteAttribute(a);
+      geo.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1)));
+      parts[key].push(geo);
+    };
+    const RB = (w, h, d, r) => new RoundedBoxGeometry(w, h, d, 2, r);
+    const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+    const CY = (r0, r1, l, s = 14) => new THREE.CylinderGeometry(r0, r1, l, s);
+    const X = Math.PI / 2;
+    // receivers
+    put('metal', RB(0.15, 0.13, 0.44, 0.02), 0, 0.0, -0.12);           // lower
+    put('metal', RB(0.14, 0.1, 0.52, 0.015), 0, 0.11, -0.16);          // upper
+    put('grip', B(0.012, 0.045, 0.11), 0.071, 0.11, -0.1);              // ejection port
+    put('steel', B(0.04, 0.02, 0.05), 0.0, 0.17, 0.08);                 // charging handle
+    put('steel', B(0.02, 0.02, 0.03), 0.075, 0.12, 0.0);                // forward assist
+    // picatinny rail
+    put('metal', B(0.075, 0.022, 0.52), 0, 0.17, -0.16);
+    for (let z = 0.08; z > -0.42; z -= 0.04) put('metal', B(0.088, 0.016, 0.018), 0, 0.186, z);
+    // handguard with vents
+    put('poly', RB(0.125, 0.125, 0.44, 0.03), 0, 0.09, -0.62);
+    for (let z = -0.47; z > -0.8; z -= 0.065) put('grip', B(0.13, 0.022, 0.035), 0, 0.09, z);
+    put('poly', B(0.07, 0.014, 0.4), 0, 0.158, -0.62);                  // top rail cover
+    // barrel, gas block, front sight, muzzle brake
+    put('steel', CY(0.022, 0.022, 0.3), 0, 0.06, -0.93, X);
+    put('steel', B(0.06, 0.06, 0.05), 0, 0.07, -0.86);
+    put('metal', B(0.014, 0.06, 0.014), 0, 0.125, -0.86);
+    put('metal', CY(0.036, 0.036, 0.1, 8), 0, 0.06, -1.03, X);
+    put('grip', B(0.08, 0.012, 0.05), 0, 0.06, -1.03);                 // brake ports
+    // magazine (curved) + mag well
+    put('metal', B(0.095, 0.06, 0.13), 0, -0.07, -0.19);
+    put('steel', B(0.075, 0.17, 0.11), 0, -0.16, -0.2, -0.12);
+    put('steel', B(0.075, 0.12, 0.1), 0, -0.29, -0.245, -0.32);
+    put('poly', B(0.085, 0.025, 0.115), 0, -0.355, -0.27, -0.32);      // base plate
+    // pistol grip, trigger guard, trigger
+    put('poly', RB(0.08, 0.21, 0.11, 0.025), 0, -0.14, 0.05, 0.28);
+    put('metal', B(0.02, 0.014, 0.14), 0, -0.1, -0.05);
+    put('steel', B(0.012, 0.05, 0.014), 0, -0.07, -0.05, 0.2);
+    // buffer tube + adjustable stock + rubber butt pad
+    put('metal', CY(0.028, 0.028, 0.22), 0, 0.08, 0.2, X);
+    put('poly', RB(0.09, 0.15, 0.22, 0.025), 0, 0.05, 0.34);
+    put('grip', B(0.095, 0.17, 0.03), 0, 0.05, 0.46);
+    // red-dot sight: mount, housing ring, glass
+    put('metal', B(0.055, 0.035, 0.08), 0, 0.205, -0.12);
+    put('metal', new THREE.TorusGeometry(0.042, 0.011, 8, 20), 0, 0.26, -0.15);
+    put('metal', new THREE.TorusGeometry(0.042, 0.011, 8, 20), 0, 0.26, -0.09);
+    put('metal', B(0.014, 0.03, 0.07), 0.042, 0.26, -0.12);
+    put('metal', B(0.014, 0.03, 0.07), -0.042, 0.26, -0.12);
+    put('glass', new THREE.CircleGeometry(0.036, 18), 0, 0.26, -0.15);
+    // small accent light in the player's colour
+    put('glow', B(0.152, 0.01, 0.22), 0, 0.0, -0.16);
+    put('glow', new THREE.CircleGeometry(0.006, 8), 0, 0.26, -0.149, 0, 0);
+    const out = {};
+    for (const k in parts) out[k] = mergeGeometries(parts[k], false);
+    return out;
+  });
+}
 
 export function makeGun(glowColor = '#00f0ff') {
   const g = new THREE.Group();
   const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(glowColor).multiplyScalar(3), toneMapped: false });
-  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; g.add(m); return m; };
-  add(G('gbody', () => new RoundedBoxGeometry(0.17, 0.22, 0.72, 2, 0.04)), gunMetal, 0, 0.04, -0.22);
-  add(G('gshroud', () => new RoundedBoxGeometry(0.13, 0.07, 0.6, 2, 0.025)), gunMetal2, 0, 0.18, -0.25);
-  add(G('gbarrel', () => new THREE.CylinderGeometry(0.045, 0.045, 0.5, 12)), gunMetal2, 0, 0.06, -0.78, Math.PI / 2);
-  add(G('gbrake', () => new THREE.CylinderGeometry(0.07, 0.07, 0.12, 8)), gunMetal, 0, 0.06, -1.0, Math.PI / 2);
-  const coil = G('gcoil', () => new THREE.TorusGeometry(0.06, 0.016, 6, 16));
-  for (const z of [-0.62, -0.72, -0.82]) add(coil, glow, 0, 0.06, z);
-  add(G('gstrip', () => new THREE.BoxGeometry(0.18, 0.03, 0.5)), glow, 0, 0.02, -0.2);
-  add(G('ggrip', () => new RoundedBoxGeometry(0.1, 0.24, 0.13, 2, 0.03)), gunGrip, 0, -0.13, 0.04, 0.28);
-  add(G('gmag', () => new THREE.BoxGeometry(0.09, 0.22, 0.14)), glow, 0, -0.13, -0.16, -0.12);
-  add(G('gfore', () => new THREE.BoxGeometry(0.07, 0.15, 0.08)), gunGrip, 0, -0.1, -0.44);
-  add(G('gscope', () => new THREE.CylinderGeometry(0.05, 0.05, 0.26, 12)), gunMetal, 0, 0.27, -0.15, Math.PI / 2);
-  add(G('glens', () => new THREE.CircleGeometry(0.045, 12)), glow, 0, 0.27, -0.285, Math.PI);
-  add(G('gstock', () => new RoundedBoxGeometry(0.11, 0.16, 0.28, 2, 0.03)), gunMetal, 0, 0.0, 0.26);
+  const geos = gunGeometries();
+  const mats = { metal: gunMetal, poly: gunPoly, steel: gunSteel, grip: gunGrip, glow, glass: gunGlass };
+  for (const k in geos) {
+    const m = new THREE.Mesh(geos[k], mats[k]);
+    m.castShadow = k !== 'glow' && k !== 'glass';
+    g.add(m);
+  }
   const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.06, -1.08); g.add(muzzle);
   return { group: g, muzzle, glow };
 }
@@ -54,9 +113,10 @@ export class ViewModel {
     this.root.add(this.hold);
     this.base = new THREE.Vector3(0.2, -0.2, -0.56);
     this.hold.scale.setScalar(0.5);
-    this.bodyMat = new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.1 });
-    this.handMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.35), roughness: 0.35 });
-    this.cuffMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(2.4), toneMapped: false });
+    // fabric sleeves in the player's colour (toned down), dark tactical gloves
+    this.bodyMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).lerp(new THREE.Color('#3a3d42'), 0.6), roughness: 0.92, metalness: 0 });
+    this.handMat = new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.8, metalness: 0.05 });
+    this.cuffMat = new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.85 });
     const gun = makeGun(color);
     this.gun = gun.group; this.muzzle = gun.muzzle; this.glow = gun.glow;
     this.hold.add(this.gun);
@@ -68,8 +128,11 @@ export class ViewModel {
       const d = new THREE.Vector3().subVectors(sh, h).normalize();
       const cuff = limb(h.clone().addScaledVector(d, 0.12), h.clone().addScaledVector(d, 0.18), 0.215, this.cuffMat);
       this.hold.add(cuff);
-      const hand = new THREE.Mesh(G('vhand', () => new THREE.SphereGeometry(0.12, 16, 12)), this.handMat);
-      hand.position.copy(h); this.hold.add(hand);
+      const hand = new THREE.Mesh(G('vhand', () => new RoundedBoxGeometry(0.17, 0.2, 0.24, 3, 0.07)), this.handMat);
+      hand.position.copy(h); hand.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), d); this.hold.add(hand);
+      // fingers wrapped around the grip
+      const fing = new THREE.Mesh(G('vfing', () => new RoundedBoxGeometry(0.16, 0.07, 0.15, 2, 0.03)), this.handMat);
+      fing.position.copy(h).add(new THREE.Vector3(0, 0.04, -0.06)); fing.rotation.x = 0.3; this.hold.add(fing);
     }
     this.scene.add(new THREE.HemisphereLight(0xcfe3ff, 0x6b5a48, 1.3));
     this.sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
@@ -81,9 +144,7 @@ export class ViewModel {
   setColor(color) {
     if (color === this.color) return;
     this.color = color;
-    this.bodyMat.color.set(color);
-    this.handMat.color.set(color).lerp(new THREE.Color('#ffffff'), 0.35);
-    this.cuffMat.color.set(color).multiplyScalar(2.4);
+    this.bodyMat.color.set(color).lerp(new THREE.Color('#3a3d42'), 0.6);
   }
   setGlow(color) { this.glow.color.set(color).multiplyScalar(3); }
   fire(strength = 1) { this.kick = Math.min(0.35, this.kick + 0.12 * strength); }

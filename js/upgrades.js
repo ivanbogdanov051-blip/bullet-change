@@ -15,7 +15,7 @@ export const RARITY = {
 export const RARITY_ORDER = ['c', 'u', 'r', 'e', 'l', 'm'];
 
 export const BASE = {
-  dmg: 18, rate: 4.5, speed: 120, spread: 0.008, pellets: 1, size: 1, life: 1.5,
+  dmg: 18, rate: 4.5, speed: 280, spread: 0.008, pellets: 1, size: 1, life: 0.9,
   mag: 14, reload: 1.4, kb: 5, bounce: 0, pierce: 0, homing: 0, explode: 0, split: 0,
   chain: 0, burn: 0, freeze: 0, lifesteal: 0, crit: 0.05, critMult: 2, headMult: 1.5,
   bgrav: 0, wave: 0, boomerang: 0, accel: 0, grow: 0, cluster: 0, hole: 0, recoil: 0,
@@ -339,7 +339,7 @@ export function computeStats(ids) {
   s.scale = Math.min(Math.max(s.scale, 0.5), 2.2);
   s.grav = Math.max(s.grav, 0.3);
   s.size = Math.min(s.size, 7);
-  s.speed = Math.min(Math.max(s.speed, 25), 700);
+  s.speed = Math.min(Math.max(s.speed, 40), 1400);
   s.mag = Math.max(1, Math.round(s.mag));
   s.reload = Math.max(0.2, s.reload);
   s.life = Math.min(Math.max(s.life, 0.3), 6);
