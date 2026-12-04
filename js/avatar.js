@@ -164,6 +164,117 @@ export function setGunLook(gun, mask) {
   gun.muzzle.position.z = (mask >> 2) & 1 ? -1.5 : -1.08; // suppressor pushes the muzzle forward
 }
 
+// ------------------------------------------------------------
+//  BODY LOOKS — upgrades also dress up the player (wings, horns, crown...).
+//  Bitmask like the gun look; each piece says which body part it rides on
+//  (userData.p = torso | head | leg0 | leg1) and may carry an animation tag.
+// ------------------------------------------------------------
+const bm = {
+  feather: new THREE.MeshStandardMaterial({ color: 0xf6f3ec, roughness: 0.7, emissive: 0x6f6a60, emissiveIntensity: 0.25 }),
+  horn: new THREE.MeshStandardMaterial({ color: 0x2a1612, roughness: 0.4, metalness: 0.15 }),
+  plate: new THREE.MeshStandardMaterial({ color: 0x8d949e, metalness: 0.92, roughness: 0.3 }),
+  spike: new THREE.MeshStandardMaterial({ color: 0xd8dde4, metalness: 0.9, roughness: 0.22 }),
+  halo: hot('#ffd76a', 2.6), flame: hot('#ff6a1a', 2.6), flameCore: hot('#ffe27a', 2.4),
+  visor: new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff2840').multiplyScalar(2.6), toneMapped: false, side: THREE.DoubleSide }),
+  belt: new THREE.MeshStandardMaterial({ color: 0x3b2a1c, roughness: 0.8 }),
+  bomb: new THREE.MeshStandardMaterial({ color: 0x34402c, roughness: 0.5, metalness: 0.35 }),
+  led: hot('#ff3040', 3), green: hot('#4dff88', 2.4),
+};
+const on = (p, ...ms) => { for (const m of ms) m.userData.p = p; return ms; };
+const tag = (m, anim, extra = {}) => { Object.assign(m.userData, { anim }, extra); return m; };
+const BODY_PARTS = [
+  // 0 angel wings (glide / many air jumps)
+  () => [-1, 1].map((sx) => {
+    const g = tag(new THREE.Group(), 'wing', { sx }); g.userData.p = 'torso';
+    g.position.set(0.14 * sx, 0.2, 0.5);
+    for (let i = 0; i < 4; i++) {
+      const L = 0.95 - i * 0.17, f = new THREE.Group();
+      f.rotation.z = sx * (0.55 - i * 0.24);
+      const m = part(G('feather' + i, () => new RoundedBoxGeometry(L, 0.15, 0.04, 1, 0.02)), bm.feather, sx * L / 2, 0, 0);
+      f.add(m); g.add(f);
+    }
+    return g;
+  }),
+  // 1 devil horns (berserk / huge damage)
+  () => on('head', ...[-1, 1].map((sx) => part(G('horn', () => new THREE.ConeGeometry(0.07, 0.34, 12)), bm.horn, 0.19 * sx, 0.3, 0.02, 0.3, 0, -sx * 0.55))),
+  // 2 armour: pauldrons + chest plate
+  () => on('torso',
+    ...[-1, 1].map((sx) => { const m = part(G('pauld', () => new THREE.SphereGeometry(0.25, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2)), bm.plate, 0.48 * sx, 0.36, 0); m.scale.set(1, 0.7, 1.15); return m; }),
+    part(G('chest', () => new RoundedBoxGeometry(0.72, 0.42, 0.07, 2, 0.03)), bm.plate, 0, 0.12, -0.35)),
+  // 3 thorn spikes on shoulders and back
+  () => on('torso', ...[-1, 1].flatMap((sx) => [-0.14, 0, 0.14].map((z, i) =>
+    part(G('spike', () => new THREE.ConeGeometry(0.045, 0.22, 8)), bm.spike, (0.32 + i * 0.04) * sx, 0.52, z, 0, 0, -sx * 0.45))),
+    ...[0.3, 0.1, -0.1].map((y) => part(G('spike', () => new THREE.ConeGeometry(0.045, 0.22, 8)), bm.spike, 0, y, 0.62, X))),
+  // 4 crown (legendary / mythic)
+  () => on('head', part(G('crown', () => new THREE.CylinderGeometry(0.22, 0.2, 0.11, 18, 1, true)), xm.gold, 0, 0.31, 0),
+    ...[0, 1, 2, 3, 4].flatMap((i) => { const a = (i / 5) * Math.PI * 2;
+      return [part(G('crP', () => new THREE.ConeGeometry(0.035, 0.11, 6)), xm.gold, Math.sin(a) * 0.21, 0.41, Math.cos(a) * 0.21),
+              part(G('crG', () => new THREE.SphereGeometry(0.022, 8, 6)), bm.led, Math.sin(a) * 0.225, 0.31, Math.cos(a) * 0.225)]; })),
+  // 5 glowing halo (big healing)
+  () => on('head', tag(part(G('halo', () => new THREE.TorusGeometry(0.26, 0.025, 8, 36)), bm.halo, 0, 0.6, 0, X), 'halo')),
+  // 6 flame hair (strong burn)
+  () => on('head', ...[[0, 0.3, 0.02, 1.2], [-0.13, 0.27, 0.08, 0.9], [0.13, 0.27, 0.08, 0.9], [0, 0.26, 0.17, 0.8], [-0.08, 0.28, -0.1, 0.75], [0.08, 0.28, -0.1, 0.75]]
+    .flatMap(([x, y, z, h], i) => [
+      tag(part(G('flm', () => new THREE.ConeGeometry(0.08, 0.32, 8)), bm.flame, x, y + 0.14 * h, z), 'flame', { ph: i * 1.7, h }),
+      tag(part(G('flmC', () => new THREE.ConeGeometry(0.045, 0.2, 8)), bm.flameCore, x, y + 0.08 * h, z), 'flame', { ph: i * 1.7 + 1, h: h * 0.8 })])),
+  // 7 frost crystals (strong slow)
+  () => on('torso', ...[[0.42, 0.48, 0.05, 0.3], [0.36, 0.5, -0.12, -0.4], [0.5, 0.42, -0.05, 0.9], [-0.42, 0.48, 0.0, -0.3], [-0.34, 0.5, 0.14, 0.5], [-0.5, 0.42, -0.08, -0.9], [0.2, 0.46, 0.2, 0.2]]
+    .map(([x, y, z, r]) => { const m = part(G('ice', () => new THREE.OctahedronGeometry(0.045, 0)), xm.ice, x, y, z, r * 0.4, r, -Math.sign(x) * 0.4); m.scale.set(1.4, 3.2, 1.4); return m; })),
+  // 8 tesla coils on the backpack (chain lightning)
+  () => on('torso', ...[-1, 1].flatMap((sx) => [
+    part(G('tcR', () => new THREE.CylinderGeometry(0.018, 0.022, 0.4, 8)), gunSteel, 0.2 * sx, 0.48, 0.42),
+    ...[0.38, 0.47, 0.56].map((y) => part(G('tcC', () => new THREE.TorusGeometry(0.05, 0.012, 6, 16)), xm.tesla, 0.2 * sx, y, 0.42, X)),
+    tag(part(G('tcB', () => new THREE.SphereGeometry(0.05, 12, 8)), xm.tesla, 0.2 * sx, 0.7, 0.42), 'spark', { ph: sx })])),
+  // 9 jetpack (dash)
+  () => on('torso', ...[-1, 1].flatMap((sx) => [
+    part(G('jpT', () => new THREE.CylinderGeometry(0.1, 0.1, 0.5, 16)), gunSteel, 0.17 * sx, 0.04, 0.6),
+    part(G('jpC', () => new THREE.SphereGeometry(0.1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2)), gunSteel, 0.17 * sx, 0.29, 0.6),
+    part(G('jpN', () => new THREE.CylinderGeometry(0.06, 0.09, 0.1, 14)), gunMetal, 0.17 * sx, -0.26, 0.6),
+    tag(part(G('jpF', () => new THREE.ConeGeometry(0.06, 0.26, 10)), bm.flame, 0.17 * sx, -0.44, 0.6, Math.PI), 'flame', { ph: sx * 2, h: 1 })])),
+  // 10 spring boots (jump / ground pound)
+  () => ['leg0', 'leg1'].flatMap((p) => on(p,
+    ...[-0.44, -0.38, -0.32].map((y) => part(G('spr', () => new THREE.TorusGeometry(0.075, 0.016, 6, 16)), gunSteel, 0, y, 0.2, X)),
+    ...[-1, 1].map((sx) => part(G('sprL', () => new THREE.BoxGeometry(0.01, 0.04, 0.3)), bm.green, 0.165 * sx, -0.5, -0.05)))),
+  // 11 sniper visor (crits / headshots)
+  () => on('head', part(G('visor', () => new THREE.CylinderGeometry(0.355, 0.355, 0.1, 24, 1, true, Math.PI - 0.95, 1.9)), bm.visor, 0, 0.05, 0)),
+  // 12 hero cape (air damage / kill novas)
+  (av) => {
+    av.capeMat ||= new THREE.MeshStandardMaterial({ color: new THREE.Color(av.color).multiplyScalar(0.55), roughness: 0.75, side: THREE.DoubleSide });
+    const g = tag(new THREE.Group(), 'cape'); g.userData.p = 'torso'; g.position.set(0, 0.4, 0.56);
+    const m = part(G('cape', () => new THREE.PlaneGeometry(0.86, 1.15)), av.capeMat, 0, -0.56, 0);
+    g.add(m); return [g];
+  },
+  // 13 void eyes (ghost bullets / black holes)
+  () => on('head', ...[-0.12, 0.12].map((x) => part(G('vEye', () => new THREE.SphereGeometry(0.062, 12, 8)), xm.void, x, 0.05, -0.3))),
+  // 14 bandolier of bullets (huge mag / gun throw)
+  () => on('torso', part(G('band', () => new THREE.BoxGeometry(0.13, 1.2, 0.05)), bm.belt, 0, 0.02, -0.355, 0, 0, 0.75),
+    ...[-0.4, -0.27, -0.13, 0, 0.13, 0.27, 0.4].map((t) => part(G('shell', () => new THREE.CylinderGeometry(0.025, 0.025, 0.1, 8)), xm.gold, -0.68 * t, 0.02 + 0.73 * t, -0.39, 0, 0, 0.75))),
+  // 15 grenade belt (explosions / death bomb)
+  () => on('torso', part(G('gBelt', () => new THREE.BoxGeometry(1.0, 0.09, 0.71)), bm.belt, 0, -0.33, 0),
+    ...[[-0.22, -0.38], [0.22, -0.38], [0.52, 0], [-0.52, 0]].flatMap(([x, z]) => [
+      part(G('gren', () => new THREE.SphereGeometry(0.08, 12, 8)), bm.bomb, x, -0.4, z),
+      part(G('grenL', () => new THREE.SphereGeometry(0.02, 6, 4)), bm.led, x, -0.32, z)])),
+];
+
+export function setBodyLook(av, mask) {
+  if (av.bodyLook === mask) return;
+  av.bodyLook = mask;
+  BODY_PARTS.forEach((build, i) => {
+    const want = (mask >> i) & 1;
+    if (want && !av.bodyParts[i]) {
+      const groups = {};
+      for (const m of build(av)) {
+        const p = m.userData.p || 'torso';
+        if (!groups[p]) { groups[p] = new THREE.Group(); av.partRoots[p].add(groups[p]); }
+        groups[p].add(m);
+        if (m.userData.anim) av.animParts.push(m);
+      }
+      av.bodyParts[i] = Object.values(groups);
+    }
+    if (av.bodyParts[i]) for (const g of av.bodyParts[i]) g.visible = !!want;
+  });
+}
+
 function limb(from, to, t, mat) {
   const d = new THREE.Vector3().subVectors(to, from), len = d.length();
   const m = new THREE.Mesh(new RoundedBoxGeometry(t, t, len, 2, t * 0.3), mat);
@@ -354,6 +465,8 @@ export class Avatar {
     this.drawLabel();
     this.phase = 0; this.kick = 0; this.scale = 1; this.airT = 0;
     this.orbA = Math.random() * 6;
+    this.bodyLook = 0; this.bodyParts = []; this.animParts = [];
+    this.partRoots = { torso: this.torso, head: this.head, leg0: this.legs[0], leg1: this.legs[1] };
   }
   drawLabel() {
     const g = this.labelCanvas.getContext('2d');
@@ -383,9 +496,11 @@ export class Avatar {
     this.stripeMat.color.set(color).multiplyScalar(2.4);
     this.orbMat.color.set(color).multiplyScalar(4);
     this.shield.material.color.set(color).multiplyScalar(0.5);
+    if (this.capeMat) this.capeMat.color.set(color).multiplyScalar(0.55);
   }
   setGlow(color) { this.gunGlow.color.set(color).multiplyScalar(3); }
   setLook(mask) { setGunLook(this.gunObj, mask); }
+  setBodyLook(mask) { setBodyLook(this, mask); }
   setScale(s) { this.scale = s; this.inner.scale.setScalar(s); this.label.position.y = 2.55 * s; this.orbGroup.position.y = 1.1 * s; }
   setVisible(v) { this.root.visible = v; }
   setOrbs(n) {
@@ -439,5 +554,26 @@ export class Avatar {
       this.orbs[i].position.set(Math.cos(a) * 2.2 * this.scale, Math.sin(this.orbA * 2 + i) * 0.3, Math.sin(a) * 2.2 * this.scale);
     }
     this.orbGroup.rotation.y = -s.yaw;
+    // animated body pieces (only the visible ones)
+    if (this.animParts.length && this.root.visible && this.inner.visible) {
+      const t = performance.now() * 0.001;
+      for (const o of this.animParts) {
+        if (!o.parent.visible) continue;
+        const u = o.userData;
+        if (u.anim === 'wing') {
+          const f = s.onGround ? Math.sin(t * 3) * 0.08 : Math.sin(t * 14) * 0.45;
+          o.rotation.y = -u.sx * (0.45 + f); o.rotation.z = u.sx * (s.onGround ? -0.1 : 0.15);
+        } else if (u.anim === 'flame') {
+          o.scale.set(1, 1 + 0.3 * Math.sin(t * 18 + u.ph) * u.h, 1);
+        } else if (u.anim === 'halo') {
+          o.position.y = 0.6 + Math.sin(t * 2) * 0.03;
+        } else if (u.anim === 'spark') {
+          o.scale.setScalar(0.8 + Math.random() * 0.5);
+        } else if (u.anim === 'cape') {
+          const tgt = -(0.12 + k * 0.7 + (s.onGround ? 0 : 0.5)) - Math.sin(t * 7) * 0.05 * (k + 0.3);
+          o.rotation.x += (tgt - o.rotation.x) * Math.min(1, dt * 6);
+        }
+      }
+    }
   }
 }

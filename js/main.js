@@ -454,6 +454,30 @@ function applyStats(e) {
   e.look = gunLook(e.stats, hr);
   e.avatar.setLook(e.look);
   if (e === me) vm.setLook(e.look);
+  e.bodyLook = bodyLook(e.stats, hr);
+  e.avatar.setBodyLook(e.bodyLook);
+}
+// which body cosmetics the player wears (bit order = BODY_PARTS in avatar.js)
+function bodyLook(s, hr) {
+  const on = [
+    s.glide > 0 || s.jumps >= 4,                    // 0 wings
+    s.berserk >= 0.3 || s.dmg >= BASE.dmg * 2,      // 1 horns
+    s.armor >= 0.15 || s.maxHp >= 200,              // 2 armour
+    s.thorns > 0,                                   // 3 spikes
+    hr >= 4,                                        // 4 crown
+    s.regen >= 5 || s.lifesteal >= 0.2,             // 5 halo
+    s.burn >= 8,                                    // 6 flame hair
+    s.freeze >= 0.3,                                // 7 frost crystals
+    s.chain >= 2,                                   // 8 tesla coils
+    s.dash > 0,                                     // 9 jetpack
+    s.jump >= 1.3 || s.slam > 0,                    // 10 spring boots
+    s.crit >= 0.2 || s.headMult >= 2.4,             // 11 visor
+    s.airDmg >= 0.3 || s.nova > 0,                  // 12 cape
+    s.ghost > 0 || s.hole > 0,                      // 13 void eyes
+    s.mag >= 40 || s.throwN > 0,                    // 14 bandolier
+    s.explode >= 1.5 || s.deathBomb > 0,            // 15 grenade belt
+  ];
+  return on.reduce((m, v, i) => m | (v ? 1 << i : 0), 0);
 }
 // which attachments the gun shows, from the current stats (bit order = GUN_PARTS in avatar.js)
 function gunLook(s, hr) {
@@ -1387,7 +1411,7 @@ function stateMsg(e) {
   return {
     t: 's', q: (e.seq = (e.seq || 0) + 1), id: e.id, n: e.name, c: e.color, b: e.isBot ? 1 : 0, p: e.pos.toArray().map(r2), v: e.vel.toArray().map(r2),
     ya: r2(e.yaw), pi: r2(e.pitch), hp: Math.ceil(e.hp), mh: e.stats.maxHp, al: e.alive ? 1 : 0, sp: e.sprinting ? 1 : 0,
-    sc: r2(e.scale), k: e.kills, d: e.deaths, u: e.upgrades.length, g: e.glow || e.color, f, o: e.stats.orbit, gl: e.look || 0,
+    sc: r2(e.scale), k: e.kills, d: e.deaths, u: e.upgrades.length, g: e.glow || e.color, f, o: e.stats.orbit, gl: e.look || 0, bl: e.bodyLook || 0,
     ga: e.gunAway > 0 ? 1 : 0, og: e.onGround ? 1 : 0, sh: e.spawnProt > 0 ? 1 : 0,
   };
 }
@@ -1422,6 +1446,7 @@ function onState(m) {
   if (m.sc !== o.scale) { o.scale = m.sc; o.avatar.setScale(m.sc); }
   if (m.o !== o.orbit) { o.orbit = m.o; o.avatar.setOrbs(m.o); }
   if ((m.gl || 0) !== o.look) { o.look = m.gl || 0; o.avatar.setLook(o.look); }
+  if ((m.bl || 0) !== o.bodyLook) { o.bodyLook = m.bl || 0; o.avatar.setBodyLook(o.bodyLook); }
   o.name = m.n;
   o.avatar.setInfo(m.n, m.hp, m.mh, m.b ? '[BOT]' : m.u ? '★' + m.u : '');
   if (m.al && !o.alive && !(o.deadAt && now() - o.deadAt < 1)) {
@@ -1802,5 +1827,5 @@ function frame(t) {
 }
 
 buildMenu();
-window.__game = { setLook: (e, m) => { e.avatar.setLook(m); if (e === me) vm.setLook(m); }, setAim: (v) => { aiming = v; }, fire: () => shoot(me, muzzlePos(me), aimDirFromMuzzle()), holeMesh, caseMesh, vm, me, bots, others, bullets, shoot, onKill, pickUpgrade, applyStats, explodeAt, throwGun, killEntity, UPGRADES };
+window.__game = { setLook: (e, m) => { e.avatar.setLook(m); if (e === me) vm.setLook(m); }, setBodyLook: (e, m) => e.avatar.setBodyLook(m), setAim: (v) => { aiming = v; }, fire: () => shoot(me, muzzlePos(me), aimDirFromMuzzle()), holeMesh, caseMesh, vm, me, bots, others, bullets, shoot, onKill, pickUpgrade, applyStats, explodeAt, throwGun, killEntity, UPGRADES };
 requestAnimationFrame(frame);
