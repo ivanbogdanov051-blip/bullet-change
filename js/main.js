@@ -191,6 +191,7 @@ const world = new World(scene, matchMedia('(hover: none) and (pointer: coarse)')
 const fx = new FX(scene, world, 'high');
 const sfx = new Sfx();
 const net = new Net(onMessage, onNetStatus);
+net.canHost = () => inGame && !document.hidden; // the host runs the bots, so it must be someone actually playing
 
 // ---------------------------------------------------------------- entities
 const COLORS = ['#ff4d6d', '#ff9f1c', '#ffe600', '#4ade80', '#22d3ee', '#3b82f6', '#a855f7', '#f472b6', '#ffffff', '#94a3b8'];

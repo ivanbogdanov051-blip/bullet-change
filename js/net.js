@@ -3,6 +3,8 @@
 //  Whoever arrives first claims the well-known host id and relays
 //  everything. If the host leaves, the remaining players race to
 //  claim the id again (automatic host migration). No codes needed.
+//  The host runs the bots, so only a player who is actually playing
+//  (in game, page visible) may host: an idle host hands the lobby over.
 // ============================================================
 const HOST_ID = 'bulletchange-rooftop-ffa-v2-host';
 
@@ -23,6 +25,8 @@ export class Net {
     this.retrying = false;
     this.lastRecv = 0;
     this.fails = 0;
+    this.canHost = () => true; // set by the game: only active players host
+    this.idleT = 0;
   }
 
   start() {
@@ -34,6 +38,7 @@ export class Net {
   status(s, txt) { this.onStatus(s, txt); }
 
   tryHost() {
+    if (!this.canHost()) { this.becomeClient(); return; } // idle (menu / background): just watch, don't host
     this.status('connecting', 'Connecting to the city…');
     let p;
     try { p = new Peer(HOST_ID, { debug: 0 }); } catch (e) { this.fail(); return; }
@@ -60,7 +65,7 @@ export class Net {
     const p = (this.clientPeer = new Peer({ debug: 0 }));
     p.on('open', () => this.connectToHost());
     p.on('error', (e) => {
-      if (e.type === 'peer-unavailable') this.scheduleRetry(300);
+      if (e.type === 'peer-unavailable') this.scheduleRetry(this.canHost() ? 300 : 2000);
       else if (!this.hostConn) this.fail();
     });
     p.on('disconnected', () => { if (!p.destroyed) setTimeout(() => { try { p.reconnect(); } catch (e) {} }, 1000); });
@@ -108,7 +113,23 @@ export class Net {
     setTimeout(() => { this.retrying = false; if (!this.isHost && !this.hostConn) this.tryHost(); }, ms);
   }
 
+  // stop hosting: close everyone, free the host id so an active player can take it
+  resign() {
+    const hp = this.hostPeer;
+    this.isHost = false; this.connected = false; this.hostPeer = null;
+    for (const c of this.conns) { try { c.close(); } catch (e) {} }
+    for (const f of this.fast.values()) { try { f.close(); } catch (e) {} }
+    this.conns.clear(); this.fast.clear(); this.connPlayer.clear();
+    try { hp.destroy(); } catch (e) {}
+    this.status('connecting', 'Handing the lobby to an active player…');
+    this.scheduleRetry(2500);
+  }
+
   watchdog() {
+    if (this.isHost) {
+      this.idleT = this.canHost() ? 0 : this.idleT + 1;
+      if (this.idleT >= 3 && this.conns.size > 0) { this.idleT = 0; this.resign(); return; }
+    }
     if (this.hostConn && performance.now() - this.lastRecv > 5000) {
       try { this.hostConn.close(); } catch (e) {}
       this.lostHost();
