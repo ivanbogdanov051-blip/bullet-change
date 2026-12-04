@@ -862,10 +862,11 @@ function condMult(e) {
 }
 function bulletHitEntity(b, t, point, head) {
   const st = b.st;
-  let dmg = st.dmg * b.dmgMult, crit = false;
+  const weak = botById(b.owner) ? BOT_DMG : 1; // bots hit softer
+  let dmg = st.dmg * b.dmgMult * weak, crit = false;
   if (Math.random() < st.crit) { dmg *= st.critMult; crit = true; }
   if (head) dmg *= st.headMult;
-  const d = b.v.clone().normalize(), kbs = st.kb * (b.mini ? 0.35 : 1);
+  const d = b.v.clone().normalize(), kbs = st.kb * (b.mini ? 0.35 : 1) * weak;
   const kb = [d.x * kbs, Math.abs(kbs) * 0.3 + 1, d.z * kbs];
   dealDamage(t.id, { dmg, kb, burn: st.burn, frz: st.freeze, from: b.owner, crit, head, how: head ? 'head' : 'shot' });
   const sh = entityById(b.owner);
@@ -1252,7 +1253,7 @@ function addBot() {
   const name = free.length ? free[(Math.random() * free.length) | 0] : BOT_NAMES[botSeq % BOT_NAMES.length];
   const b = makeEntity('bot-' + me.id + '-' + botSeq++, name, COLORS[(Math.random() * 8) | 0], true);
   b.strafe = 1; b.think = 0; b.target = null; b.wander = null;
-  b.skill = rand(0.3, 0.75); b.react = 0; b.aimOff = new V3(); b.aimGoal = new V3(); // each bot aims a bit differently
+  b.skill = rand(0.2, 0.6); b.react = 0; b.aimOff = new V3(); b.aimGoal = new V3(); // each bot aims a bit differently
   bots.push(b);
   spawnEntity(b);
   b.spawnProt = 2;
@@ -1262,6 +1263,7 @@ function los(a, b) {
   const d = b.clone().sub(a), l = d.length();
   return !world.raycast(a, d.divideScalar(l), l - 0.5);
 }
+const BOT_DMG = 0.6; // bot bullet damage/knockback multiplier
 function updateBot(b, dt) {
   if (!b.alive) { b.respawnT -= dt; if (b.respawnT <= 0) spawnEntity(b); return; }
   const head = b.pos.clone().add(new V3(0, 1.5 * b.scale, 0));
@@ -1274,7 +1276,7 @@ function updateBot(b, dt) {
       const d = t.pos.distanceTo(b.pos);
       if (d < bd && los(head, center(t))) { best = t; bd = d; }
     }
-    if (best !== b.target) b.react = rand(0.35, 0.8) * (1.5 - b.skill); // reaction time before the first shot
+    if (best !== b.target) b.react = rand(0.5, 1.0) * (1.5 - b.skill); // reaction time before the first shot
     b.target = best;
     if (best) { // pick a new aim error: worse at range, against moving targets and while moving
       const dist = best.pos.distanceTo(b.pos), tsp = best.vel ? Math.hypot(best.vel.x, best.vel.z) : 0;
@@ -1304,7 +1306,7 @@ function updateBot(b, dt) {
       const tv = b.target.vel || new V3();
       const lead = c.clone().addScaledVector(tv, Math.min(0.5, m.distanceTo(c) / b.stats.speed) * rand(0.2, 0.9)).add(b.aimOff);
       shoot(b, m, jitter(lead.sub(m).normalize(), 0.02));
-      b.fireCd = 1 / (b.stats.rate * 0.5) + rand(0, 0.15);
+      b.fireCd = 1 / (b.stats.rate * 0.38) + rand(0.05, 0.3);
     }
     if (b.stats.throwN > 0 && Math.random() < 0.005) throwGun(b, c.clone().sub(muzzlePos(b)).normalize());
   } else if (b.wander) {
