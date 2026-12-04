@@ -1252,6 +1252,7 @@ function addBot() {
   const name = free.length ? free[(Math.random() * free.length) | 0] : BOT_NAMES[botSeq % BOT_NAMES.length];
   const b = makeEntity('bot-' + me.id + '-' + botSeq++, name, COLORS[(Math.random() * 8) | 0], true);
   b.strafe = 1; b.think = 0; b.target = null; b.wander = null;
+  b.skill = rand(0.3, 0.75); b.react = 0; b.aimOff = new V3(); b.aimGoal = new V3(); // each bot aims a bit differently
   bots.push(b);
   spawnEntity(b);
   b.spawnProt = 2;
@@ -1273,7 +1274,13 @@ function updateBot(b, dt) {
       const d = t.pos.distanceTo(b.pos);
       if (d < bd && los(head, center(t))) { best = t; bd = d; }
     }
+    if (best !== b.target) b.react = rand(0.35, 0.8) * (1.5 - b.skill); // reaction time before the first shot
     b.target = best;
+    if (best) { // pick a new aim error: worse at range, against moving targets and while moving
+      const dist = best.pos.distanceTo(b.pos), tsp = best.vel ? Math.hypot(best.vel.x, best.vel.z) : 0;
+      const err = (0.55 + dist * 0.035 + tsp * 0.12 + (b.onGround ? 0 : 0.5)) * (1.5 - b.skill);
+      b.aimGoal.copy(randSphere()).multiplyScalar(err * Math.cbrt(Math.random()));
+    }
     if (Math.random() < 0.3) b.strafe = -b.strafe;
     if (!best && (!b.wander || b.wander.distanceTo(b.pos) < 2 || Math.random() < 0.05)) {
       const R = world.roofAt(b.pos.x, b.pos.z);
@@ -1290,11 +1297,13 @@ function updateBot(b, dt) {
     const fk = dist > 26 ? 1 : dist < 10 ? -0.7 : 0;
     wx = (dx / dist) * fk + (-dz / dist) * b.strafe * 0.8;
     wz = (dz / dist) * fk + (dx / dist) * b.strafe * 0.8;
-    if (b.fireCd <= 0 && b.reload <= 0 && b.ammo > 0 && b.gunAway <= 0) {
+    b.aimOff.lerp(b.aimGoal, 1 - Math.exp(-3 * dt)); // aim drifts instead of snapping
+    b.react -= dt;
+    if (b.react <= 0 && b.fireCd <= 0 && b.reload <= 0 && b.ammo > 0 && b.gunAway <= 0) {
       const m = muzzlePos(b);
       const tv = b.target.vel || new V3();
-      const lead = c.clone().addScaledVector(tv, Math.min(0.5, m.distanceTo(c) / b.stats.speed) * 0.7);
-      shoot(b, m, jitter(lead.sub(m).normalize(), 0.035));
+      const lead = c.clone().addScaledVector(tv, Math.min(0.5, m.distanceTo(c) / b.stats.speed) * rand(0.2, 0.9)).add(b.aimOff);
+      shoot(b, m, jitter(lead.sub(m).normalize(), 0.02));
       b.fireCd = 1 / (b.stats.rate * 0.5) + rand(0, 0.15);
     }
     if (b.stats.throwN > 0 && Math.random() < 0.005) throwGun(b, c.clone().sub(muzzlePos(b)).normalize());
