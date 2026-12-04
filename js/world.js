@@ -205,6 +205,19 @@ function metalTexture(S = 256) {
 
 function billboardTexture(text, sub, hue) {
   const c = makeCanvas(512, 224), g = c.getContext('2d');
+  if (!NIGHT) {
+    // daytime: a printed poster, no glow
+    const gr = g.createLinearGradient(0, 0, 0, 224);
+    gr.addColorStop(0, `hsl(${hue},42%,46%)`); gr.addColorStop(1, `hsl(${hue},40%,34%)`);
+    g.fillStyle = gr; g.fillRect(0, 0, 512, 224);
+    g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(0, 0, 512, 90);
+    g.strokeStyle = '#e9e6df'; g.lineWidth = 10; g.strokeRect(5, 5, 502, 214);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = 'bold 76px "Russo One", Impact, sans-serif'; g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillText(text, 259, 99);
+    g.fillStyle = '#f7f4ec'; g.fillText(text, 256, 96);
+    g.font = 'bold 32px "Rubik", Arial, sans-serif'; g.fillStyle = `hsl(${hue + 30},35%,88%)`; g.fillText(sub, 256, 168);
+    return tex(c);
+  }
   const gr = g.createLinearGradient(0, 0, 512, 224);
   gr.addColorStop(0, `hsl(${hue},90%,18%)`); gr.addColorStop(1, `hsl(${hue + 60},90%,10%)`);
   g.fillStyle = gr; g.fillRect(0, 0, 512, 224);
@@ -281,6 +294,7 @@ function splitBox(geo, x, y, z, sides, tops) {
   }
 }
 
+export const NIGHT = false;
 export const NEON = ['#00f0ff', '#ff2bd6', '#ff8a00', '#7dff3a', '#9a5bff', '#ffe600'];
 
 export class World {
@@ -392,7 +406,7 @@ export class World {
     const facades = STYLES.map((s, i) => facadeTextures(100 + i, s, hi ? 1024 : 512));
     this.sideMats = facades.map((f) => new THREE.MeshStandardMaterial({
       map: f.map, emissiveMap: f.emissive, roughnessMap: f.orm, metalnessMap: f.orm, normalMap: f.normal, normalScale: new THREE.Vector2(1, 1),
-      emissive: 0xffffff, emissiveIntensity: 0.25, roughness: 1, metalness: 1, envMapIntensity: 1.15,
+      emissive: 0xffffff, emissiveIntensity: NIGHT ? 0.25 : 0.06, roughness: 1, metalness: 1, envMapIntensity: 1.15,
     }));
     const rt = roofTexture(hi ? 1024 : 512);
     const roofMat = new THREE.MeshStandardMaterial({ map: rt.map, normalMap: rt.normal, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.95, metalness: 0.02, envMapIntensity: 0.35 });
@@ -408,7 +422,12 @@ export class World {
       red: new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 0.2, 0.15), toneMapped: false }),
     };
     this.blinkMat = mats.red;
-    NEON.forEach((c, i) => { mats['neon' + i] = new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(1.9), toneMapped: false }); });
+    // Daytime: the neon trims become muted painted-metal trim. Set NIGHT = true to bring the glowing neon back.
+    NEON.forEach((c, i) => {
+      mats['neon' + i] = NIGHT
+        ? new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(1.9), toneMapped: false })
+        : new THREE.MeshStandardMaterial({ color: new THREE.Color(c).lerp(new THREE.Color(0x5f636b), 0.85), roughness: 0.6, metalness: 0.4 });
+    });
     const geos = {};
     const add = (key, geo, x, y, z, ry = 0, rx = 0) => {
       const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, 0)), new THREE.Vector3(1, 1, 1));
@@ -576,7 +595,7 @@ export class World {
           const bx = along ? cx + (r() - 0.5) * (w - bw - 4) : cx + (r() < 0.5 ? -1 : 1) * (w / 2 - 1.2);
           const bz = along ? cz + (r() < 0.5 ? -1 : 1) * (d / 2 - 1.2) : cz + (r() - 0.5) * (d - bw - 4);
           const ry = along ? 0 : Math.PI / 2;
-          const bm = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), new THREE.MeshBasicMaterial({ map: bt, side: THREE.DoubleSide, toneMapped: false, color: new THREE.Color(1.6, 1.6, 1.6) }));
+          const bm = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), NIGHT ? new THREE.MeshBasicMaterial({ map: bt, side: THREE.DoubleSide, toneMapped: false, color: new THREE.Color(1.6, 1.6, 1.6) }) : new THREE.MeshStandardMaterial({ map: bt, side: THREE.DoubleSide, roughness: 0.75, metalness: 0 }));
           bm.position.set(bx, top + 3.6, bz); bm.rotation.y = ry; scene.add(bm);
           add('dark', box(along ? bw + 0.4 : 0.25, bh + 0.4, along ? 0.25 : bw + 0.4), bx + (along ? 0 : (bx > cx ? 0.14 : -0.14)), top + 3.6, bz + (along ? (bz > cz ? 0.14 : -0.14) : 0));
           for (const o of [-bw / 2 + 0.6, bw / 2 - 0.6]) add('dark', box(0.2, 1.8, 0.2), bx + (along ? o : 0), top + 0.9, bz + (along ? 0 : o));
@@ -646,7 +665,7 @@ export class World {
       list.forEach((g) => { for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(a)) g.deleteAttribute(a); });
       const merged = mergeGeometries(list, false);
       const m = new THREE.Mesh(merged, mats[key]);
-      const glow = key.startsWith('neon') || key === 'red';
+      const glow = (NIGHT && key.startsWith('neon')) || key === 'red';
       m.castShadow = !glow; m.receiveShadow = !glow;
       scene.add(m);
     }

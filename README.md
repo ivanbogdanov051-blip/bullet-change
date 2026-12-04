@@ -1,7 +1,7 @@
 # BULLET CHANGE — Rooftop Free-For-All
 
 A 3D multiplayer browser shooter on the roofs of a neon skyscraper city.
-Every kill lets you pick **1 of 3 random gun upgrades** (239 upgrades, 6 rarities).
+Every kill fully heals you and lets you pick **1 of 3 random gun upgrades** (239 upgrades, 6 rarities).
 Die and you lose them all. Fall off a roof and you die.
 
 **No install, no codes.** Open the page and you are in the one public lobby with everyone else.

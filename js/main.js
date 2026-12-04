@@ -1010,7 +1010,7 @@ const STREAKS = { 2: 'DOUBLE KILL', 3: 'TRIPLE KILL', 4: 'RAMPAGE', 5: 'UNSTOPPA
 function onKill(e, msg) {
   e.kills++; e.streak++;
   if (!e.alive) return;
-  if (e.stats.killHeal) { heal(e, e.stats.killHeal); fx.heal(e.pos); }
+  e.hp = e.stats.maxHp; fx.heal(e.pos); // every kill is a full heal
   if (e.stats.nova) fireRing(e, 12 * e.stats.nova);
   if (e === me) {
     me.pending.push(rollChoices(3, 1 + Math.min(me.streak, 6) * 0.12));
