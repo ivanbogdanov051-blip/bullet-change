@@ -1026,7 +1026,7 @@ function killEntity(e, killerId, how) {
   e.alive = false; e.hp = 0; e.deaths++; e.streak = 0; e.respawnT = 5;
   if (!killerId && e.lastAttacker && now() - e.lastAttacker.t < 8) killerId = e.lastAttacker.id;
   if (killerId === e.id) killerId = null;
-  const msg = { t: 'death', id: e.id, killer: killerId || null, p: e.pos.toArray().map(r2), c: e.color, n: e.name, kn: killerId ? nameOf(killerId) : null, kc: killerId ? colorOf(killerId) : null, how, sc: e.scale };
+  const msg = { t: 'death', id: e.id, killer: killerId || null, p: e.pos.toArray().map(r2), c: e.color, n: e.name, kn: killerId ? nameOf(killerId) : null, kc: killerId ? colorOf(killerId) : null, how, sc: e.scale, u: e.upgrades.length };
   const bomb = e.stats.deathBomb;
   const lost = e.upgrades.slice();
   onDeath(msg);
@@ -1062,14 +1062,16 @@ function onKill(e, msg) {
   if (!e.alive) return;
   e.hp = e.stats.maxHp; fx.heal(e.pos); // every kill is a full heal
   if (e.stats.nova) fireRing(e, 12 * e.stats.nova);
+  // killing someone stronger (more upgrades than you) is worth two picks
+  const picks = (msg.u || 0) > e.upgrades.length ? 2 : 1;
   if (e === me) {
-    me.pending.push(rollChoices(5, 1 + Math.min(me.streak, 6) * 0.12));
+    for (let i = 0; i < picks; i++) me.pending.push(rollChoices(5, 1 + Math.min(me.streak, 6) * 0.12));
     renderChoices();
     sfx.kill();
-    announce(STREAKS[me.streak] || (msg.how === 'fell' ? 'KNOCKED OFF!' : msg.how === 'head' ? 'HEADSHOT KILL' : 'ELIMINATED ' + msg.n), msg.how === 'head' ? '#ffd23f' : '#ff4d6d');
+    if (picks > 1) announce('GIANT SLAYER! +2 PICKS', '#b06bff');
+    else announce(STREAKS[me.streak] || (msg.how === 'fell' ? 'KNOCKED OFF!' : msg.how === 'head' ? 'HEADSHOT KILL' : 'ELIMINATED ' + msg.n), msg.how === 'head' ? '#ffd23f' : '#ff4d6d');
   } else {
-    const c = rollChoices(3);
-    e.upgrades.push(c[(Math.random() * c.length) | 0]);
+    for (let i = 0; i < picks; i++) { const c = rollChoices(3); e.upgrades.push(c[(Math.random() * c.length) | 0]); }
     applyStats(e);
   }
 }
