@@ -90,18 +90,39 @@ function facadeTextures(seed, st, S = 1024) {
       // frame (raised) and recessed glass
       g.fillStyle = st.slab; g.fillRect(wx - fr, wy - fr, ww + fr * 2, wh + fr * 2);
       hRect(h, S, wx - fr, wy - fr, ww + fr * 2, wh + fr * 2, 0.75);
-      const grd = g.createLinearGradient(wx, wy, wx + ww * 0.6, wy + wh);
-      grd.addColorStop(0, st.glassA); grd.addColorStop(0.55, st.glassB); grd.addColorStop(1, st.glassA);
-      g.fillStyle = grd; g.fillRect(wx, wy, ww, wh);
-      hRect(h, S, wx, wy, ww, wh, 0.15);
-      // curtains / blinds behind some windows
-      if (r() < 0.3) { g.globalAlpha = 0.35; g.fillStyle = r() < 0.5 ? '#e8e2d2' : '#cfd8e0'; g.fillRect(wx, wy, ww, wh * (0.15 + r() * 0.5)); g.globalAlpha = 1; }
+      // Glass. Reflections come from the real sky (env map), so the colour here is only the
+      // coating tint, or the room behind it. Each pane is tilted a tiny bit, like real glass,
+      // so neighbouring panes reflect slightly different parts of the sky.
+      const see = r() < 0.32; // see-through pane: you look into the room
+      if (see) {
+        g.fillStyle = '#20252b'; g.fillRect(wx, wy, ww, wh); // dim room
+        g.fillStyle = 'rgba(190,195,200,0.35)'; g.fillRect(wx, wy, ww, wh * 0.12); // ceiling light panels
+        g.fillStyle = 'rgba(120,118,112,0.35)'; g.fillRect(wx, wy + wh * 0.25, ww, wh * 0.45); // back wall
+        if (r() < 0.6) { g.fillStyle = 'rgba(40,38,36,0.8)'; g.fillRect(wx + ww * r() * 0.5, wy + wh * 0.62, ww * (0.3 + r() * 0.3), wh * 0.38); } // furniture
+        if (r() < 0.35) { // blinds, partly down
+          const bh = wh * (0.15 + r() * 0.7);
+          g.fillStyle = r() < 0.5 ? 'rgba(150,147,138,0.9)' : 'rgba(138,144,150,0.9)'; g.fillRect(wx, wy, ww, bh);
+          g.fillStyle = 'rgba(0,0,0,0.18)'; for (let yy = wy + 2 * k; yy < wy + bh; yy += 2.5 * k) g.fillRect(wx, yy, ww, 0.7 * k);
+        }
+      } else {
+        g.fillStyle = st.glassB; g.fillRect(wx, wy, ww, wh);
+        g.globalAlpha = 0.45; g.fillStyle = st.glassA; g.fillRect(wx, wy, ww, wh); g.globalAlpha = 0.3; g.fillStyle = '#7c838b'; g.fillRect(wx, wy, ww, wh); g.globalAlpha = 1;
+        const b = (r() - 0.5) * 0.16; g.fillStyle = b > 0 ? `rgba(255,255,255,${b})` : `rgba(0,0,0,${-b})`; g.fillRect(wx, wy, ww, wh);
+      }
+      { // slightly warped pane -> height slope
+        const ax = (r() - 0.5) * 0.004, ay = (r() - 0.5) * 0.004;
+        const x0 = Math.round(wx), y0 = Math.round(wy), x1 = Math.round(wx + ww), y1 = Math.round(wy + wh);
+        for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) h[j * S + i] = 0.15 + (i - x0) * ax + (j - y0) * ay;
+      }
+      // grime along the bottom of the glass
+      { const gg = g.createLinearGradient(0, wy + wh * 0.7, 0, wy + wh); gg.addColorStop(0, 'rgba(60,55,50,0)'); gg.addColorStop(1, 'rgba(60,55,50,0.25)'); g.fillStyle = gg; g.fillRect(wx, wy + wh * 0.7, ww, wh * 0.3); }
       // mullion in the middle + sill
       g.fillStyle = st.slab; g.fillRect(wx + ww / 2 - k, wy, 2 * k, wh);
       hRect(h, S, wx + ww / 2 - k, wy, 2 * k, wh, 0.7);
       hRect(h, S, wx - fr * 2, wy + wh + fr, ww + fr * 4, 2 * k, 0.85);
       g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(wx - fr * 2, wy + wh + fr, ww + fr * 4, k);
-      o.fillStyle = `rgb(255,${(10 + r() * 30) | 0},${(200 + r() * 55) | 0})`; o.fillRect(wx, wy, ww, wh);
+      o.fillStyle = see ? `rgb(255,${(8 + r() * 14) | 0},${(70 + r() * 40) | 0})` : `rgb(255,${(6 + r() * 26) | 0},${(185 + r() * 50) | 0})`; o.fillRect(wx, wy, ww, wh);
+      { const gg = o.createLinearGradient(0, wy + wh * 0.7, 0, wy + wh); gg.addColorStop(0, 'rgba(255,40,0,0)'); gg.addColorStop(1, 'rgba(255,90,0,0.5)'); o.fillStyle = gg; o.fillRect(wx, wy + wh * 0.7, ww, wh * 0.3); }
       o.fillStyle = 'rgb(255,140,200)'; o.fillRect(wx + ww / 2 - k, wy, 2 * k, wh);
       // dirt streak under the sill
       if (r() < 0.5) {
