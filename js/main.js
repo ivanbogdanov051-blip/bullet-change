@@ -11,7 +11,7 @@ import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { Lensflare, LensflareElement } from 'three/addons/objects/Lensflare.js';
 import { World } from './world.js';
 import { FX } from './fx.js';
-import { UPGRADES, RARITY, RARITY_ORDER, computeStats, rollChoices, highestRarity } from './upgrades.js';
+import { UPGRADES, RARITY, RARITY_ORDER, computeStats, rollChoices, highestRarity, BASE } from './upgrades.js';
 import { iconURL } from './icons.js';
 import { Net } from './net.js';
 import { Sfx } from './audio.js';
@@ -451,6 +451,29 @@ function applyStats(e) {
   e.glow = hr >= 0 ? RARITY[RARITY_ORDER[hr]].color : e.color;
   e.avatar.setGlow(e.glow);
   if (e === me) vm.setGlow(e.glow);
+  e.look = gunLook(e.stats, hr);
+  e.avatar.setLook(e.look);
+  if (e === me) vm.setLook(e.look);
+}
+// which attachments the gun shows, from the current stats (bit order = GUN_PARTS in avatar.js)
+function gunLook(s, hr) {
+  const B = BASE;
+  const on = [
+    s.headMult >= 2.4 || s.stillDmg >= 0.5 || s.crit >= 0.2,   // 0 scope
+    s.mag >= 28,                                              // 1 drum mag
+    s.speed >= B.speed * 1.4 || s.accel >= 1.5,               // 2 long barrel
+    s.pellets >= 4,                                           // 3 triple barrel
+    s.burn > 0,                                               // 4 fire
+    s.freeze > 0,                                             // 5 ice
+    s.chain > 0,                                              // 6 tesla
+    s.explode >= 1.5 || s.cluster >= 4,                       // 7 launcher
+    s.homing > 0 || s.boomerang > 0,                          // 8 antenna
+    s.hole > 0 || s.ghost > 0,                                // 9 void core
+    s.rate >= B.rate * 1.8,                                   // 10 cooling fins
+    s.pierce >= 3 || s.lifesteal >= 0.15,                     // 11 bayonet
+    hr >= 4,                                                  // 12 gold (legendary/mythic)
+  ];
+  return on.reduce((m, v, i) => m | (v ? 1 << i : 0), 0);
 }
 function spawnEntity(e) {
   e.pos.copy(world.randomSpawn());
@@ -1364,7 +1387,7 @@ function stateMsg(e) {
   return {
     t: 's', q: (e.seq = (e.seq || 0) + 1), id: e.id, n: e.name, c: e.color, b: e.isBot ? 1 : 0, p: e.pos.toArray().map(r2), v: e.vel.toArray().map(r2),
     ya: r2(e.yaw), pi: r2(e.pitch), hp: Math.ceil(e.hp), mh: e.stats.maxHp, al: e.alive ? 1 : 0, sp: e.sprinting ? 1 : 0,
-    sc: r2(e.scale), k: e.kills, d: e.deaths, u: e.upgrades.length, g: e.glow || e.color, f, o: e.stats.orbit,
+    sc: r2(e.scale), k: e.kills, d: e.deaths, u: e.upgrades.length, g: e.glow || e.color, f, o: e.stats.orbit, gl: e.look || 0,
     ga: e.gunAway > 0 ? 1 : 0, og: e.onGround ? 1 : 0, sh: e.spawnProt > 0 ? 1 : 0,
   };
 }
@@ -1398,6 +1421,7 @@ function onState(m) {
   if (m.g !== o.glow) { o.glow = m.g; o.avatar.setGlow(m.g); }
   if (m.sc !== o.scale) { o.scale = m.sc; o.avatar.setScale(m.sc); }
   if (m.o !== o.orbit) { o.orbit = m.o; o.avatar.setOrbs(m.o); }
+  if ((m.gl || 0) !== o.look) { o.look = m.gl || 0; o.avatar.setLook(o.look); }
   o.name = m.n;
   o.avatar.setInfo(m.n, m.hp, m.mh, m.b ? '[BOT]' : m.u ? '★' + m.u : '');
   if (m.al && !o.alive && !(o.deadAt && now() - o.deadAt < 1)) {
@@ -1778,5 +1802,5 @@ function frame(t) {
 }
 
 buildMenu();
-window.__game = { setAim: (v) => { aiming = v; }, fire: () => shoot(me, muzzlePos(me), aimDirFromMuzzle()), holeMesh, caseMesh, vm, me, bots, others, bullets, shoot, onKill, pickUpgrade, applyStats, explodeAt, throwGun, killEntity, UPGRADES };
+window.__game = { setLook: (e, m) => { e.avatar.setLook(m); if (e === me) vm.setLook(m); }, setAim: (v) => { aiming = v; }, fire: () => shoot(me, muzzlePos(me), aimDirFromMuzzle()), holeMesh, caseMesh, vm, me, bots, others, bullets, shoot, onKill, pickUpgrade, applyStats, explodeAt, throwGun, killEntity, UPGRADES };
 requestAnimationFrame(frame);

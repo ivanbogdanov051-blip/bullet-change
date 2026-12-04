@@ -82,13 +82,86 @@ export function makeGun(glowColor = '#00f0ff') {
   const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(glowColor).multiplyScalar(3), toneMapped: false });
   const geos = gunGeometries();
   const mats = { metal: gunMetal, poly: gunPoly, steel: gunSteel, grip: gunGrip, glow, glass: gunGlass };
+  const meshes = {};
   for (const k in geos) {
     const m = new THREE.Mesh(geos[k], mats[k]);
     m.castShadow = k !== 'glow' && k !== 'glass';
-    g.add(m);
+    g.add(m); meshes[k] = m;
   }
   const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.06, -1.08); g.add(muzzle);
-  return { group: g, muzzle, glow };
+  return { group: g, muzzle, glow, meshes, extras: {}, look: 0 };
+}
+
+// ------------------------------------------------------------
+//  GUN LOOKS — upgrades bolt attachments onto the rifle.
+//  'look' is a bitmask (see GUN_PARTS order); it is sent over the network too.
+// ------------------------------------------------------------
+const hot = (c, k = 3) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), toneMapped: false });
+const xm = {
+  fire: hot('#ff6a1a', 2.6), tesla: hot('#5fd4ff', 2.6), void: hot('#b04dff', 3), tip: hot('#ff3040', 3),
+  ice: new THREE.MeshStandardMaterial({ color: 0xbfe8ff, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.75, emissive: 0x3a7aa8, emissiveIntensity: 0.5 }),
+  cage: new THREE.MeshStandardMaterial({ color: 0x9fb4ff, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.3 }),
+  gold: new THREE.MeshStandardMaterial({ color: 0xd9a441, metalness: 1, roughness: 0.28 }),
+  goldDark: new THREE.MeshStandardMaterial({ color: 0x8a6420, metalness: 1, roughness: 0.35 }),
+};
+const X = Math.PI / 2;
+const part = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = !(mat instanceof THREE.MeshBasicMaterial); return m; };
+const GUN_PARTS = [
+  // 0 sniper scope
+  () => [part(G('scT', () => new THREE.CylinderGeometry(0.056, 0.056, 0.36, 16)), gunMetal, 0, 0.27, -0.12, X),
+         part(G('scB', () => new THREE.CylinderGeometry(0.075, 0.056, 0.1, 16)), gunMetal, 0, 0.27, -0.33, X),
+         part(G('scL', () => new THREE.CircleGeometry(0.068, 16)), gunGlass, 0, 0.27, -0.381),
+         part(G('scK', () => new THREE.CylinderGeometry(0.02, 0.02, 0.05, 10)), gunSteel, 0, 0.335, -0.1)],
+  // 1 drum magazine
+  () => [part(G('drum', () => new THREE.CylinderGeometry(0.15, 0.15, 0.1, 22)), gunSteel, 0, -0.2, -0.21, 0, 0, X),
+         part(G('drumC', () => new THREE.CylinderGeometry(0.06, 0.06, 0.12, 12)), gunMetal, 0, -0.2, -0.21, 0, 0, X)],
+  // 2 long barrel + suppressor
+  () => [part(G('lbB', () => new THREE.CylinderGeometry(0.024, 0.024, 0.2, 12)), gunSteel, 0, 0.06, -1.17, X),
+         part(G('lbS', () => new THREE.CylinderGeometry(0.045, 0.045, 0.26, 16)), gunMetal, 0, 0.06, -1.36, X)],
+  // 3 triple barrel
+  () => [-0.045, 0.045].flatMap((x) => [part(G('tbB', () => new THREE.CylinderGeometry(0.02, 0.02, 0.4, 10)), gunSteel, x, 0.015, -0.92, X),
+         part(G('tbM', () => new THREE.CylinderGeometry(0.028, 0.028, 0.06, 10)), gunMetal, x, 0.015, -1.11, X)]),
+  // 4 fire: glowing handguard vents + heated barrel tip
+  () => [...[-0.47, -0.535, -0.6, -0.665, -0.73, -0.795].map((z) => part(G('fV', () => new THREE.BoxGeometry(0.134, 0.016, 0.026)), xm.fire, 0, 0.09, z)),
+         part(G('fT', () => new THREE.CylinderGeometry(0.038, 0.038, 0.04, 10)), xm.fire, 0, 0.06, -1.06, X)],
+  // 5 ice crystals
+  () => [[0.06, 0.16, -0.55, 0.4], [-0.06, 0.15, -0.68, -0.5], [0.05, 0.03, -0.75, 1.2], [-0.02, 0.2, -0.78, 0.1], [-0.06, 0.05, -0.5, -1.1]].map(([x, y, z, r]) => {
+    const m = part(G('ice', () => new THREE.OctahedronGeometry(0.045, 0)), xm.ice, x, y, z, r, r * 0.7, r * 1.3); m.scale.set(0.7, 1.6, 0.7); return m; }),
+  // 6 tesla rings
+  () => [-0.9, -0.96, -1.02].map((z, i) => part(G('tR', () => new THREE.TorusGeometry(0.058, 0.008, 6, 20)), xm.tesla, 0, 0.06, z - 0.0, 0, 0, i)),
+  // 7 grenade launcher under the barrel
+  () => [part(G('glT', () => new THREE.CylinderGeometry(0.05, 0.05, 0.36, 16)), gunMetal, 0, -0.035, -0.66, X),
+         part(G('glR', () => new THREE.CylinderGeometry(0.056, 0.056, 0.04, 16)), gunSteel, 0, -0.035, -0.85, X),
+         part(G('glG', () => new THREE.BoxGeometry(0.03, 0.08, 0.04)), gunPoly, 0, -0.1, -0.5)],
+  // 8 homing antenna
+  () => [part(G('anA', () => new THREE.CylinderGeometry(0.006, 0.008, 0.3, 6)), gunSteel, 0.065, 0.3, 0.02),
+         part(G('anB', () => new THREE.BoxGeometry(0.03, 0.03, 0.04)), gunMetal, 0.065, 0.16, 0.02),
+         part(G('anT', () => new THREE.SphereGeometry(0.014, 8, 6)), xm.tip, 0.065, 0.455, 0.02)],
+  // 9 void core on the receiver side
+  () => [part(G('vC', () => new THREE.CylinderGeometry(0.045, 0.045, 0.12, 14)), xm.cage, 0.1, 0.03, -0.18, X),
+         part(G('vO', () => new THREE.SphereGeometry(0.03, 12, 10)), xm.void, 0.1, 0.03, -0.18),
+         part(G('vE', () => new THREE.CylinderGeometry(0.05, 0.05, 0.015, 14)), gunSteel, 0.1, 0.03, -0.24, X),
+         part(G('vE', () => new THREE.CylinderGeometry(0.05, 0.05, 0.015, 14)), gunSteel, 0.1, 0.03, -0.12, X)],
+  // 10 cooling fins (rapid fire)
+  () => [-0.46, -0.52, -0.58, -0.64, -0.7, -0.76].map((z) => part(G('fin', () => new THREE.BoxGeometry(0.19, 0.19, 0.012)), gunSteel, 0, 0.09, z)),
+  // 11 bayonet
+  () => [part(G('bayB', () => new THREE.BoxGeometry(0.008, 0.045, 0.28)), gunSteel, 0, 0.0, -1.16),
+         part(G('bayM', () => new THREE.BoxGeometry(0.03, 0.05, 0.05)), gunMetal, 0, 0.02, -1.0)],
+];
+export const GUN_GOLD_BIT = GUN_PARTS.length; // last bit = gold plating
+
+export function setGunLook(gun, mask) {
+  if (gun.look === mask) return;
+  gun.look = mask;
+  GUN_PARTS.forEach((build, i) => {
+    const want = (mask >> i) & 1;
+    if (want && !gun.extras[i]) { const grp = new THREE.Group(); build().forEach((m) => grp.add(m)); gun.group.add(grp); gun.extras[i] = grp; }
+    if (gun.extras[i]) gun.extras[i].visible = !!want;
+  });
+  const gold = (mask >> GUN_GOLD_BIT) & 1;
+  gun.meshes.metal.material = gold ? xm.gold : gunMetal;
+  gun.meshes.steel.material = gold ? xm.goldDark : gunSteel;
+  gun.muzzle.position.z = (mask >> 2) & 1 ? -1.5 : -1.08; // suppressor pushes the muzzle forward
 }
 
 function limb(from, to, t, mat) {
@@ -118,7 +191,7 @@ export class ViewModel {
     this.handMat = new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.8, metalness: 0.05 });
     this.cuffMat = new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.85 });
     const gun = makeGun(color);
-    this.gun = gun.group; this.muzzle = gun.muzzle; this.glow = gun.glow;
+    this.gun = gun.group; this.muzzle = gun.muzzle; this.glow = gun.glow; this.gunObj = gun;
     this.hold.add(this.gun);
     // hands on the grip and the foregrip, arms coming in from below the screen
     const rHand = new THREE.Vector3(0.02, -0.2, 0.05), lHand = new THREE.Vector3(-0.03, -0.17, -0.44);
@@ -147,6 +220,7 @@ export class ViewModel {
     this.bodyMat.color.set(color).lerp(new THREE.Color('#3a3d42'), 0.6);
   }
   setGlow(color) { this.glow.color.set(color).multiplyScalar(3); }
+  setLook(mask) { setGunLook(this.gunObj, mask); }
   fire(strength = 1) { this.kick = Math.min(0.35, this.kick + 0.12 * strength); }
   look(dx, dy) { this.swayV.x += dx; this.swayV.y += dy; }
   land(v) { this.dip = Math.min(0.12, this.dip + v * 0.004); }
@@ -235,7 +309,7 @@ export class Avatar {
     // upper (arms + gun) pivots at shoulder height with aim pitch
     this.upper = new THREE.Group(); this.upper.position.y = 1.25; I.add(this.upper);
     const gun = makeGun(color);
-    this.gun = gun.group; this.muzzle = gun.muzzle; this.gunGlow = gun.glow;
+    this.gun = gun.group; this.muzzle = gun.muzzle; this.gunGlow = gun.glow; this.gunObj = gun;
     this.gunBase = new THREE.Vector3(0.2, -0.12, -0.38);
     this.gun.position.copy(this.gunBase);
     this.upper.add(this.gun);
@@ -296,6 +370,7 @@ export class Avatar {
     this.shield.material.color.set(color).multiplyScalar(0.5);
   }
   setGlow(color) { this.gunGlow.color.set(color).multiplyScalar(3); }
+  setLook(mask) { setGunLook(this.gunObj, mask); }
   setScale(s) { this.scale = s; this.inner.scale.setScalar(s); this.label.position.y = 2.55 * s; this.orbGroup.position.y = 1.1 * s; }
   setVisible(v) { this.root.visible = v; }
   setOrbs(n) {
