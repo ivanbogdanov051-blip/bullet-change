@@ -252,7 +252,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyQ') throwGun(me, aimDirFromMuzzle());
   if (e.code === 'KeyE') dash(me);
   if (e.code === 'KeyC') slam(me);
-  if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') pickUpgrade(+e.code.slice(5) - 1);
+  if (/^Digit[1-5]$/.test(e.code)) pickUpgrade(+e.code.slice(5) - 1);
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'Tab') $('scoreboard').classList.add('hidden'); });
 addEventListener('mousedown', (e) => {
@@ -1013,7 +1013,7 @@ function onKill(e, msg) {
   e.hp = e.stats.maxHp; fx.heal(e.pos); // every kill is a full heal
   if (e.stats.nova) fireRing(e, 12 * e.stats.nova);
   if (e === me) {
-    me.pending.push(rollChoices(3, 1 + Math.min(me.streak, 6) * 0.12));
+    me.pending.push(rollChoices(5, 1 + Math.min(me.streak, 6) * 0.12));
     renderChoices();
     sfx.kill();
     announce(STREAKS[me.streak] || (msg.how === 'fell' ? 'KNOCKED OFF!' : msg.how === 'head' ? 'HEADSHOT KILL' : 'ELIMINATED ' + msg.n), msg.how === 'head' ? '#ffd23f' : '#ff4d6d');

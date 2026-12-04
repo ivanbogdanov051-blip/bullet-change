@@ -86,8 +86,8 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #0b0614; f
 .ctitle { text-align: center; font-family: 'Russo One'; letter-spacing: 3px; font-size: 16px; margin-bottom: 10px; text-shadow: 0 0 12px #c084fc; }
 .ctitle span { font-family: Rubik; letter-spacing: 0; opacity: .7; font-size: 13px; }
 .cards { display: flex; gap: 14px; }
-.card { position: relative; width: 190px; padding: 14px 14px 16px; border-radius: 16px; background: linear-gradient(180deg, rgba(30, 20, 55, .92), rgba(12, 8, 24, .95)); border: 2px solid var(--rc); box-shadow: 0 0 24px color-mix(in srgb, var(--rc) 45%, transparent), inset 0 0 30px color-mix(in srgb, var(--rc) 15%, transparent); text-align: center; cursor: pointer; animation: cardIn .45s cubic-bezier(.2, 1.4, .4, 1) backwards; transition: transform .12s; }
-.card:nth-child(2) { animation-delay: .07s; } .card:nth-child(3) { animation-delay: .14s; }
+.card { position: relative; width: 172px; padding: 14px 14px 16px; border-radius: 16px; background: linear-gradient(180deg, rgba(30, 20, 55, .92), rgba(12, 8, 24, .95)); border: 2px solid var(--rc); box-shadow: 0 0 24px color-mix(in srgb, var(--rc) 45%, transparent), inset 0 0 30px color-mix(in srgb, var(--rc) 15%, transparent); text-align: center; cursor: pointer; animation: cardIn .45s cubic-bezier(.2, 1.4, .4, 1) backwards; transition: transform .12s; }
+.card:nth-child(2) { animation-delay: .07s; } .card:nth-child(3) { animation-delay: .14s; } .card:nth-child(4) { animation-delay: .21s; } .card:nth-child(5) { animation-delay: .28s; }
 .card:hover { transform: translateY(-6px) scale(1.03); }
 .card img { width: 84px; height: 84px; display: block; margin: 0 auto 6px; filter: drop-shadow(0 0 12px var(--rc)); }
 .card .key { position: absolute; top: 8px; left: 10px; width: 24px; height: 24px; border-radius: 6px; background: rgba(255, 255, 255, .12); font-family: 'Russo One'; display: flex; align-items: center; justify-content: center; font-size: 13px; }
@@ -209,7 +209,7 @@ body.touch .card .key { display: none; }
 body.touch #announce { font-size: 28px; }
 
 @media (max-width: 760px), (max-height: 520px) {
-  .card { width: 150px; padding: 10px; }
+  .card { width: min(150px, calc((100vw - 56px) / 5)); padding: 8px 6px; }
   .card img { width: 54px; height: 54px; }
   .card .nm { font-size: 14px; }
   .card .ds { font-size: 11px; }
