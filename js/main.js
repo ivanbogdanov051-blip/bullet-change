@@ -448,7 +448,7 @@ function applyStats(e) {
   e.avatar.setScale(e.scale);
   e.avatar.setOrbs(e.stats.orbit);
   const hr = highestRarity(e.upgrades);
-  e.glow = hr >= 0 ? RARITY[RARITY_ORDER[hr]].color : e.color;
+  e.glow = e.color; // players always glow their own colour
   e.avatar.setGlow(e.glow);
   if (e === me) vm.setGlow(e.glow);
   e.look = gunLook(e.stats, hr);

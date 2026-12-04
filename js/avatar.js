@@ -261,6 +261,17 @@ export class ViewModel {
   }
 }
 
+let haloTex = null;
+function haloTexture() {
+  if (haloTex) return haloTex;
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,255,255,0.55)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.22)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  haloTex = new THREE.CanvasTexture(c); haloTex.colorSpace = THREE.SRGBColorSpace;
+  return haloTex;
+}
+
 export class Avatar {
   constructor(scene, color, name, isLocal = false) {
     this.scene = scene;
@@ -269,9 +280,12 @@ export class Avatar {
     this.root.add(this.inner);
     scene.add(this.root);
     this.isLocal = isLocal;
-    this.bodyMat = new THREE.MeshStandardMaterial({ color, roughness: 0.38, metalness: 0.15, envMapIntensity: 0.8 });
-    this.darkMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.45), roughness: 0.6 });
-    this.headMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.35), roughness: 0.3, metalness: 0.05 });
+    // every player glows in their own colour: emissive body + a soft halo around them
+    this.bodyMat = new THREE.MeshStandardMaterial({ color, roughness: 0.38, metalness: 0.15, envMapIntensity: 0.8, emissive: color, emissiveIntensity: 0.22 });
+    this.darkMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.45), roughness: 0.6, emissive: color, emissiveIntensity: 0.15 });
+    this.headMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.35), roughness: 0.3, metalness: 0.05, emissive: color, emissiveIntensity: 0.15 });
+    this.haloMat = new THREE.SpriteMaterial({ map: haloTexture(), color, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.halo = new THREE.Sprite(this.haloMat); this.halo.scale.set(3.2, 3.6, 1); this.halo.position.y = 1.1; this.inner.add(this.halo);
     this.stripeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(2.4), toneMapped: false });
     const I = this.inner;
     // legs
@@ -362,9 +376,10 @@ export class Avatar {
   setColor(color) {
     if (color === this.color) return;
     this.color = color;
-    this.bodyMat.color.set(color);
-    this.darkMat.color.set(color).multiplyScalar(0.45);
-    this.headMat.color.set(color).lerp(new THREE.Color('#ffffff'), 0.35);
+    this.bodyMat.color.set(color); this.bodyMat.emissive.set(color);
+    this.darkMat.color.set(color).multiplyScalar(0.45); this.darkMat.emissive.set(color);
+    this.headMat.color.set(color).lerp(new THREE.Color('#ffffff'), 0.35); this.headMat.emissive.set(color);
+    this.haloMat.color.set(color);
     this.stripeMat.color.set(color).multiplyScalar(2.4);
     this.orbMat.color.set(color).multiplyScalar(4);
     this.shield.material.color.set(color).multiplyScalar(0.5);
