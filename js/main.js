@@ -500,10 +500,20 @@ function gunLook(s, hr) {
   ];
   return on.reduce((m, v, i) => m | (v ? 1 << i : 0), 0);
 }
+// once anyone in the lobby has 20+ upgrades, everyone who spawns starts with 5 free ones
+const FREE_AT = 20, FREE_N = 5;
+function topUpgradeCount(skip) {
+  let n = skip === me ? 0 : me.alive ? me.upgrades.length : 0;
+  for (const b of bots) if (b !== skip && b.alive) n = Math.max(n, b.upgrades.length);
+  for (const o of others.values()) if (o.alive) n = Math.max(n, o.ups || 0);
+  return n;
+}
 function spawnEntity(e) {
   e.pos.copy(world.randomSpawn());
   e.vel.set(0, 0, 0);
   e.upgrades = e.upgrades || [];
+  const free = !e.upgrades.length && topUpgradeCount(e) >= FREE_AT;
+  if (free) e.upgrades.push(...rollChoices(FREE_N));
   applyStats(e);
   e.hp = e.stats.maxHp; e.alive = true; e.stamina = e.stats.stam; e.exhausted = false;
   e.ammo = e.stats.mag; e.reload = 0; e.fireCd = 0; e.magShot = 0; e.spawnProt = 2; e.burn = e.slow = null;
@@ -512,7 +522,10 @@ function spawnEntity(e) {
   if (e === me) sprintOn = false;
   e.avatar.setVisible(true);
   fx.spawnBeam(e.pos, e.color);
-  if (e === me) { sfx.spawn(); $('death').classList.add('hidden'); }
+  if (e === me) {
+    sfx.spawn(); $('death').classList.add('hidden');
+    if (free) { renderOwned(); announce('+5 FREE UPGRADES', '#4ade80'); }
+  }
 }
 
 // ---------------------------------------------------------------- physics
