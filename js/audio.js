@@ -70,6 +70,28 @@ export class Sfx {
     this.noise(0.16, 0.32 * v, 2200, 'bandpass', 7000, 3);
     if (hit) { this.noise(0.12, 0.45 * v, 700, 'lowpass', 120); this.tone('sawtooth', 260, 90, 0.12, 0.12 * v); }
   }
+  // gun onto the back + knife out (shiiing), or knife away + rifle click
+  swap(toKnife, half = 0.25, v = 1) {
+    if (v <= 0.01) return;
+    if (toKnife) {
+      this.noise(0.14, 0.18 * v, 700, 'bandpass', 300, 1.5);
+      this.tone('square', 200, 170, 0.05, 0.05 * v, 0.08);
+      this.noise(0.3, 0.16 * v, 5200, 'highpass', null, 1, half);
+      this.tone('sine', 2600, 3900, 0.32, 0.06 * v, half);
+      this.tone('sine', 5200, 6100, 0.2, 0.025 * v, half + 0.03);
+    } else {
+      this.noise(0.18, 0.12 * v, 4200, 'highpass', null, 1);
+      this.tone('sine', 3400, 2400, 0.18, 0.04 * v);
+      this.tone('square', 320, 300, 0.04, 0.07 * v, half);
+      this.tone('square', 520, 500, 0.04, 0.07 * v, half + 0.09);
+    }
+  }
+  wave(v = 1) {
+    if (v <= 0.01) return;
+    this.noise(0.4, 0.3 * v, 900, 'bandpass', 5000, 2.5);
+    this.tone('sawtooth', 260, 1100, 0.22, 0.05 * v);
+    this.tone('sine', 1800, 700, 0.3, 0.05 * v);
+  }
   throwSnd() { this.noise(0.35, 0.25, 800, 'bandpass', 2500, 2); }
   slam() { this.tone('sine', 120, 30, 0.5, 0.6); this.noise(0.4, 0.6, 900, 'lowpass', 80); }
   hole() { this.tone('sine', 200, 30, 1.2, 0.35); this.noise(1.2, 0.2, 400, 'lowpass', 60); }

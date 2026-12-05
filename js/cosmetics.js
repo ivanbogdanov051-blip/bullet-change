@@ -115,7 +115,7 @@ const SHOES = [
 ];
 
 // ---------------------------------------------------------------- GLOVES (on both hands; c = first-person glove colour)
-const hands = (build) => (av) => av.handPos.flatMap((h) => on('upper', ...build().map((m) => { m.position.add(h); return m; })));
+const hands = (build) => (av) => av.handPos.flatMap((h, i) => on('hand' + i, ...build())); // built around each hand
 const GLOVES = [
   { n: 'Boxing Gloves', c: '#d1202f', b: hands(() => [sc(P(sph(0.16), M('#d1202f', { roughness: 0.35 })), 1, 1, 1.15), P(cyl(0.11, 0.11, 0.09, 14), M('#ffffff'), 0, 0, 0.14, X)]) },
   { n: 'Work Gloves', c: '#8a6a3b', b: hands(() => [P(sph(0.125), M('#8a6a3b', { roughness: 1 }))]) },
@@ -166,7 +166,7 @@ export function randomOutfit(chance = 0.6) {
 export const gloveColor = (code) => { const g = decodeOutfit(code)[3]; return g ? GLOVES[g - 1].c : null; };
 export const shirtColor = (code) => { const s = decodeOutfit(code)[1]; return s ? SHIRTS[s - 1].c : null; };
 
-// av needs: partRoots {torso, head, leg0, leg1, upper}, handPos [Vector3], shoes [Mesh], outfitParts {}, animParts []
+// av needs: partRoots {torso, head, leg0, leg1, upper, hand0, hand1}, handPos [Vector3], shoes [Mesh], outfitParts {}, animParts []
 export function applyOutfit(av, code) {
   code = code | 0;
   if (av.outfit === code) return;

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { applyOutfit, gloveColor, shirtColor } from './cosmetics.js';
+import { makeKnifeModel, animateKnife, GRIPS, KNIVES } from './knives.js';
 
 const geoCache = {};
 const G = (k, f) => geoCache[k] || (geoCache[k] = f());
@@ -276,22 +277,46 @@ export function setBodyLook(av, mask) {
   });
 }
 
-// combat knife: blade points along -z from the pivot
-const knifeBlade = new THREE.MeshStandardMaterial({ color: 0xd9dee6, metalness: 1, roughness: 0.18 });
-const knifeEdge = new THREE.MeshBasicMaterial({ color: new THREE.Color('#e8f4ff').multiplyScalar(1.6), toneMapped: false });
-export function makeKnife(len = 1) {
-  const g = new THREE.Group();
-  g.add(part(G('kHandle', () => new RoundedBoxGeometry(0.05, 0.06, 0.18, 2, 0.015)), gunGrip, 0, 0, -0.09));
-  g.add(part(G('kGuard', () => new THREE.BoxGeometry(0.14, 0.025, 0.025)), gunSteel, 0, 0, -0.19));
-  const blade = new THREE.Group(); blade.scale.z = len; blade.position.z = -0.2; g.add(blade);
-  blade.add(part(G('kBlade', () => new THREE.BoxGeometry(0.014, 0.07, 0.4)), knifeBlade, 0, 0, -0.2));
-  blade.add(part(G('kTip', () => new THREE.ConeGeometry(0.035, 0.12, 4)), knifeBlade, 0, 0, -0.46, -X, 0, 0));
-  blade.add(part(G('kEdge', () => new THREE.BoxGeometry(0.016, 0.008, 0.4)), knifeEdge, 0, -0.033, -0.2));
-  g.userData.blade = blade;
-  return g;
-}
+// ------------------------------------------------------------
+//  KNIFE MODE — F puts the rifle on your back and draws the knife
+//  with both hands; F again swaps back. drawP: 0 = gun, 1 = knife.
+// ------------------------------------------------------------
 const SWIPE_T = 0.3;
+const _d = new THREE.Vector3(), _z = new THREE.Vector3(0, 0, 1), _p = new THREE.Vector3(), _g = new THREE.Vector3(), _h = new THREE.Vector3();
+const _e = new THREE.Euler(0, 0, 0, 'ZYX');
+// rifle pose in the hands: a = 0 aiming, 1 = lifted over the shoulder (about to go on the back)
+function gunPose(av, a, kick, pos, rot) {
+  pos.set(av.gunBase.x + a * 0.15, av.gunBase.y + kick * 0.15 + a * 0.6, av.gunBase.z + kick + a * 0.75);
+  rot.set(kick * 1.4 + a * 1.4, 0, -a * 0.5);
+}
 const easeOut = (t) => 1 - (1 - t) * (1 - t);
+const smooth = (t) => t * t * (3 - 2 * t);
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+// shared knife-switch + swing animation; returns { a: gun stowed 0..1, k: knife out 0..1, A: swing side, arc, s }
+function knifeAnim(o, dt, s) {
+  o.setKnifeKind(s.kind | 0);
+  const sp = dt / Math.max(0.12, s.swap || 0.5);
+  o.drawP = s.knifeOut ? Math.min(1, o.drawP + sp) : Math.max(0, o.drawP - sp);
+  const r = { a: smooth(clamp01(o.drawP * 2)), k: smooth(clamp01(o.drawP * 2 - 1)), A: 0, arc: 0, s: 0 };
+  if (o.swipeT > 0) {
+    o.swipeT = Math.max(0, o.swipeT - dt);
+    const p = 1 - o.swipeT / SWIPE_T;
+    const wind = Math.min(1, p / 0.15), sw = easeOut(clamp01((p - 0.12) / 0.38)), back = smooth(clamp01((p - 0.55) / 0.45));
+    r.A = o.swipeDir * (1 - back) * (-0.9 * wind * (1 - sw) + 1.1 * sw);
+    r.arc = Math.sin(Math.PI * sw) * (1 - back);
+    r.s = sw;
+  }
+  if (o.knifeModel) animateKnife(o.knifeModel, dt, performance.now() * 0.001);
+  return r;
+}
+function setKnifeKindOn(o, kind) {
+  if (o.kind === kind) return;
+  o.kind = kind;
+  if (o.knifeModel) o.knifeModel.visible = false;
+  o.knifeModel = o.knives[kind] || (o.knives[kind] = makeKnifeModel(kind));
+  if (!o.knifeModel.parent) o.kgrip.add(o.knifeModel);
+  o.knifeModel.visible = true;
+}
 
 function limb(from, to, t, mat) {
   const d = new THREE.Vector3().subVectors(to, from), len = d.length();
@@ -339,12 +364,21 @@ export class ViewModel {
     this.scene.add(new THREE.HemisphereLight(0xcfe3ff, 0x6b5a48, 1.3));
     this.sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
     this.scene.add(this.sun, this.sun.target);
-    // knife (swiped with its own hand)
-    this.knifePivot = new THREE.Group(); this.knifePivot.scale.setScalar(0.5); this.knifePivot.visible = false; this.root.add(this.knifePivot);
-    this.knife = makeKnife(1.25); this.knife.position.z = -0.05; this.knifePivot.add(this.knife);
-    const kh = new THREE.Mesh(G('vhand', () => new RoundedBoxGeometry(0.17, 0.2, 0.24, 3, 0.07)), this.handMat);
-    kh.scale.set(0.42, 0.5, 0.5); kh.position.set(0, 0, -0.12); this.knifePivot.add(kh);
-    this.swipeT = 0;
+    // knife rig: knife held up in front with both hands, arms coming in from below
+    this.krig = new THREE.Group(); this.krig.scale.setScalar(0.5); this.krig.visible = false; this.root.add(this.krig);
+    this.kgrip = new THREE.Group(); this.kgrip.rotation.set(1.0, 0, 1.1); this.krig.add(this.kgrip);
+    GRIPS.forEach((z, i) => {
+      const hp = new THREE.Vector3(0, 0, z).applyEuler(this.kgrip.rotation);
+      const sh = i === 0 ? new THREE.Vector3(-0.5, -1.05, 0.75) : new THREE.Vector3(0.55, -1.0, 0.85);
+      this.krig.add(limb(sh, hp, 0.2, this.bodyMat));
+      const d = new THREE.Vector3().subVectors(sh, hp).normalize();
+      this.krig.add(limb(hp.clone().addScaledVector(d, 0.12), hp.clone().addScaledVector(d, 0.18), 0.215, this.cuffMat));
+      const hand = new THREE.Mesh(G('vhand', () => new RoundedBoxGeometry(0.17, 0.2, 0.24, 3, 0.07)), this.handMat);
+      hand.position.copy(hp); hand.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), d); hand.scale.set(1, 0.9, 0.8); this.krig.add(hand);
+    });
+    this.knives = {}; this.kind = -1; this.knifeModel = null; this.drawP = 0;
+    this.setKnifeKind(0);
+    this.swipeT = 0; this.swipeDir = 1;
     this.phase = 0; this.kick = 0; this.sprintK = 0; this.dip = 0; this.awayK = 0; this.reloadK = 0;
     this.sway = new THREE.Vector2(); this.swayV = new THREE.Vector2();
     this.color = color;
@@ -356,7 +390,10 @@ export class ViewModel {
   }
   setGlow(color) { this.glow.color.set(color).multiplyScalar(3); }
   setLook(mask) { setGunLook(this.gunObj, mask); }
-  swipe() { this.swipeT = SWIPE_T; }
+  swipe(dir = 1) { this.swipeT = SWIPE_T; this.swipeDir = dir; }
+  setKnifeKind(k) { setKnifeKindOn(this, k); }
+  // world position of the knife tip (for particles), null while it is away
+  knifeTip(out) { return this.krig.visible && this.root.visible ? this.knifeModel.userData.tip.getWorldPosition(out) : null; }
   // gloves colour the first-person hands, shirts colour the sleeves
   setOutfit(code) {
     const gc = gloveColor(code), sc = shirtColor(code);
@@ -400,14 +437,23 @@ export class ViewModel {
       0.035 * (1 - a) + this.sprintK * 0.55 + this.sway.x * 1.5 * (1 - a * 0.7),
       Math.sin(this.phase * 0.5) * 0.02 * k + this.reloadK * 0.6 + this.sway.x * 1.2,
     );
-    // knife swipe: sweeps right to left across the screen, the gun dips out of the way
-    if (this.swipeT > 0) {
-      this.swipeT = Math.max(0, this.swipeT - dt);
-      const t = easeOut(1 - this.swipeT / SWIPE_T), arc = Math.sin(Math.PI * (1 - this.swipeT / SWIPE_T));
-      this.knifePivot.visible = this.swipeT > 0;
-      this.knifePivot.rotation.set(-0.3 + arc * 0.15, -1.1 + 2.2 * t, 0.9);
-      this.knifePivot.position.set(0.16 - 0.3 * t, -0.2 + arc * 0.06, -0.34);
-      h.position.y -= arc * 0.25; h.rotation.x -= arc * 0.4;
+    // knife mode: the rifle swings up over the shoulder onto your back, then both hands bring the knife up
+    const K = knifeAnim(this, dt, s);
+    if (K.a > 0) {
+      h.position.x += K.a * 0.3; h.position.y += Math.sin(K.a * Math.PI) * 0.2 + K.a * 0.1; h.position.z += K.a * 0.8;
+      h.rotation.x += K.a * 1.3; h.rotation.z -= K.a * 0.6;
+    }
+    h.visible = K.a < 0.97;
+    const r = this.krig;
+    r.visible = K.k > 0.01;
+    if (r.visible) {
+      const n = 1 - K.k;
+      r.position.set(
+        0.22 + Math.sin(this.phase) * bob * k - this.sway.x * 0.5 - K.A * 0.16,
+        -0.27 - Math.abs(Math.cos(this.phase)) * bob * k + this.sway.y * 0.5 - this.dip - n * 0.55 - K.arc * 0.05 - this.sprintK * 0.04,
+        -0.55 - K.arc * 0.1,
+      );
+      r.rotation.set(n * 1.1 - K.arc * 0.8 + this.sway.y * 1.5 - this.sprintK * 0.2, 0.1 + K.A * 0.7 + this.sway.x * 1.5 + this.sprintK * 0.3, 0.3 + K.A * 0.7 + this.sway.x * 1.2);
     }
     this.root.visible = s.visible;
   }
@@ -479,19 +525,27 @@ export class Avatar {
     this.gun = gun.group; this.muzzle = gun.muzzle; this.gunGlow = gun.glow; this.gunObj = gun;
     this.gunBase = new THREE.Vector3(0.2, -0.12, -0.38);
     this.gun.position.copy(this.gunBase);
+    this.gun.rotation.order = 'ZYX';
     this.upper.add(this.gun);
     const rHand = new THREE.Vector3(0.2, -0.25, -0.33), lHand = new THREE.Vector3(0.2, -0.22, -0.82);
-    this.upper.add(limb(new THREE.Vector3(0.5, 0, 0.02), rHand, 0.19, this.bodyMat));
-    this.upper.add(limb(new THREE.Vector3(-0.5, 0, 0.02), lHand, 0.19, this.bodyMat));
-    this.handPos = [rHand, lHand]; this.handMeshes = [];
+    // hands live in their own groups (gloves ride on them) and the arms stretch from the shoulders to them
+    this.handPos = [rHand, lHand]; this.handMeshes = []; this.handGroups = []; this.arms = [];
+    this.gripOff = [rHand.clone().sub(this.gunBase), lHand.clone().sub(this.gunBase)];
+    this.shoulders = [new THREE.Vector3(0.5, 0, 0.02), new THREE.Vector3(-0.5, 0, 0.02)];
     for (const h of [rHand, lHand]) {
+      const arm = new THREE.Mesh(G('armU', () => new RoundedBoxGeometry(0.19, 0.19, 1, 2, 0.04)), this.bodyMat);
+      arm.castShadow = true; this.upper.add(arm); this.arms.push(arm);
+      const hg = new THREE.Group(); hg.position.copy(h); this.upper.add(hg); this.handGroups.push(hg);
       const hand = new THREE.Mesh(G('hand', () => new THREE.SphereGeometry(0.11, 12, 10)), this.headMat);
-      hand.position.copy(h); hand.castShadow = true; this.upper.add(hand); this.handMeshes.push(hand);
+      hand.castShadow = true; hg.add(hand); this.handMeshes.push(hand);
     }
-    // knife, only out while swiping
-    this.knifePivot = new THREE.Group(); this.knifePivot.position.set(0.3, -0.1, -0.1); this.knifePivot.visible = false; this.upper.add(this.knifePivot);
-    this.knife = makeKnife(1.3); this.knife.position.z = -0.3; this.knife.rotation.z = X; this.knifePivot.add(this.knife);
-    this.swipeT = 0;
+    // knife rig in front of the chest, held with both hands
+    this.krig = new THREE.Group(); this.krig.position.set(0.05, -0.3, -0.55); this.krig.visible = false; this.upper.add(this.krig);
+    this.kgrip = new THREE.Group(); this.kgrip.rotation.set(1.0, 0, 0); this.kgrip.scale.setScalar(1.3); this.krig.add(this.kgrip);
+    this.knives = {}; this.kind = -1; this.knifeModel = null; this.drawP = 0; this.holstered = false;
+    this.setKnifeKind(0);
+    this.swipeT = 0; this.swipeDir = 1;
+    this.poseArms();
     // spawn shield bubble
     this.shield = new THREE.Mesh(G('shield', () => new THREE.SphereGeometry(1.25, 24, 16)), new THREE.MeshBasicMaterial({
       color: new THREE.Color(color).multiplyScalar(0.5), transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
@@ -513,7 +567,7 @@ export class Avatar {
     this.phase = 0; this.kick = 0; this.scale = 1; this.airT = 0;
     this.orbA = Math.random() * 6;
     this.bodyLook = 0; this.bodyParts = []; this.animParts = [];
-    this.partRoots = { torso: this.torso, head: this.head, leg0: this.legs[0], leg1: this.legs[1], upper: this.upper };
+    this.partRoots = { torso: this.torso, head: this.head, leg0: this.legs[0], leg1: this.legs[1], upper: this.upper, hand0: this.handGroups[0], hand1: this.handGroups[1] };
     this.outfit = 0; this.outfitParts = {};
   }
   drawLabel() {
@@ -550,7 +604,26 @@ export class Avatar {
   setLook(mask) { setGunLook(this.gunObj, mask); }
   setBodyLook(mask) { setBodyLook(this, mask); }
   setOutfit(code) { applyOutfit(this, code); }
-  swipe() { this.swipeT = SWIPE_T; }
+  swipe(dir = 1) { this.swipeT = SWIPE_T; this.swipeDir = dir; }
+  setKnifeKind(k) { setKnifeKindOn(this, k); }
+  knifeTip(out) { return this.krig.visible && this.root.visible ? this.knifeModel.userData.tip.getWorldPosition(out) : null; }
+  // stretch each arm from its shoulder to its hand
+  poseArms() {
+    for (let i = 0; i < 2; i++) {
+      const a = this.arms[i], sh = this.shoulders[i], h = this.handGroups[i].position;
+      _d.subVectors(h, sh); const len = Math.max(0.05, _d.length());
+      a.position.copy(sh).addScaledVector(_d, 0.5);
+      a.quaternion.setFromUnitVectors(_z, _d.divideScalar(len));
+      a.scale.set(1, 1, len);
+    }
+  }
+  // rifle on your back (torso) or in your hands (upper)
+  holster(on) {
+    if (this.holstered === on) return;
+    this.holstered = on;
+    if (on) { this.torso.add(this.gun); this.gun.position.set(0.02, 0.05, 0.62); this.gun.rotation.set(X, X, 0.65); }
+    else { this.upper.add(this.gun); this.gun.rotation.set(0, 0, 0); }
+  }
   setScale(s) { this.scale = s; this.inner.scale.setScalar(s); this.label.position.y = 2.55 * s; this.orbGroup.position.y = 1.1 * s; }
   setVisible(v) { this.root.visible = v; }
   setOrbs(n) {
@@ -591,15 +664,31 @@ export class Avatar {
     this.upper.position.y = this.torso.position.y + 0.27;
     this.upper.rotation.x = s.pitch;
     this.kick = Math.max(0, this.kick - dt * 1.6);
-    this.gun.position.set(this.gunBase.x, this.gunBase.y + this.kick * 0.15, this.gunBase.z + this.kick);
-    this.gun.rotation.x = this.kick * 1.4;
+    const K = knifeAnim(this, dt, s);
+    this.holster(this.drawP >= 0.5);
     this.gun.visible = !s.gunAway;
-    if (this.swipeT > 0) {
-      this.swipeT = Math.max(0, this.swipeT - dt);
-      const t = easeOut(1 - this.swipeT / SWIPE_T);
-      this.knifePivot.visible = this.swipeT > 0;
-      this.knifePivot.rotation.y = -1.4 + 2.8 * t;
+    const r = this.krig;
+    r.visible = this.holstered && K.k > 0.01;
+    if (!this.holstered) {
+      // the rifle lifts up over the right shoulder on its way to the back; the hands keep holding it
+      gunPose(this, K.a, this.kick, this.gun.position, this.gun.rotation);
+      for (let i = 0; i < 2; i++) this.handGroups[i].position.copy(this.gripOff[i]).applyEuler(this.gun.rotation).add(this.gun.position);
+    } else {
+      // both hands come down from the shoulder and bring the knife up
+      const n = 1 - K.k;
+      r.position.set(0.05 - K.A * 0.25, -0.3 - n * 0.5 - K.arc * 0.1, -0.55 - K.arc * 0.15);
+      r.rotation.set(n * 1.2 - K.arc * 1.1, K.A * 1.2, K.A * 0.6);
+      r.updateMatrix(); this.kgrip.updateMatrix();
+      gunPose(this, 1, 0, _p, _e);
+      for (let i = 0; i < 2; i++) {
+        _g.set(0, 0, GRIPS[1 - i]).applyMatrix4(this.kgrip.matrix).applyMatrix4(r.matrix);
+        _h.copy(this.gripOff[i]).applyEuler(_e).add(_p);
+        this.handGroups[i].position.lerpVectors(_h, _g, K.k);
+      }
     }
+    // the scythe swing spins the whole body around once
+    this.inner.rotation.y = KNIVES[this.kind].spin && this.swipeT > 0 ? this.swipeDir * K.s * Math.PI * 2 : 0;
+    this.poseArms();
     this.shield.visible = !!s.shield;
     if (s.shield) this.shield.material.opacity = 0.12 + Math.sin(performance.now() * 0.012) * 0.06;
     // orbs

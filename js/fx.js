@@ -99,6 +99,38 @@ function randDir(out, s = 1) {
   return out;
 }
 
+// crescent: a unit-radius arc in the XY plane bulging toward +Y, thin at both ends and
+// brightest near the end of the swing (left side), so it reads as a motion trail
+const crescents = {};
+export function crescentGeo(span, width = 0.42) {
+  const key = span + '_' + width;
+  if (crescents[key]) return crescents[key];
+  const N = 40, pos = [], col = [], idx = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, a = Math.PI / 2 - span / 2 + span * t;
+    const w = width * Math.sin(Math.PI * Math.pow(t, 0.75)), ri = 1 - w;
+    pos.push(Math.cos(a), Math.sin(a), 0, Math.cos(a) * ri, Math.sin(a) * ri, 0);
+    const b = 0.15 + 0.85 * Math.pow(t, 1.4);
+    col.push(b, b, b, 0, 0, 0);
+    if (i < N) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  return (crescents[key] = g);
+}
+const arcMat = (color, k = 3) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+const _bx = new THREE.Vector3(), _by = new THREE.Vector3(), _bz = new THREE.Vector3(), _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _qz = new THREE.Quaternion(), _Z = new THREE.Vector3(0, 0, 1);
+// orientation for a crescent: X = right, Y = forward, rolled by tilt around forward
+export function arcQuat(fwd, right, tilt, out = new THREE.Quaternion()) {
+  _by.copy(fwd).normalize();
+  _bx.copy(right).addScaledVector(_by, -right.dot(_by)).normalize();
+  _bz.crossVectors(_bx, _by);
+  out.setFromRotationMatrix(_m4.makeBasis(_bx, _by, _bz));
+  return out.multiply(_qz.setFromAxisAngle(new THREE.Vector3(0, 1, 0), tilt));
+}
+
 export class FX {
   constructor(scene, world, quality) {
     this.scene = scene; this.world = world;
@@ -140,6 +172,8 @@ export class FX {
       m.visible = false; scene.add(m);
       this.flashes.push({ m, t: 0, dur: 1, r0: 0, r1: 1 });
     }
+    // knife slash arcs
+    this.arcs = [];
     // lightning
     this.bolts = [];
     // black holes
@@ -320,6 +354,43 @@ export class FX {
     this.bolts.push({ m, t: 0.18 });
     for (const p of pts) if (Math.random() < 0.4) this.trail(p, color, 0.35);
   }
+  // a glowing slash arc around origin (the swinging player), sweeping in the swing direction
+  slash(origin, fwd, right, radius, color, span = 2.4, tilt = 0, dir = 1, dur = 0.24) {
+    let A = this.arcs.find((x) => x.t <= 0);
+    if (!A) {
+      if (this.arcs.length >= 14) A = this.arcs[0];
+      else {
+        const m = new THREE.Mesh(crescentGeo(2.4), arcMat('#ffffff')), e = new THREE.Mesh(crescentGeo(2.4, 0.07), arcMat('#ffffff', 4));
+        m.add(e); m.frustumCulled = e.frustumCulled = false; m.renderOrder = e.renderOrder = 6; m.visible = false; this.scene.add(m);
+        A = { m, e, t: 0 }; this.arcs.push(A);
+      }
+    }
+    A.m.geometry = crescentGeo(span); A.e.geometry = crescentGeo(span, 0.07);
+    A.m.material.color.set(color).multiplyScalar(5);
+    A.m.position.copy(origin);
+    A.q0 = arcQuat(fwd, right, tilt, A.q0 || new THREE.Quaternion());
+    A.t = A.dur = dur; A.r = radius; A.dir = dir; A.m.visible = true;
+    // sparks flung along the arc
+    _c.set(color);
+    const n = Math.ceil(26 * this.q);
+    for (let i = 0; i < n; i++) {
+      const t = Math.random(), a = Math.PI / 2 - span / 2 + span * t;
+      const ca = Math.cos(a) * dir, sa = Math.sin(a), rr = radius * rnd(0.75, 1.02);
+      _bx.set(ca * rr, sa * rr, 0).applyQuaternion(A.q0);
+      _by.set(-sa * dir, Math.cos(a), 0).applyQuaternion(A.q0).multiplyScalar(rnd(3, 9)); // tangent, along the swing
+      const k = rnd(1, 2.2);
+      this.glow.spawn(origin.x + _bx.x, origin.y + _bx.y, origin.z + _bx.z, _by.x + _bx.x * 1.5, _by.y + _bx.y * 1.5 + 1, _by.z + _bx.z * 1.5,
+        _c.r * k, _c.g * k, _c.b * k, rnd(0.07, 0.2), rnd(0.2, 0.45) * (0.4 + t), 6, 2.5, 0);
+    }
+  }
+  // a crescent mesh for slash waves (the caller moves and removes it)
+  crescentMesh(color, span = 2.2) {
+    const m = new THREE.Mesh(crescentGeo(span, 0.5), arcMat(color, 3.2));
+    m.add(new THREE.Mesh(crescentGeo(span, 0.1), arcMat('#ffffff', 2.2)));
+    m.renderOrder = 6; this.scene.add(m);
+    return m;
+  }
+  dropMesh(m) { this.scene.remove(m); m.traverse((o) => { if (o.material) o.material.dispose(); }); }
   blackHole(pos, dur, strength) {
     const m = new THREE.Mesh(this.holeGeo, new THREE.MeshBasicMaterial({ color: 0x000000 }));
     m.position.copy(pos); this.scene.add(m);
@@ -354,6 +425,16 @@ export class FX {
       F.m.scale.set(s, s, s);
       F.m.material.opacity = (1 - k) * 0.9;
       if (F.t <= 0) F.m.visible = false;
+    }
+    for (const A of this.arcs) {
+      if (A.t <= 0) continue;
+      A.t -= dt;
+      const k = 1 - Math.max(0, A.t) / A.dur, e = 1 - Math.pow(1 - k, 3);
+      A.m.quaternion.copy(A.q0).multiply(_q.setFromAxisAngle(_Z, A.dir * -0.7 * (1 - e)));
+      const s = A.r * (0.82 + 0.22 * e);
+      A.m.scale.set(s * A.dir, s, s);
+      A.m.material.opacity = A.e.material.opacity = Math.pow(1 - k, 1.5);
+      if (A.t <= 0) A.m.visible = false;
     }
     for (let i = this.bolts.length - 1; i >= 0; i--) {
       const B = this.bolts[i];

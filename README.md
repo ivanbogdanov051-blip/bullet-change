@@ -1,12 +1,34 @@
 # BULLET CHANGE — Rooftop Free-For-All
 
 A 3D multiplayer browser shooter on the roofs of a neon skyscraper city.
-Every kill fully heals you and lets you pick **1 of 5 random gun upgrades** (940 upgrades, 6 rarities). Kill someone who has more upgrades than you and you get **2 picks** instead of 1. Once anyone has **20+ upgrades**, everyone who spawns starts with **5 free upgrades**.
+Every kill fully heals you and lets you pick **1 of 5 random gun upgrades** (1140 upgrades, 6 rarities). Kill someone who has more upgrades than you and you get **2 picks** instead of 1. Once anyone has **20+ upgrades**, everyone who spawns starts with **5 free upgrades**.
 Die and you lose them all. Fall off a roof and you die.
 Go 5 seconds without taking damage and you heal back to full.
 Strong upgrades show on you: your gun gets parts like scopes and drum mags, and your body gets wings, horns, a crown, a halo, flame hair, a jetpack, a cape and more.
 
-**Knife:** knife upgrades (Pocket Knife, Machete, Katana, Plasma Blade…) give you a knife. Press **F** (or the knife button on phones) to swipe it: it only reaches enemies right in front of you, but it hits hard and sends them flying, which is great for knocking people off roofs.
+**Knife:** knife upgrades (Pocket Knife, Machete, Katana, Plasma Blade…) give you a knife. Press **F** (or the knife button on phones): you sling the rifle onto your back and draw the knife with both hands. While it is out, click (or the fire button) swings it as often as you like; press **F** again to put it away and take the gun back. It only reaches enemies right in front of you, but it hits hard and sends them flying, and you move 10% faster with it out.
+
+Your best knife upgrade decides which knife you hold, and many have a special attack:
+
+| Knife | Special |
+| --- | --- |
+| Combat Knife | (default) |
+| Cleaver | heavy chops, extra knockback |
+| Machete | wider swing |
+| Katana | every swing fires a red slash wave |
+| Chainsaw | each hit chews twice more |
+| Frost Fang | freezing ice wave |
+| Storm Blade | hits chain lightning to 3 enemies |
+| Executioner Axe | ground shockwave in front of you |
+| Dragon Fang | fire wave that burns |
+| Void Edge | void wave that pulls enemies to you |
+| Reaper Scythe | spins all the way around you |
+| Plasma Blade | fast plasma wave that goes through enemies |
+| Thousand Cuts | fan of 5 ghost waves |
+
+Wave Master and Sword Saint add extra waves to any knife.
+
+**New mechanics (pack 8):** landmines dropped on reload, overshield, dodge, damage reflect, extra lives, execute (finish off low-HP enemies), stomping on heads, air-jump shockwaves, dash hits, momentum (more damage per kill this life), adrenaline speed boosts, cloak (stand still to turn invisible), orbital laser strikes, black holes on kill, lightning on crits, a slowing cold aura, a fire trail, a huge every-5th shot, instant reload on kill and bullets that pull enemies toward you.
 
 **Customization:** press **CUSTOMIZATION** on the start screen to pick a hat, shirt, shoes, gloves and an accessory. Your outfit is saved on your device and everyone in the lobby sees it. Bots wear random outfits.
 
@@ -26,7 +48,7 @@ Strong upgrades show on you: your gun gets parts like scopes and drum mags, and 
 | Q | throw your gun (needs a throw upgrade) |
 | E | dash (needs a dash upgrade) |
 | C | ground-pound in mid-air (needs a slam upgrade) |
-| F | knife swipe (needs a knife upgrade) |
+| F | put the gun on your back and draw the knife, or back to the gun (needs a knife upgrade); click swings the knife |
 | Tab | scoreboard |
 
 ## On phones and tablets
@@ -84,7 +106,8 @@ Then open http://localhost:8000 (open it in 2 tabs to test multiplayer).
 - `js/main.js`: game loop, physics, combat, bots, HUD
 - `js/world.js`: procedural city (same seed for everyone) and collision
 - `js/fx.js`: particles, explosions, debris, lights, lightning, black holes
-- `js/avatar.js`: square-body, round-head characters holding the gun with both hands, plus the knife
+- `js/avatar.js`: square-body, round-head characters holding the gun with both hands, and the gun/knife switch animations
+- `js/knives.js`: the 13 knives: their looks and special attacks
 - `js/cosmetics.js`: hats, shirts, shoes, gloves and accessories for the CUSTOMIZATION menu
 - `manifest.webmanifest`, `sw.js`, `icons/`: what makes the game installable (app info, offline cache, app icons)
 - `js/upgrades.js`: all 940 upgrades and the stat system
