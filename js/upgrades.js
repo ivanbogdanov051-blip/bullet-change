@@ -1309,6 +1309,12 @@ export function computeStats(ids) {
 
 const BY_RARITY = {};
 for (const u of UPGRADES) (BY_RARITY[u.rarity] ||= []).push(u);
+// knife upgrades are a tiny slice of the pool, so each card slot has its own
+// chance to draw from the knife upgrades of the rolled rarity
+export const isKnifeUpgrade = (u) => u.icon === 'knife' || u.mods.some((m) => m[0].startsWith('knife'));
+const KNIFE_BY_RARITY = {};
+for (const u of UPGRADES) if (isKnifeUpgrade(u)) (KNIFE_BY_RARITY[u.rarity] ||= []).push(u);
+const KNIFE_CHANCE = 0.25;
 
 // boost > 1 shifts weights toward rarer upgrades (kill streaks)
 export function rollChoices(n = 3, boost = 1) {
@@ -1319,7 +1325,9 @@ export function rollChoices(n = 3, boost = 1) {
     const ws = RARITY_ORDER.map((k, i) => { const w = RARITY[k].w * Math.pow(boost, i); total += w; return w; });
     let x = Math.random() * total, ri = 0;
     while (x > ws[ri]) { x -= ws[ri]; ri++; }
-    const pool = BY_RARITY[RARITY_ORDER[Math.min(ri, 5)]];
+    const rk = RARITY_ORDER[Math.min(ri, 5)];
+    const kp = KNIFE_BY_RARITY[rk];
+    const pool = kp && Math.random() < KNIFE_CHANCE ? kp : BY_RARITY[rk];
     const u = pool[(Math.random() * pool.length) | 0];
     if (!picks.includes(u.id)) picks.push(u.id);
   }
