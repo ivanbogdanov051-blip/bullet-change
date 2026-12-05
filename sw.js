@@ -2,7 +2,7 @@
 // Network first (so updates show up right away), falling back to the cached copy.
 // Our own files are fetched with cache: 'no-cache' so the browser always asks the server
 // for the newest version (GitHub Pages otherwise lets browsers reuse files for 10 minutes).
-const CACHE = 'bullet-change-v3';
+const CACHE = 'bullet-change-v4';
 const SHELL = ['./', './index.html', './css/style.css', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
   './js/main.js', './js/world.js', './js/avatar.js', './js/upgrades.js', './js/fx.js', './js/audio.js', './js/net.js', './js/icons.js', './js/cosmetics.js', './js/knives.js'];
 const CDN = ['cdn.jsdelivr.net', 'unpkg.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];

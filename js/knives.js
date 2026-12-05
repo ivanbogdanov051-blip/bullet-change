@@ -22,7 +22,20 @@ export const KNIVES = [
   { key: 'scythe', n: 'Reaper Scythe', c: '#9dffc8', ups: ['Reaper Scythe'], spin: 1 },
   { key: 'plasma', n: 'Plasma Blade', c: '#3ff7ff', ups: ['Plasma Blade'], wave: { n: 1, dmg: 0.8, speed: 48, size: 1.7, life: 0.7, pierce: 1 } },
   { key: 'thousand', n: 'Thousand Cuts', c: '#ff8cf0', ups: ['Thousand Cuts'], wave: { n: 5, dmg: 0.4, speed: 36, size: 1.1, life: 0.6, fan: 1 } },
+  // ---- knife pack 2
+  { key: 'twin', n: 'Twin Fang', c: '#9ff0ff', ups: ['Twin Fang'], twin: 1, cdMul: 0.8 },
+  { key: 'blood', n: 'Blood Reaver', c: '#ff2a3a', ups: ['Blood Reaver'], leech: 0.4 },
+  { key: 'great', n: 'Titan Greatsword', c: '#ffd36a', ups: ['Titan Greatsword'], reach: 1.6, wide: 1, heavy: 1, dmgMul: 1.4, cdMul: 1.3 },
+  { key: 'wind', n: 'Gale Saber', c: '#b9ffd9', ups: ['Gale Saber'], wave: { n: 1, dmg: 0.35, speed: 24, size: 2.1, life: 0.9, push: 30, lift: 12 } },
+  { key: 'glaive', n: 'Moon Glaive', c: '#d8e4ff', ups: ['Moon Glaive'], wave: { n: 1, dmg: 0.7, speed: 30, size: 0.9, life: 1.6, ret: 1, pierce: 1, spin: 1 } },
+  { key: 'sun', n: 'Sunforged Blade', c: '#ffb81f', ups: ['Sunforged Blade'], boom: 1 },
+  { key: 'shadow', n: 'Shadow Kunai', c: '#9b5cff', ups: ['Shadow Kunai'], blink: 1 },
+  { key: 'crystal', n: 'Crystal Edge', c: '#ff9be8', ups: ['Crystal Edge'], shards: 6 },
+  { key: 'hammer', n: 'Thunder Hammer', c: '#6fc3ff', ups: ['Thunder Hammer'], thunder: 1, heavy: 1 },
+  { key: 'flash', n: 'Flash Step', c: '#fff27a', ups: ['Flash Step'], dash: 1 },
 ];
+// small crystal shards that burst out of a target hit by the Crystal Edge
+export const SHARD_WAVE = { n: 1, dmg: 0.3, speed: 30, size: 0.45, life: 0.45 };
 const BY_NAME = {};
 KNIVES.forEach((k, i) => k.ups.forEach((n) => { BY_NAME[n] = i; }));
 // which knife the player holds, from their upgrade names
@@ -33,10 +46,14 @@ export function knifeKind(names) {
 }
 // waves for one swing: the knife's own + bonus waves from upgrades
 const BASIC_WAVE = { n: 0, dmg: 0.45, speed: 32, size: 1.2, life: 0.65 };
-export function waveSpec(kind, extra) {
-  const w = KNIVES[kind].wave || BASIC_WAVE;
-  const n = (KNIVES[kind].wave ? w.n : 0) + (extra | 0);
-  return n > 0 ? { ...w, n } : null;
+// st (optional): the wielder's stats, for wave size / speed / pierce upgrades
+export function waveSpec(kind, extra, st) {
+  const K = KNIVES[kind] || KNIVES[0], w = K.wave || BASIC_WAVE;
+  const n = (K.wave ? w.n : 0) + (extra | 0);
+  if (n <= 0) return null;
+  const o = { ...w, n };
+  if (st) { o.size *= st.waveSize || 1; o.speed *= st.waveSpeed || 1; if (st.wavePierce > 0) o.pierce = 1; }
+  return o;
 }
 
 // ---------------------------------------------------------------- models
@@ -158,6 +175,87 @@ const BUILD = {
     g.add(P(cyl(0.016, 0.016, 0.82, 10), HOT('#e8ffff', 3), 0, 0, -0.7, X));
     g.add(tag(P(cyl(0.04, 0.04, 0.86, 12), HOT('#3ff7ff', 1.8, { transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }), 0, 0, -0.72, X), 'flick'));
   },
+  twin(g) {
+    handle(g, M('#203040')); guard(g, M('#9ff0ff', { metalness: 0.8, roughness: 0.2 }), 0.2);
+    for (const x of [-0.035, 0.035]) {
+      const s = new THREE.Group(); s.position.x = x; s.rotation.y = x > 0 ? -0.05 : 0.05; g.add(s);
+      blade(s, -0.27, 0.46, 0.012, STEEL(), HOT('#9ff0ff', 2.4), 0.05);
+    }
+  },
+  blood(g) {
+    handle(g, M('#2a0508', { roughness: 0.6 })); guard(g, M('#5a0a10', { metalness: 0.8, roughness: 0.3 }), 0.18);
+    const dk = M('#1a0306', { metalness: 0.7, roughness: 0.25 });
+    blade(g, -0.27, 0.56, 0.018, dk, HOT('#ff2a3a', 2.8), 0.1);
+    for (let i = 0; i < 6; i++) g.add(P(cone(0.02, 0.06, 4), dk, 0, 0.06, -0.32 - i * 0.085, 0.7)); // serrated back
+    g.add(P(box(0.022, 0.01, 0.5), HOT('#ff5060', 2.4), 0, 0.02, -0.53, 0, 0, 0)); // blood vein
+    g.add(tag(P(G('bloodO', () => new THREE.SphereGeometry(0.035, 12, 8)), HOT('#ff2a3a', 3), 0, 0, -0.26), 'pulse'));
+  },
+  great(g) {
+    handle(g, M('#2b1d14', { roughness: 0.8 }), 0.34, 0.08);
+    g.add(P(cyl(0.04, 0.04, 0.05, 10), GOLD(), 0, 0, 0.1, X));
+    g.add(P(rbox(0.34, 0.05, 0.06, 0.02), GOLD(), 0, 0, -0.28));
+    g.add(P(box(0.03, 0.15, 1.0), M('#e4e8ee', { metalness: 1, roughness: 0.16 }), 0, 0, -0.8));
+    g.add(P(box(0.034, 0.02, 1.0), HOT('#ffd36a', 1.9), 0, 0, -0.8)); // fuller
+    const tip = P(cone(0.075, 0.2, 4), M('#e4e8ee', { metalness: 1, roughness: 0.16 }), 0, 0, -1.4, -X, 0, 0); tip.scale.set(0.4, 1, 1); g.add(tip);
+  },
+  wind(g) {
+    handle(g, M('#e8fff2', { roughness: 0.5 })); guard(g, M('#6adca0', { metalness: 0.6, roughness: 0.3 }), 0.14);
+    const seg = new THREE.Group(); seg.position.z = -0.28; g.add(seg);
+    let z = 0, y = 0;
+    for (let i = 0; i < 3; i++) {
+      const a = 0.09 * (i + 1), L = 0.22;
+      seg.add(P(box(0.01, 0.07 - i * 0.012, L), M('#e6fff2', { metalness: 0.9, roughness: 0.15 }), 0, y + Math.sin(a) * L / 2, z - Math.cos(a) * L / 2, a));
+      seg.add(P(box(0.012, 0.008, L), HOT('#b9ffd9', 2.4), 0, y + Math.sin(a) * L / 2 - 0.03, z - Math.cos(a) * L / 2, a));
+      z -= Math.cos(a) * L; y += Math.sin(a) * L;
+    }
+    const ring = tag(new THREE.Group(), 'orbit'); ring.position.z = -0.45; g.add(ring);
+    for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2; ring.add(P(box(0.01, 0.05, 0.1), HOT('#b9ffd9', 2), Math.cos(a) * 0.15, Math.sin(a) * 0.15, 0, 0, 0, a)); }
+  },
+  glaive(g) {
+    handle(g, M('#20263a'), 0.3, 0.04);
+    g.add(P(cyl(0.03, 0.03, 0.2, 10), M('#b8c4e0', { metalness: 1, roughness: 0.2 }), 0, 0, -0.36, X));
+    const w = tag(new THREE.Group(), 'spin'); w.position.z = -0.62; w.rotation.y = X; g.add(w);
+    const ring = P(G('glvR', () => new THREE.TorusGeometry(0.17, 0.035, 4, 28, Math.PI * 1.6)), M('#dfe7ff', { metalness: 1, roughness: 0.15 }), 0, 0, 0); ring.scale.z = 0.35; w.add(ring);
+    w.add(P(G('glvE', () => new THREE.TorusGeometry(0.2, 0.008, 4, 28, Math.PI * 1.6)), HOT('#d8e4ff', 2.8), 0, 0, 0));
+    w.add(P(G('glvC', () => new THREE.SphereGeometry(0.04, 12, 8)), HOT('#bcd0ff', 2.6), 0, 0, 0));
+  },
+  sun(g) {
+    handle(g, M('#5a2a08', { roughness: 0.6 })); 
+    g.add(tag(P(G('sunO', () => new THREE.SphereGeometry(0.06, 14, 10)), HOT('#ffcf4a', 3), 0, 0, -0.27), 'pulse'));
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; g.add(P(cone(0.015, 0.07, 4), GOLD(), Math.cos(a) * 0.09, Math.sin(a) * 0.09, -0.27, 0, 0, a - X)); }
+    blade(g, -0.32, 0.55, 0.018, M('#ffe2a0', { metalness: 1, roughness: 0.2, emissive: '#7a3a00', emissiveIntensity: 0.6 }), HOT('#ff8a1a', 3), 0.09);
+    g.add(P(box(0.022, 0.012, 0.5), HOT('#fff0a0', 2.4), 0, 0.025, -0.58));
+  },
+  shadow(g) {
+    g.add(P(G('kunR', () => new THREE.TorusGeometry(0.05, 0.012, 6, 16)), DARK(), 0, 0, 0.06, 0, X, 0));
+    handle(g, M('#0c0a12'), 0.24, 0.0);
+    g.add(P(box(0.07, 0.03, 0.02), DARK(), 0, 0, -0.25));
+    const b = P(G('kunB', () => new THREE.OctahedronGeometry(0.1, 0)), M('#15121c', { metalness: 0.8, roughness: 0.25 }), 0, 0, -0.42); b.scale.set(0.9, 0.18, 2.1); g.add(b);
+    const e = P(G('kunB', () => new THREE.OctahedronGeometry(0.1, 0)), HOT('#9b5cff', 2.6, { transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }), 0, 0, -0.42); e.scale.set(1.05, 0.08, 2.25); g.add(e);
+  },
+  crystal(g) {
+    handle(g, M('#3a1a3a')); guard(g, M('#ff9be8', { metalness: 0.6, roughness: 0.2 }), 0.15);
+    const cr = M('#ffc6f0', { roughness: 0.05, transparent: true, opacity: 0.78, emissive: '#c83aa8', emissiveIntensity: 0.7 });
+    const cr2 = M('#bff8ff', { roughness: 0.05, transparent: true, opacity: 0.78, emissive: '#3aa8c8', emissiveIntensity: 0.7 });
+    for (let i = 0; i < 5; i++) { const c = P(G('cryB', () => new THREE.OctahedronGeometry(0.1, 0)), i % 2 ? cr2 : cr, 0, (i % 2 ? 1 : -1) * 0.012, -0.34 - i * 0.12, 0, 0, i * 0.5); c.scale.set(0.35, 0.8, 1.3 - i * 0.1); g.add(c); }
+    g.add(P(box(0.008, 0.008, 0.6), HOT('#ffffff', 2), 0, 0, -0.58));
+  },
+  hammer(g) {
+    g.add(P(rbox(0.05, 0.05, 0.75, 0.02), M('#2a2f3a', { metalness: 0.6, roughness: 0.4 }), 0, 0, -0.25));
+    for (const z of [-0.02, -0.14]) g.add(P(cyl(0.034, 0.034, 0.03, 10), GOLD(), 0, 0, z, X));
+    g.add(P(rbox(0.16, 0.3, 0.2, 0.03), M('#596273', { metalness: 0.9, roughness: 0.3 }), 0, 0, -0.68));
+    for (const y of [-0.08, 0.08]) g.add(P(box(0.17, 0.02, 0.21), HOT('#6fc3ff', 2.6), 0, y, -0.68));
+    g.add(tag(P(G('hamO', () => new THREE.SphereGeometry(0.035, 10, 8)), HOT('#bfe6ff', 3), 0, 0.17, -0.68), 'spark'), tag(P(G('hamO', () => new THREE.SphereGeometry(0.035, 10, 8)), HOT('#bfe6ff', 3), 0, -0.17, -0.68), 'spark'));
+  },
+  flash(g) {
+    handle(g, M('#f4f0e0'), 0.32, 0.06);
+    for (let i = 0; i < 4; i++) g.add(P(box(0.054, 0.062, 0.02), GOLD(), 0, 0, 0.02 - i * 0.07, 0, 0, i % 2 ? 0.5 : -0.5));
+    g.add(P(box(0.12, 0.02, 0.05), GOLD(), 0, 0, -0.27));
+    g.add(P(box(0.01, 0.045, 0.8), M('#f2f4f8', { metalness: 1, roughness: 0.12 }), 0, 0, -0.68));
+    g.add(P(box(0.012, 0.008, 0.8), HOT('#fff27a', 3), 0, -0.02, -0.68));
+    const tip = P(cone(0.024, 0.08, 4), M('#f2f4f8', { metalness: 1, roughness: 0.12 }), 0, 0, -1.11, -X, 0, 0); tip.scale.set(0.4, 1, 1); g.add(tip);
+    g.add(tag(P(box(0.03, 0.06, 0.8), HOT('#fff27a', 1.6, { transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }), 0, 0, -0.68), 'flick'));
+  },
   thousand(g) {
     handle(g, M('#2a1030')); guard(g, M('#ff8cf0', { metalness: 0.7, roughness: 0.25 }), 0.17);
     const ghost = M('#ffc6f6', { transparent: true, opacity: 0.6, emissive: '#ff5ee6', emissiveIntensity: 0.8, roughness: 0.2 });
@@ -173,16 +271,19 @@ const BUILD = {
 };
 
 // blade length to the tip (for particles / reach visuals)
-export const TIP = { combat: 0.8, cleaver: 0.62, machete: 0.98, katana: 1.22, chainsaw: 0.98, frost: 0.92, storm: 0.88, axe: 0.72, dragon: 0.98, void: 0.92, scythe: 0.95, plasma: 1.12, thousand: 0.92 };
+export const TIP = { combat: 0.8, cleaver: 0.62, machete: 0.98, katana: 1.22, chainsaw: 0.98, frost: 0.92, storm: 0.88, axe: 0.72, dragon: 0.98, void: 0.92, scythe: 0.95, plasma: 1.12, thousand: 0.92,
+  twin: 0.8, blood: 0.92, great: 1.48, wind: 0.95, glaive: 0.8, sun: 0.97, shadow: 0.66, crystal: 0.95, hammer: 0.84, flash: 1.15 };
 
 export function makeKnifeModel(kind) {
   const k = KNIVES[kind] || KNIVES[0];
   const g = new THREE.Group();
   BUILD[k.key](g);
   const tip = new THREE.Object3D(); tip.position.z = -TIP[k.key]; g.add(tip);
+  // where the blade starts: weapon trails run from here to the tip
+  const base = new THREE.Object3D(); base.position.z = -Math.min(0.32, TIP[k.key] * 0.4); g.add(base);
   const anims = [];
   g.traverse((o) => { if (o.userData.anim) anims.push(o); });
-  g.userData = { tip, anims, kind };
+  g.userData = { tip, base, anims, kind };
   return g;
 }
 // spin chains, orbit ghost blades, flicker plasma
@@ -194,5 +295,6 @@ export function animateKnife(g, dt, t) {
     else if (a === 'flick') o.scale.setScalar(0.9 + Math.random() * 0.25);
     else if (a === 'spark') o.scale.setScalar(0.6 + Math.random() * 0.9);
     else if (a === 'pulse') o.scale.setScalar(1 + Math.sin(t * 9) * 0.3);
+    else if (a === 'spin') o.rotation.x += dt * 9;
   }
 }

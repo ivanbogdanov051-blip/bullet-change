@@ -17,7 +17,7 @@ import { Net } from './net.js';
 import { Sfx } from './audio.js';
 import { Avatar, ViewModel, makeGun } from './avatar.js';
 import { CATS, decodeOutfit, encodeOutfit, randomOutfit } from './cosmetics.js';
-import { KNIVES, knifeKind, waveSpec } from './knives.js';
+import { KNIVES, knifeKind, waveSpec, SHARD_WAVE } from './knives.js';
 import { arcQuat } from './fx.js';
 
 const $ = (id) => document.getElementById(id);
@@ -206,7 +206,7 @@ function makeEntity(id, name, color, isBot = false) {
     hp: 100, alive: false, stamina: 100, exhausted: false, stamDelay: 0, upgrades: [], stats: computeStats([]),
     jumpsUsed: 0, ammo: 14, reload: 0, fireCd: 0, dashCd: 0, throwCd: 0, gunAway: 0, kills: 0, deaths: 0, streak: 0,
     lastAttacker: null, burn: null, slow: null, sprinting: false, respawnT: 0, spawnProt: 0, slamming: false,
-    magShot: 0, knifeCd: 0, knifeOut: false, swapT: 0, knifeKind: 0, swingDir: 1, shieldHp: 0, livesUsed: 0, lifeKills: 0, adrenT: 0, revealT: 0, cloaked: false, shotN: 0, auraT: 0, trailT: 0, strikeT: 4, dashHitT: 0, stompCd: 0, outfit: 0, orbCd: {}, scale: 1, gliding: false, pending: [], moveSpeed: 0, still: 0, dashFov: 0,
+    magShot: 0, knifeCd: 0, knifeOut: false, swapT: 0, knifeKind: 0, swingDir: 1, shieldHp: 0, livesUsed: 0, lifeKills: 0, adrenT: 0, revealT: 0, cloaked: false, shotN: 0, auraT: 0, trailT: 0, strikeT: 4, dashHitT: 0, stompCd: 0, sdT: 0, outfit: 0, orbCd: {}, scale: 1, gliding: false, pending: [], moveSpeed: 0, still: 0, dashFov: 0,
   };
   e.avatar = new Avatar(scene, color, name, !isBot);
   e.avatar.setVisible(false);
@@ -644,8 +644,11 @@ function physics(e, dt, wx, wz, wantSprint, jump, glideHeld) {
   if (e.adrenT > 0) speed *= 1 + st.adrenaline;
   if (e.slow) speed *= 1 - e.slow.f;
   const k = 1 - Math.exp(-(e.onGround ? 14 : 3.2) * dt);
-  if (e.onGround || moving) { e.vel.x += (wx * speed - e.vel.x) * k; e.vel.z += (wz * speed - e.vel.z) * k; }
-  e.vel.y -= 30 * st.grav * dt;
+  if (e.sdT > 0) e.vel.copy(e.sdDir).multiplyScalar(SD_SPEED); // flash step: straight line, no gravity
+  else {
+    if (e.onGround || moving) { e.vel.x += (wx * speed - e.vel.x) * k; e.vel.z += (wz * speed - e.vel.z) * k; }
+    e.vel.y -= 30 * st.grav * dt;
+  }
   e.gliding = false;
   if (glideHeld && st.glide > 0 && !e.onGround && e.vel.y < -2.5) { e.vel.y = -2.5; e.gliding = true; }
   if (jump) {
@@ -1060,7 +1063,7 @@ function receiveHit(e, p) {
     if (e === me) { sfx.click(); floatText('DODGE', '#ffffff'); }
     return;
   }
-  let dmg = p.dmg * (1 - st.armor);
+  let dmg = p.dmg * (1 - st.armor) * (e.knifeOut && st.knifeArmor ? 1 - st.knifeArmor : 1);
   const raw = dmg;
   if (p.ex && e.hp - dmg > 0 && e.hp - dmg < st.maxHp * p.ex) { dmg = e.hp + 1; fx.flash(center(e), '#ff2840', 0.3, 2.2, 0.25); } // executed
   if (e.shieldHp > 0 && dmg > 0) { const a = Math.min(e.shieldHp, dmg); e.shieldHp -= a; dmg -= a; fx.sparks(center(e), null, '#5fd4ff', 8); }
@@ -1308,6 +1311,7 @@ function tickMechanics(e, dt) {
       if (e === me) { hitmarker(true); dmgNumber(center(t), st.dashHit, false, false); sfx.hit(true); fx.shake = Math.min(1, fx.shake + 0.3); }
     }
   }
+  if (e.sdT > 0) tickSlashDash(e, dt);
   e.stompCd = Math.max(0, e.stompCd - dt);
   if (st.stomp && !e.onGround && e.vel.y < -3 && e.stompCd <= 0) {
     for (const t of targets) {
@@ -1435,46 +1439,64 @@ function toggleKnife(e) {
   else sfx.swap(e.knifeOut, e.swapT / 2, hearVol(e.pos) * 0.6);
 }
 const _r = new V3();
+const SD_SPEED = 62, SD_TIME = 0.2;
 function knifeSwipe(e) {
   const st = e.stats;
-  if (st.knife <= 0 || !e.knifeOut || e.swapT > 0 || e.knifeCd > 0 || !e.alive) return;
-  e.knifeCd = st.knifeCd;
-  e.revealT = 0.8; e.cloaked = false;
+  if (st.knife <= 0 || !e.knifeOut || e.swapT > 0 || e.knifeCd > 0 || e.sdT > 0 || !e.alive) return;
   const K = KNIVES[e.knifeKind] || KNIVES[0];
+  e.knifeCd = Math.max(0.2, st.knifeCd * (K.cdMul || 1)) * (K.dash ? 1.6 : 1);
+  e.revealT = 0.8; e.cloaked = false;
   e.swingDir = -(e.swingDir || 1); // forehand, backhand, forehand...
   const cp = Math.cos(e.pitch);
   const fwd = new V3(-Math.sin(e.yaw) * cp, Math.sin(e.pitch), -Math.cos(e.yaw) * cp);
   const flat = new V3(fwd.x, 0, fwd.z).normalize();
   const c0 = center(e);
   const weak = botById(e.id) ? botDmg() : 1;
-  const base = st.knife * condMult(e) * weak;
-  const reach = st.knifeRange * (K.spin ? 1.15 : 1);
+  const base = st.knife * condMult(e) * weak * (K.dmgMul || 1);
+  const reach = st.knifeRange * (K.spin ? 1.15 : 1) + (K.reach || 0);
   const minDot = K.spin ? -2 : K.wide ? -0.1 : 0.3;
   const hitPts = [], hitIds = new Set();
+  const v = e === me ? 1 : hearVol(e.pos);
+  e.avatar.swipe(e.swingDir);
+  if (e === me) vm.swipe(e.swingDir);
+  // Flash Step: you become the slash. Dash forward, cutting everyone on the way; waves fly at the end.
+  if (K.dash) {
+    startSlashDash(e, fwd, base);
+    sfx.slash(v, false);
+    net.send({ t: 'fx', k: 'knife', o: e.id, h: 0, kk: e.knifeKind, sd: e.swingDir, p: e.pos.toArray().map(r2), f: fwd.toArray().map(r2), r: r2(reach), sc: e.scale, hp: [] });
+    return;
+  }
   for (const t of targets) {
     if (t.id === e.id || !t.alive) continue;
     const c = center(t), d = c.clone().sub(c0), dist = d.length();
     if (dist > reach + 0.55 * (t.scale || 1) * 1.2) continue;
     if (dist > 0.7 && d.normalize().dot(fwd) < minDot) continue; // only what is in front of you (the scythe hits all around)
     let dmg = base, crit = false;
-    if (Math.random() < st.crit) { dmg *= st.critMult; crit = true; }
+    if (Math.random() < st.crit + (st.knifeCrit || 0)) { dmg *= st.critMult; crit = true; }
     const kd = K.spin ? new V3(c.x - c0.x, 0, c.z - c0.z).normalize() : flat;
     const kbs = (22 + st.knife * 0.06) * st.knifeKb * weak * (K.heavy ? 1.35 : 1);
     dealDamage(t.id, { dmg, kb: [kd.x * kbs, 6 + 3 * st.knifeKb, kd.z * kbs], burn: st.burn, frz: st.freeze, from: e.id, crit, how: 'knife' });
-    if (isLocal(e) && e.alive && st.lifesteal) heal(e, dmg * st.lifesteal);
+    const leech = (st.lifesteal || 0) + (st.knifeLeech || 0) + (K.leech || 0);
+    if (isLocal(e) && e.alive && leech) { heal(e, dmg * leech); if (K.leech) bloodDrain(c, e); }
     if (e === me) { hitmarker(true); dmgNumber(c, dmg, crit, false); fx.shake = Math.min(1, fx.shake + (K.heavy || K.quake ? 0.4 : 0.25)); }
-    knifeHitFx(c, K);
+    knifeHitFx(c, K, fwd, e.swingDir);
     hitPts.push(c.toArray().map(r2)); hitIds.add(t.id);
-    // chainsaw keeps chewing: two more quick hits
-    if (K.saw) for (let j = 1; j <= 2; j++) setTimeout(() => {
+    // chainsaw keeps chewing: two more quick hits; twin fang: the second blade lands a beat later
+    const extra = K.saw ? [[90, 0.3], [180, 0.3]] : K.twin ? [[110, 0.6]] : [];
+    for (const [ms, f] of extra) setTimeout(() => {
       if (!t.alive || !e.alive) return;
       const cc = center(t);
-      dealDamage(t.id, { dmg: dmg * 0.3, kb: [flat.x * 3, 1, flat.z * 3], from: e.id, how: 'knife' });
-      fx.sparks(cc, null, K.c, 14); fx.sparks(cc, null, '#ffe27a', 6);
-      if (e === me) { dmgNumber(cc, dmg * 0.3, false, false); sfx.hit(false); }
-    }, j * 90);
+      dealDamage(t.id, { dmg: dmg * f, kb: [flat.x * 3, 1, flat.z * 3], from: e.id, how: 'knife' });
+      if (K.twin) knifeHitFx(cc, K, fwd, -e.swingDir); else { fx.sparks(cc, null, K.c, 14); fx.sparks(cc, null, '#ffe27a', 6); }
+      if (e === me) { dmgNumber(cc, dmg * f, false, false); sfx.hit(false); }
+    }, ms);
     if (K.chain) chainZap(e, t, dmg * 0.45, K.chain);
+    if (K.boom) explodeAt(c.clone(), 2.4, dmg * 0.45, e.id, K.c, 10, 'knife');
+    if (K.thunder) thunderStrike(t, dmg * 0.6, e.id);
+    if (K.shards) crystalShards(e, t, dmg, K);
   }
+  // shadow kunai: vanish and reappear behind the first enemy you cut
+  if (K.blink && hitIds.size) blinkBehind(e, entityById([...hitIds][0]), flat);
   // the axe slams the roof: a shockwave in front of you
   if (K.quake) {
     const p = e.pos.clone().addScaledVector(flat, 2.2);
@@ -1486,22 +1508,119 @@ function knifeSwipe(e) {
       if (e === me) { hitmarker(false); dmgNumber(center(t), base * 0.5, false, false); }
     }
   }
-  // slash waves fly forward
-  const ws = waveSpec(e.knifeKind, st.knifeWave), wl = [];
-  if (ws) for (let i = 0; i < ws.n; i++) {
-    const ang = ws.n > 1 ? (i / (ws.n - 1) - 0.5) * (ws.fan ? 0.9 : Math.min(0.9, 0.14 * (ws.n - 1))) : 0;
-    const d = fwd.clone().applyAxisAngle(UP, ang);
-    wl.push(d.toArray().map(r2));
-    addWave({ owner: e.id, local: true, p: c0.clone().addScaledVector(d, 0.8), d, kind: e.knifeKind, spec: ws, dmg: base * ws.dmg, tilt: e.swingDir * 0.5, st });
-  }
-  e.avatar.swipe(e.swingDir);
-  const v = e === me ? 1 : hearVol(e.pos);
-  if (e === me) vm.swipe(e.swingDir);
+  // slash waves leave the blade mid-swing
+  fireWaves(e, fwd, base, 100);
   sfx.slash(v, hitPts.length > 0);
-  if (wl.length) sfx.wave(v);
   if (K.quake) sfx.slam();
   knifeVisual(e.pos, e.scale, fwd, e.knifeKind, e.swingDir, reach, e === me);
-  net.send({ t: 'fx', k: 'knife', o: e.id, h: hitPts.length ? 1 : 0, kk: e.knifeKind, sd: e.swingDir, p: e.pos.toArray().map(r2), f: fwd.toArray().map(r2), r: r2(reach), sc: e.scale, hp: hitPts, w: wl.length ? wl : undefined });
+  net.send({ t: 'fx', k: 'knife', o: e.id, h: hitPts.length ? 1 : 0, kk: e.knifeKind, sd: e.swingDir, p: e.pos.toArray().map(r2), f: fwd.toArray().map(r2), r: r2(reach), sc: e.scale, hp: hitPts });
+}
+// where a wielder's blade tip is right now (view model for you, avatar for everyone else)
+const _bt = new V3();
+function bladeTip(e, fwd) {
+  if (e === me && vm.knifeTip(_bt)) return _bt.clone();
+  if (e.avatar && e.avatar.knifeTip(_bt)) return _bt.clone();
+  return center(e).addScaledVector(fwd, 0.8);
+}
+// fire this swing's slash waves from the blade tip (after delay ms). from: a fixed start point instead
+function fireWaves(e, fwd, base, delay, from) {
+  const st = e.stats, kind = e.knifeKind, ws = waveSpec(kind, st.knifeWave, st);
+  if (!ws) return;
+  const sd = e.swingDir || 1, K = KNIVES[kind] || KNIVES[0];
+  const go = () => {
+    if (!e.alive) return;
+    const tip = from || bladeTip(e, fwd), dirs = [];
+    for (let i = 0; i < ws.n; i++) {
+      const ang = ws.n > 1 ? (i / (ws.n - 1) - 0.5) * (ws.fan ? 0.9 : Math.min(0.9, 0.14 * (ws.n - 1))) : 0;
+      const d = fwd.clone().applyAxisAngle(UP, ang);
+      dirs.push(d.toArray().map(r2));
+      addWave({ owner: e.id, local: true, p: tip.clone(), d, kind, spec: ws, dmg: base * ws.dmg * (st.waveDmg || 1), tilt: sd * 0.5, st });
+    }
+    waveLaunchFx(tip, K, e === me);
+    sfx.wave(e === me ? 1 : hearVol(tip));
+    net.send({ t: 'fx', k: 'kwave', o: e.id, kk: kind, sd, p: tip.toArray().map(r2), w: dirs, sz: r2(ws.size), sp: r2(ws.speed), pc: ws.pierce ? 1 : 0 });
+  };
+  if (delay) setTimeout(go, delay); else go();
+}
+function waveLaunchFx(tip, K, mine) {
+  const z = mine ? 0.35 : 1;
+  if (!mine) fx.flash(tip, K.c, 0.05, 0.7, 0.12);
+  fx.light(tip, K.c, 7, 0.18, 7);
+  fx.burst(tip, K.c, Math.ceil(14 * z), 6 * z, 0.2 * z, 0.3, 0, 2);
+}
+// ---- flash step (dash-slash)
+function startSlashDash(e, fwd, base) {
+  const K = KNIVES[e.knifeKind] || KNIVES[0];
+  const d = fwd.clone(); d.y = clamp(d.y, -0.2, 0.35); d.normalize();
+  e.sdT = SD_TIME; e.sdDir = d; e.sdHits = new Set(); e.sdBase = base; e.sdFrom = center(e);
+  e.vel.copy(d).multiplyScalar(SD_SPEED);
+  fx.dashBurst(e.pos, d, K.c); fx.light(center(e), K.c, 10, 0.25, 10);
+  if (e === me) { sfx.dash(); me.dashFov = 1.6; fx.shake = Math.min(1, fx.shake + 0.2); }
+}
+function tickSlashDash(e, dt) {
+  const K = KNIVES[e.knifeKind] || KNIVES[0], st = e.stats;
+  e.sdT -= dt;
+  const c0 = center(e), d = e.sdDir;
+  // afterimages: streaks of light and sparks left in the air
+  for (let i = 0; i < 4 * fx.q; i++) fx.trail(c0.clone().add(new V3(rand(-0.35, 0.35), rand(-0.8, 0.7), rand(-0.35, 0.35))), K.c, 0.45);
+  fx.glow.spawn(c0.x, c0.y, c0.z, -d.x * 6 + rand(-2, 2), rand(-1, 2), -d.z * 6 + rand(-2, 2), 3, 2.8, 1.6, rand(0.1, 0.2), 0.3, 0, 2, 0);
+  for (const t of targets) {
+    if (t.id === e.id || !t.alive || e.sdHits.has(t.id)) continue;
+    const c = center(t);
+    if (c.distanceTo(c0) > 1.7 * (t.scale || 1) + 0.3) continue;
+    e.sdHits.add(t.id);
+    let dmg = e.sdBase * 1.3, crit = false;
+    if (Math.random() < st.crit + (st.knifeCrit || 0)) { dmg *= st.critMult; crit = true; }
+    dealDamage(t.id, { dmg, kb: [d.x * 14, 9, d.z * 14], burn: st.burn, frz: st.freeze, from: e.id, crit, how: 'knife' });
+    const leech = (st.lifesteal || 0) + (st.knifeLeech || 0);
+    if (isLocal(e) && leech) heal(e, dmg * leech);
+    knifeHitFx(c, K, d, e.swingDir);
+    net.send({ t: 'fx', k: 'knife', o: e.id, h: 1, kk: e.knifeKind, sd: e.swingDir, hp: [c.toArray().map(r2)] });
+    if (e === me) { hitmarker(true); dmgNumber(c, dmg, crit, false); sfx.hit(true); fx.shake = Math.min(1, fx.shake + 0.35); }
+  }
+  if (e.sdT <= 0) {
+    e.sdT = 0;
+    e.vel.multiplyScalar(0.2); e.vel.y = Math.max(e.vel.y, 2);
+    const c1 = center(e);
+    fx.streak(e.sdFrom, c1, K.c, 0.32, 0.35);
+    fx.burst(c1, K.c, 20, 6, 0.25, 0.4, 0, 2);
+    net.send({ t: 'fx', k: 'kfx', a: e.sdFrom.toArray().map(r2), b: c1.toArray().map(r2), c: K.c });
+    e.swingDir = -e.swingDir; e.avatar.swipe(e.swingDir); if (e === me) vm.swipe(e.swingDir);
+    fireWaves(e, d, e.sdBase, 60);
+  }
+}
+// ---- knife specials
+function bloodDrain(from, e) {
+  const to = center(e);
+  for (let i = 0; i < 12 * fx.q; i++) {
+    const p = from.clone().add(new V3(rand(-0.3, 0.3), rand(-0.3, 0.3), rand(-0.3, 0.3)));
+    const vv = to.clone().sub(p).multiplyScalar(rand(1.8, 2.6));
+    fx.glow.spawn(p.x, p.y, p.z, vv.x, vv.y + 1, vv.z, 2.6, 0.15, 0.25, rand(0.08, 0.16), 0.45, 0, 0.3, 0);
+  }
+}
+function blinkBehind(e, t, flat) {
+  if (!t || !isLocal(e)) return;
+  const from = center(e), dest = t.pos.clone().addScaledVector(flat, 1.7);
+  const dc = dest.clone(); dc.y += 1;
+  const dir = dc.clone().sub(from), dist = dir.length();
+  if (world.raycast(from, dir.normalize(), dist)) return; // a wall in the way
+  e.pos.copy(dest); e.vel.set(0, 3, 0);
+  e.yaw = Math.atan2(t.pos.x - dest.x, t.pos.z - dest.z) + Math.PI; // face them
+  fx.streak(from, center(e), '#9b5cff', 0.2, 0.3);
+  fx.smokePuff(from, 6, 0.5, 0.8, 0.6, 0.2, 2); fx.burst(from, '#9b5cff', 24, 5, 0.3, 0.5, 0, 2); fx.burst(center(e), '#9b5cff', 24, 5, 0.3, 0.5, 0, 2);
+  net.send({ t: 'fx', k: 'kfx', a: from.toArray().map(r2), b: center(e).toArray().map(r2), c: '#9b5cff' });
+  if (e === me) { sfx.airJump(); floatText('BLINK', '#c9a2ff'); }
+}
+function crystalShards(e, t, dmg, K) {
+  const c = center(t), dirs = [], n = K.shards, a0 = rand(0, 6.28), spec = { ...SHARD_WAVE };
+  for (let i = 0; i < n; i++) {
+    const a = a0 + (i / n) * Math.PI * 2, d = new V3(Math.cos(a), rand(-0.1, 0.25), Math.sin(a)).normalize();
+    const W = { owner: e.id, local: true, p: c.clone(), d, kind: e.knifeKind, spec, dmg: dmg * spec.dmg, tilt: rand(-1, 1), st: e.stats };
+    addWave(W); W.hit.add(t.id); // shards fly out of the target, not back into it
+    dirs.push(d.toArray().map(r2));
+  }
+  fx.burst(c, '#ffffff', 20, 8, 0.15, 0.3, 4, 2);
+  net.send({ t: 'fx', k: 'kwave', o: e.id, kk: e.knifeKind, sh: 1, p: c.toArray().map(r2), w: dirs });
 }
 // storm blade: lightning jumps from the target to the next ones nearby
 function chainZap(e, first, dmg, n) {
@@ -1520,44 +1639,55 @@ function chainZap(e, first, dmg, n) {
   if (pts.length > 1) { fx.zap(pts, '#9fd8ff'); net.send({ t: 'fx', k: 'zap', pts: pts.map((p) => p.toArray().map(r2)) }); sfx.zap(); }
   else fx.sparks(pts[0], null, '#9fd8ff', 16);
 }
-function knifeHitFx(c, K) {
+// a knife hit: a glowing cut line across the target along the swing, sparks and a flash
+function knifeHitFx(c, K, f, sd = 1) {
   fx.sparks(c, null, K.c, 22);
   fx.sparks(c, null, '#ffffff', 8);
-  fx.flash(c, K.c, 0.2, 1.3, 0.12);
+  fx.flash(c, K.c, 0.15, 1.1, 0.1);
   fx.light(c, K.c, 8, 0.12, 7);
-  if (K.key === 'dragon') { fx.burst(c, '#ff6a1a', 24, 6, 0.35, 0.5, -4, 2); fx.smokePuff(c, 4, 0.4, 0.6, 0.8, 0.15, 2); }
+  if (f) {
+    // the cut runs diagonally across the body, in the direction the blade travelled
+    const fl = _cf.set(f.x, 0, f.z); if (fl.lengthSq() < 1e-6) fl.set(0, 0, -1); fl.normalize(); const right = _cr.set(-fl.z, 0, fl.x);
+    const along = right.clone().multiplyScalar(-sd).applyAxisAngle(fl, sd * 0.55);
+    const L = K.heavy || K.wide ? 1.1 : 0.8;
+    const back = c.clone().addScaledVector(fl, -0.25);
+    fx.streak(back.clone().addScaledVector(along, -L), back.clone().addScaledVector(along, L), K.c, 0.1, 0.22);
+    for (let i = 0; i < 10 * fx.q; i++) {
+      const p = back.clone().addScaledVector(along, rand(-L, L));
+      fx.glow.spawn(p.x, p.y, p.z, along.x * rand(-4, 4) + fl.x * 3, rand(0, 3), along.z * rand(-4, 4) + fl.z * 3, 2.6, 2.6, 2.6, rand(0.04, 0.09), rand(0.15, 0.3), 8, 2, 0);
+    }
+  }
+  if (K.key === 'dragon' || K.key === 'sun') { fx.burst(c, K.key === 'sun' ? '#ffcf4a' : '#ff6a1a', 24, 6, 0.35, 0.5, -4, 2); fx.smokePuff(c, 4, 0.4, 0.6, 0.8, 0.15, 2); }
   else if (K.key === 'frost') fx.burst(c, '#cfefff', 22, 7, 0.2, 0.7, 10, 1.5);
-  else if (K.key === 'void') fx.burst(c, '#b04dff', 26, 9, 0.3, 0.4, 0, 4);
+  else if (K.key === 'void' || K.key === 'shadow') fx.burst(c, K.c, 26, 9, 0.3, 0.4, 0, 4);
   else if (K.key === 'plasma') fx.burst(c, '#3ff7ff', 30, 12, 0.25, 0.35, 0, 3);
-  else if (K.key === 'thousand') fx.burst(c, '#ff8cf0', 30, 10, 0.2, 0.5, 0, 2);
+  else if (K.key === 'thousand' || K.key === 'crystal') fx.burst(c, K.c, 30, 10, 0.2, 0.5, 0, 2);
+  else if (K.key === 'blood') { fx.burst(c, '#ff1020', 30, 7, 0.22, 0.55, 12, 1.5); fx.burst(c, '#7a0010', 16, 4, 0.3, 0.6, 10, 1); }
+  else if (K.key === 'wind') fx.burst(c, '#e8fff2', 20, 10, 0.2, 0.4, -2, 3);
+  else if (K.key === 'hammer' || K.key === 'flash') fx.burst(c, K.c, 26, 11, 0.2, 0.35, 0, 3);
   else if (K.heavy || K.quake) fx.debrisBurst(c, '#8a1a2a', 6, 7, 0.12);
 }
-// what everyone sees when someone swings: glowing arcs and particles in the knife's colour
+const _cf = new V3(), _cr = new V3();
+// what everyone sees when someone swings. The blade itself leaves the weapon trail (knifeTrails);
+// this adds the knife's own particles in front of you, the scythe's spin arc and the axe's quake.
 function knifeVisual(pos, scale, fwd, kind, dir, reach, mine) {
   const K = KNIVES[kind] || KNIVES[0];
   const o = pos.clone(); o.y += 1.2 * (scale || 1);
   const flatF = new V3(fwd.x, 0, fwd.z).normalize(), right = _r.set(-flatF.z, 0, flatF.x);
-  if (mine) {
-    // your own swing: a bright crescent sweeping across your view, tilted with the swing
-    const q = camera.quaternion, cf = new V3(0, 0, -1).applyQuaternion(q);
-    const cr = new V3(1, 0, 0).applyQuaternion(q).applyAxisAngle(cf, dir * 0.55), cu = new V3(0, 1, 0).applyQuaternion(q).applyAxisAngle(cf, dir * 0.55);
-    const Rr = 1.3, mid = camera.position.clone().addScaledVector(cf, 1.7).addScaledVector(cu, -0.15);
-    fx.slash(mid.addScaledVector(cu, -Rr), cu, cr, Rr, K.c, K.spin ? 3.4 : K.wide ? 2.7 : 2.3, 0, dir, 0.22);
-    if (K.spin) fx.ring(pos.clone().add(new V3(0, 0.15, 0)), K.c, 0.5, reach + 1.5, 0.4);
-  } else if (K.spin) {
-    fx.slash(o, flatF, right, reach * 1.05, K.c, 6.1, 0, dir, 0.4);
+  if (K.spin) {
+    if (!mine) fx.slash(o, flatF, right, reach * 1.05, K.c, 6.1, 0, dir, 0.4);
     fx.ring(pos.clone().add(new V3(0, 0.15, 0)), K.c, 0.5, reach + 1.5, 0.4);
-  } else fx.slash(o, fwd, right, reach * 0.95, K.c, K.wide ? 3 : 2.4, dir * 0.6, dir);
-  if (!mine && (K.key === 'katana' || K.key === 'plasma')) fx.slash(o, fwd, right, reach * 0.8, '#ffffff', 2.1, dir * 0.6, dir, 0.18);
-  if (!mine && K.key === 'thousand') { fx.slash(o, fwd, right, reach * 0.85, K.c, 2.2, -dir * 0.9, -dir, 0.3); fx.slash(o, fwd, right, reach * 0.75, '#ffffff', 2, dir * 1.2, dir, 0.26); }
+  }
+  if (K.wide && !mine) fx.slash(o, fwd, right, reach * 0.95, K.c, 2.6, dir * 0.6, dir, 0.2); // big blades push a gust of air
   const ahead = o.clone().addScaledVector(fwd, reach * 0.7);
-  fx.light(ahead, K.c, 5, 0.12, 6);
-  if (K.key === 'dragon') { fx.burst(ahead, '#ff6a1a', 22, 5, 0.4, 0.55, -3, 2); fx.burst(ahead, '#ffd27a', 10, 7, 0.2, 0.3, 0, 2); }
+  fx.light(ahead, K.c, 4, 0.12, 6);
+  if (K.key === 'dragon' || K.key === 'sun') { fx.burst(ahead, K.key === 'sun' ? '#ffb81f' : '#ff6a1a', 22, 5, 0.4, 0.55, -3, 2); fx.burst(ahead, '#ffd27a', 10, 7, 0.2, 0.3, 0, 2); }
   else if (K.key === 'frost') fx.burst(ahead, '#cfefff', 18, 5, 0.18, 0.8, 6, 1.5);
-  else if (K.key === 'storm') { const a = ahead.clone().addScaledVector(right, -1.2), b = ahead.clone().addScaledVector(right, 1.2); fx.zap([a, ahead, b], '#9fd8ff'); }
-  else if (K.key === 'void') fx.burst(ahead, '#b04dff', 20, 3, 0.3, 0.5, 0, 0.5);
+  else if (K.key === 'storm' || K.key === 'hammer') { const a = ahead.clone().addScaledVector(right, -1.2), b = ahead.clone().addScaledVector(right, 1.2); fx.zap([a, ahead, b], '#9fd8ff'); }
+  else if (K.key === 'void' || K.key === 'shadow') fx.burst(ahead, K.c, 20, 3, 0.3, 0.5, 0, 0.5);
   else if (K.key === 'chainsaw') fx.burst(ahead, '#ffb02e', 18, 9, 0.12, 0.4, 18, 1);
   else if (K.key === 'plasma') fx.burst(ahead, '#3ff7ff', 18, 6, 0.25, 0.3, 0, 2);
+  else if (K.key === 'wind') for (let i = 0; i < 16 * fx.q; i++) fx.glow.spawn(ahead.x + rand(-1, 1), ahead.y + rand(-0.6, 0.6), ahead.z + rand(-1, 1), flatF.x * 10 + rand(-1, 1), rand(-0.5, 1), flatF.z * 10 + rand(-1, 1), 1.6, 2.4, 1.9, rand(0.06, 0.14), 0.35, 0, 1.5, 0);
   if (K.quake) {
     const p = pos.clone().addScaledVector(flatF, 2.2); p.y += 0.1;
     fx.ring(p, K.c, 0.3, 4.8, 0.45); fx.ring(p, '#ffffff', 0.2, 3, 0.3);
@@ -1567,24 +1697,44 @@ function knifeVisual(pos, scale, fwd, kind, dir, reach, mine) {
   }
 }
 function onKnifeFx(m) {
+  const K = KNIVES[m.kk | 0] || KNIVES[0];
   const o = others.get(m.o);
-  if (o) { o.avatar.swipe(m.sd || 1); sfx.slash(hearVol(o.pos), !!m.h); }
-  if (!m.p || !m.f) return; // an older client: just the swing
-  const p = new V3().fromArray(m.p), f = new V3().fromArray(m.f), kk = m.kk | 0, K = KNIVES[kk] || KNIVES[0];
+  if (m.f && o) { o.avatar.swipe(m.sd || 1); sfx.slash(hearVol(o.pos), !!m.h); }
+  if (m.hp) for (const a of m.hp) knifeHitFx(new V3().fromArray(a), K, m.f ? new V3().fromArray(m.f) : null, m.sd || 1);
+  if (!m.p || !m.f) return; // a dash-slash hit (or an older client)
+  const p = new V3().fromArray(m.p), f = new V3().fromArray(m.f), kk = m.kk | 0;
+  if (K.dash) { fx.dashBurst(p, f, K.c); return; }
   knifeVisual(p, m.sc || 1, f, kk, m.sd || 1, m.r || 2.8, false);
-  if (m.hp) for (const a of m.hp) knifeHitFx(new V3().fromArray(a), K);
   if (K.quake) sfx.slam();
-  if (m.w) {
-    const spec = waveSpec(kk, 1), c0 = p.clone(); c0.y += 1.0 * (m.sc || 1);
-    for (const a of m.w) { const d = new V3().fromArray(a); addWave({ owner: m.o, local: false, p: c0.clone().addScaledVector(d, 0.8), d, kind: kk, spec, dmg: 0, tilt: (m.sd || 1) * 0.5 }); }
-    sfx.wave(hearVol(p));
-  }
 }
-// ---- slash waves: glowing crescents that fly forward and cut through the air
+// someone else's slash waves (they start at that player's blade tip, as you see it)
+function onWaveFx(m) {
+  const kk = m.kk | 0, K = KNIVES[kk] || KNIVES[0];
+  const o = others.get(m.o);
+  let p = new V3().fromArray(m.p);
+  if (!m.sh && o && o.avatar.knifeTip(_bt)) p = _bt.clone();
+  const spec = m.sh ? { ...SHARD_WAVE } : { ...(waveSpec(kk, 1) || SHARD_WAVE) };
+  if (m.sz) spec.size = m.sz;
+  if (m.sp) spec.speed = m.sp;
+  if (m.pc) spec.pierce = 1;
+  for (const a of m.w) addWave({ owner: m.o, local: false, p: p.clone(), d: new V3().fromArray(a), kind: kk, spec, dmg: 0, tilt: m.sh ? rand(-1, 1) : (m.sd || 1) * 0.5 });
+  if (!m.sh) { waveLaunchFx(p, K, false); sfx.wave(hearVol(p)); }
+}
+// weapon trails: every blade that is mid-cut leaves a ribbon (yours is drawn in the view-model layer)
+const _kb = new V3(), _kt = new V3();
+function knifeTrails() {
+  const col = (k) => (KNIVES[k | 0] || KNIVES[0]).c;
+  if (me.alive && vm.knifeEdge(_kb, _kt)) fx.trailPoint('vm', _kb, _kt, col(me.knifeKind), vm.scene);
+  if (me.alive && me.avatar.knifeEdge(_kb, _kt)) fx.trailPoint(me.id, _kb, _kt, col(me.knifeKind));
+  for (const b of bots) if (b.alive && b.avatar.knifeEdge(_kb, _kt)) fx.trailPoint(b.id, _kb, _kt, col(b.knifeKind));
+  for (const o of others.values()) if (o.alive && o.avatar.knifeEdge(_kb, _kt)) fx.trailPoint(o.id, _kb, _kt, col(o.knifeKind));
+}
+// ---- slash waves: glowing crescents that leave the blade and cut through the air
 const waves = [];
 function addWave(W) {
   const K = KNIVES[W.kind] || KNIVES[0];
-  W.K = K; W.mesh = fx.crescentMesh(K.c, 2.0); W.t = 0; W.hit = new Set();
+  W.K = K; W.mesh = fx.crescentMesh(K.c, W.spec.spin ? 4.2 : 2.0); W.t = 0; W.hit = W.hit || new Set();
+  W.d = W.d.clone().normalize();
   W.right = new V3(-W.d.z, 0, W.d.x);
   if (W.right.lengthSq() < 1e-4) W.right.set(1, 0, 0);
   W.right.normalize();
@@ -1592,48 +1742,70 @@ function addWave(W) {
   W.right.applyAxisAngle(W.d, W.tilt || 0); W.up.applyAxisAngle(W.d, W.tilt || 0);
   W.q = arcQuat(W.up, W.right, 0);
   W.mesh.quaternion.copy(W.q);
+  W.mesh.scale.setScalar(0.01);
   waves.push(W);
 }
-const _wa = new V3(), _wb = new V3(), _wc = new V3();
+const _wa = new V3(), _wb = new V3(), _wc = new V3(), _wq = new THREE.Quaternion(), _wz = new V3(0, 0, 1);
 function updateWaves(dt) {
   for (let i = waves.length - 1; i >= 0; i--) {
     const W = waves[i], sp = W.spec, K = W.K;
     W.t += dt;
     let dead = W.t > sp.life;
+    // moon glaive: flies out, then turns around and homes back to its owner
+    if (sp.ret) {
+      const o = entityById(W.owner);
+      if (!W.back && W.t > sp.life * 0.38) { W.back = true; W.hit.clear(); }
+      if (W.back && o) {
+        const to = center(o).sub(W.p), dd = to.length();
+        if (dd < 1.2) dead = true;
+        W.d.lerp(to.normalize(), 1 - Math.exp(-9 * dt)).normalize();
+      }
+    }
     const step = sp.speed * dt, h = world.raycast(W.p, W.d, step);
     if (h) { W.p.addScaledVector(W.d, h.t); dead = true; } else W.p.addScaledVector(W.d, step);
-    const size = sp.size * (1 + W.t * 0.7); // grows as it flies
-    W.mesh.position.copy(W.p).addScaledVector(W.up, -size);
+    // it grows out of the blade in the first moments, then keeps widening as it flies
+    const size = sp.size * (1 + W.t * 0.7) * Math.min(1, 0.15 + W.t * 7);
+    if (sp.spin) {
+      W.mesh.position.copy(W.p);
+      W.mesh.quaternion.copy(W.q).multiply(_wq.setFromAxisAngle(_wz, W.t * 22));
+    } else W.mesh.position.copy(W.p).addScaledVector(W.up, -size);
     W.mesh.scale.setScalar(size);
-    const fade = 1 - Math.pow(W.t / sp.life, 2);
+    const fade = (1 - Math.pow(W.t / sp.life, 2)) * (0.85 + Math.random() * 0.15); // a slight shimmer
     W.mesh.traverse((o) => { if (o.material) o.material.opacity = Math.max(0, fade); });
-    // trail
+    // trail: particles along the arc and sparks streaming off both tips
     for (let k = 0; k < 3 * fx.q; k++) {
       const s = rand(-0.9, 0.9);
       _wa.copy(W.p).addScaledVector(W.right, s * size).addScaledVector(W.up, -s * s * size * 0.5);
       fx.trail(_wa, K.c, 0.3 * sp.size);
     }
+    if (!sp.spin && Math.random() < 0.8 * fx.q) for (const sg of [-1, 1]) {
+      _wb.copy(W.p).addScaledVector(W.right, sg * size * 0.97).addScaledVector(W.up, -size * 0.75);
+      fx.glow.spawn(_wb.x, _wb.y, _wb.z, -W.d.x * 4 + rand(-1, 1), rand(-1, 1), -W.d.z * 4 + rand(-1, 1), 2.6, 2.6, 2.6, rand(0.05, 0.1) * sp.size, 0.25, 0, 2, 0);
+    }
     if (K.key === 'dragon' && Math.random() < 0.7) fx.flames(_wa.clone().add(new V3(0, -1, 0)), 0.6);
     if (K.key === 'frost' && Math.random() < 0.6) fx.glow.spawn(_wa.x, _wa.y, _wa.z, rand(-1, 1), rand(-2, 0), rand(-1, 1), 0.8, 1.8, 3, rand(0.1, 0.22), 0.7, 6, 1, 0);
     if (K.key === 'void' && Math.random() < 0.6) fx.glow.spawn(_wa.x + rand(-2, 2), _wa.y + rand(-1, 1), _wa.z + rand(-2, 2), (W.p.x - _wa.x) * 3, 0, (W.p.z - _wa.z) * 3, 1.6, 0.4, 3, 0.2, 0.3, 0, 0, 0);
+    if (K.key === 'wind' && Math.random() < 0.8) fx.glow.spawn(_wa.x, _wa.y, _wa.z, rand(-3, 3), rand(0, 2), rand(-3, 3), 1.4, 2.4, 1.8, rand(0.08, 0.16), 0.4, 0, 2, 0);
     // hits (only the owner's game deals the damage)
-    _wb.copy(W.p).addScaledVector(W.right, -0.9 * size); _wc.copy(W.p).addScaledVector(W.right, 0.9 * size);
+    const half = sp.spin ? 1 : 0.9;
+    _wb.copy(W.p).addScaledVector(W.right, -half * size); _wc.copy(W.p).addScaledVector(W.right, half * size);
     for (const t of targets) {
       if (t.id === W.owner || !t.alive || W.hit.has(t.id)) continue;
       const c = center(t);
       if (distToSeg(c, _wb, _wc) > 0.7 * (t.scale || 1) + 0.45) continue;
       W.hit.add(t.id);
-      fx.sparks(c, null, K.c, 16);
+      knifeHitFx(c, K, W.d, W.tilt > 0 ? 1 : -1);
       if (W.local) {
         let kb;
         if (sp.pull) { const o = entityById(W.owner), op = o ? o.pos : W.p; const d = new V3(op.x - c.x, 0, op.z - c.z).normalize(); kb = [d.x * 18, 5, d.z * 18]; }
+        else if (sp.push) kb = [W.d.x * sp.push, sp.lift || 4, W.d.z * sp.push];
         else kb = [W.d.x * 14 * W.st.knifeKb, 4, W.d.z * 14 * W.st.knifeKb];
         dealDamage(t.id, { dmg: W.dmg, kb, burn: (sp.burn || 0) + W.st.burn, frz: Math.max(sp.frz || 0, W.st.freeze), from: W.owner, how: 'knife' });
         if (W.owner === me.id) { hitmarker(false); dmgNumber(c, W.dmg, false, false); sfx.hit(false); }
       }
       if (!sp.pierce) { dead = true; break; }
     }
-    if (dead) { fx.burst(W.p, K.c, 22, 7, 0.3, 0.4, 0, 2); fx.dropMesh(W.mesh); waves.splice(i, 1); }
+    if (dead) { fx.burst(W.p, K.c, 22, 7, 0.3, 0.4, 0, 2); fx.flash(W.p, K.c, 0.2, 1.2 * sp.size, 0.12); fx.dropMesh(W.mesh); waves.splice(i, 1); }
   }
 }
 function distToSeg(p, a, b) {
@@ -2028,6 +2200,8 @@ function onFx(m) {
     case 'conf': fx.confetti(p, 30); break;
     case 'dash': fx.dashBurst(p, new V3().fromArray(m.d), m.c); break;
     case 'knife': onKnifeFx(m); break;
+    case 'kwave': onWaveFx(m); break;
+    case 'kfx': { const a = new V3().fromArray(m.a), b = new V3().fromArray(m.b); fx.streak(a, b, m.c, 0.32, 0.35); fx.burst(a, m.c, 18, 5, 0.25, 0.4, 0, 2); fx.burst(b, m.c, 18, 5, 0.25, 0.4, 0, 2); if (hearVol(b) > 0.3) sfx.dash(); break; }
     case 'revive': reviveFx(p); break;
     case 'pulse': fx.ring(p, m.c, 0.4, m.r, 0.35); fx.burst(p, m.c, 24, 9, 0.3, 0.35, 0, 3); break;
     case 'mine': addMineMesh(m.id, p, m.c); break;
@@ -2344,7 +2518,7 @@ let last = performance.now(), mmT = 0;
 function frame(t) {
   requestAnimationFrame(frame);
   const rawMs = t - last;
-  const dt = clamp(rawMs / 1000, 0, 0.05); // rAF time can be older than performance.now()
+  const dt = clamp(rawMs / 1000, 0, 0.05) * (window.__ts ?? 1); // rAF time can be older than performance.now(); __ts = slow motion for testing
   last = t;
   if (inGame) adaptResolution(rawMs, dt);
   // targets this frame
@@ -2369,7 +2543,7 @@ function frame(t) {
   updateCamera(dt);
   camera.updateMatrixWorld();
   vm.update(dt, { camera, sunDir: SUN_DIR, speed: me.moveSpeed, onGround: me.onGround, sprint: me.sprinting, gunAway: me.gunAway > 0, reloading: me.reload > 0, aim: aimK, visible: inGame && me.alive, knifeOut: me.knifeOut, kind: me.knifeKind, swap: 0.5 * me.stats.knifeSwap });
-  if (inGame) knifeAuras(dt);
+  if (inGame) { knifeAuras(dt); knifeTrails(); }
   if (inGame && me.alive) computeAim();
   updateBullets(dt);
   updateThrown(dt);

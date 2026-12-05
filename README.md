@@ -1,12 +1,12 @@
 # BULLET CHANGE — Rooftop Free-For-All
 
 A 3D multiplayer browser shooter on the roofs of a neon skyscraper city.
-Every kill fully heals you and lets you pick **1 of 5 random gun upgrades** (1140 upgrades, 6 rarities). Kill someone who has more upgrades than you and you get **2 picks** instead of 1. Once anyone has **20+ upgrades**, everyone who spawns starts with **5 free upgrades**.
+Every kill fully heals you and lets you pick **1 of 5 random gun upgrades** (1240 upgrades, 6 rarities). Kill someone who has more upgrades than you and you get **2 picks** instead of 1. Once anyone has **20+ upgrades**, everyone who spawns starts with **5 free upgrades**.
 Die and you lose them all. Fall off a roof and you die.
 Go 5 seconds without taking damage and you heal back to full.
 Strong upgrades show on you: your gun gets parts like scopes and drum mags, and your body gets wings, horns, a crown, a halo, flame hair, a jetpack, a cape and more.
 
-**Knife:** knife upgrades (Pocket Knife, Machete, Katana, Plasma Blade…) give you a knife. Press **F** (or the knife button on phones): you sling the rifle onto your back and draw the knife with both hands. While it is out, click (or the fire button) swings it as often as you like; press **F** again to put it away and take the gun back. It only reaches enemies right in front of you, but it hits hard and sends them flying, and you move 10% faster with it out.
+**Knife:** knife upgrades (Pocket Knife, Machete, Katana, Plasma Blade…) give you a knife. Press **F** (or the knife button on phones): you sling the rifle onto your back and draw the knife with both hands. While it is out, click (or the fire button) swings it as often as you like; press **F** again to put it away and take the gun back. It only reaches enemies right in front of you, but it hits hard and sends them flying, and you move 10% faster with it out. Every swing is a real diagonal cut (wind-up, strike, follow-through) and the blade leaves a glowing trail; slash waves fly out of the blade tip. About 1 in 4 upgrade cards is a knife upgrade.
 
 Your best knife upgrade decides which knife you hold, and many have a special attack:
 
@@ -25,8 +25,18 @@ Your best knife upgrade decides which knife you hold, and many have a special at
 | Reaper Scythe | spins all the way around you |
 | Plasma Blade | fast plasma wave that goes through enemies |
 | Thousand Cuts | fan of 5 ghost waves |
+| Twin Fang | every hit lands twice, faster swings |
+| Blood Reaver | heals you 40% of knife damage |
+| Titan Greatsword | huge reach, wide heavy swings |
+| Gale Saber | wind wave that blasts enemies away and up |
+| Moon Glaive | spinning glaive that flies out and comes back |
+| Sunforged Blade | hits explode with fire |
+| Shadow Kunai | hits teleport you behind the enemy |
+| Crystal Edge | hits shatter into 6 crystal shards |
+| Thunder Hammer | every hit calls lightning from the sky |
+| Flash Step | each swing dashes you forward, cutting everything on the way; your slash waves fire at the end |
 
-Wave Master and Sword Saint add extra waves to any knife.
+Wave Master, Sword Saint, Double Crescent and more add extra waves to any knife. Other knife upgrades make waves bigger, faster or go through enemies, add knife crits, knife lifesteal, or armor while the knife is out.
 
 **New mechanics (pack 8):** landmines dropped on reload, overshield, dodge, damage reflect, extra lives, execute (finish off low-HP enemies), stomping on heads, air-jump shockwaves, dash hits, momentum (more damage per kill this life), adrenaline speed boosts, cloak (stand still to turn invisible), orbital laser strikes, black holes on kill, lightning on crits, a slowing cold aura, a fire trail, a huge every-5th shot, instant reload on kill and bullets that pull enemies toward you.
 

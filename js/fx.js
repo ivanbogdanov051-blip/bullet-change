@@ -120,6 +120,13 @@ export function crescentGeo(span, width = 0.42) {
   g.setIndex(idx);
   return (crescents[key] = g);
 }
+const TRAIL_MAX = 72;
+// Catmull-Rom between b and c (a, d = neighbours), written into arr at o
+function crom(a, b, c, d, t, arr, o) {
+  const t2 = t * t, t3 = t2 * t;
+  const f = (p0, p1, p2, p3) => 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+  arr[o] = f(a.x, b.x, c.x, d.x); arr[o + 1] = f(a.y, b.y, c.y, d.y); arr[o + 2] = f(a.z, b.z, c.z, d.z);
+}
 const arcMat = (color, k = 3) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
 const _bx = new THREE.Vector3(), _by = new THREE.Vector3(), _bz = new THREE.Vector3(), _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _qz = new THREE.Quaternion(), _Z = new THREE.Vector3(0, 0, 1);
 // orientation for a crescent: X = right, Y = forward, rolled by tilt around forward
@@ -174,6 +181,9 @@ export class FX {
     }
     // knife slash arcs
     this.arcs = [];
+    // weapon trails (ribbons behind swinging blades) and glowing cut streaks
+    this.trails = new Map();
+    this.streaks = [];
     // lightning
     this.bolts = [];
     // black holes
@@ -383,12 +393,91 @@ export class FX {
         _c.r * k, _c.g * k, _c.b * k, rnd(0.07, 0.2), rnd(0.2, 0.45) * (0.4 + t), 6, 2.5, 0);
     }
   }
-  // a crescent mesh for slash waves (the caller moves and removes it)
+  // a slash wave: soft outer glow, a bright coloured crescent, a white-hot edge and two
+  // fading afterimages trailing behind it (local +Z is behind). The caller moves and removes it.
   crescentMesh(color, span = 2.2) {
-    const m = new THREE.Mesh(crescentGeo(span, 0.5), arcMat(color, 3.2));
-    m.add(new THREE.Mesh(crescentGeo(span, 0.1), arcMat('#ffffff', 2.2)));
-    m.renderOrder = 6; this.scene.add(m);
+    const m = new THREE.Mesh(crescentGeo(span, 0.42), arcMat(color, 3.4));
+    const glow = new THREE.Mesh(crescentGeo(span * 1.06, 0.9), arcMat(color, 0.9)); glow.scale.setScalar(1.14); glow.position.z = 0.02; m.add(glow);
+    const edge = new THREE.Mesh(crescentGeo(span * 0.96, 0.09), arcMat('#ffffff', 3.2)); edge.position.z = -0.01; m.add(edge);
+    for (let i = 1; i <= 2; i++) {
+      const e = new THREE.Mesh(crescentGeo(span * (1 - i * 0.06), 0.3), arcMat(color, 1.5 / i));
+      e.position.set(0, -0.06 * i, 0.32 * i); e.scale.setScalar(1 - i * 0.08); m.add(e);
+    }
+    m.renderOrder = 6; m.traverse((o) => { o.frustumCulled = false; o.renderOrder = 6; }); this.scene.add(m);
     return m;
+  }
+  // ---- weapon trail: call every frame while a blade swings; the ribbon from the blade's base to its
+  // tip over the last ~0.15 s is smoothed with Catmull-Rom and fades from white-hot to the knife colour
+  trailPoint(id, base, tip, color, scene = this.scene) {
+    let T = this.trails.get(id);
+    if (!T) {
+      const MAX = TRAIL_MAX, g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage));
+      g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(MAX * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage));
+      const idx = [];
+      for (let i = 0; i < MAX - 1; i++) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+      g.setIndex(idx); g.setDrawRange(0, 0);
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+      m.frustumCulled = false; m.renderOrder = 7;
+      T = { m, pts: [], col: new THREE.Color(), idle: 0 };
+      this.trails.set(id, T);
+    }
+    if (T.m.parent !== scene) scene.add(T.m);
+    T.col.set(color); T.idle = 0;
+    const last = T.pts[T.pts.length - 1];
+    if (last && last.t.distanceToSquared(tip) < 1e-6) return;
+    T.pts.push({ b: base.clone().lerp(tip, 0.45), t: tip.clone().lerp(base, -0.06), age: 0 });
+    if (T.pts.length > 24) T.pts.shift();
+  }
+  _updateTrails(dt) {
+    const LIFE = 0.16;
+    for (const [id, T] of this.trails) {
+      T.idle += dt;
+      for (const p of T.pts) p.age += dt;
+      while (T.pts.length && T.pts[0].age > LIFE) T.pts.shift();
+      if (T.idle > 10) { T.m.parent && T.m.parent.remove(T.m); T.m.geometry.dispose(); T.m.material.dispose(); this.trails.delete(id); continue; }
+      const P = T.pts, n = P.length;
+      if (n < 2) { T.m.visible = false; continue; }
+      T.m.visible = true;
+      const pos = T.m.geometry.attributes.position.array, col = T.m.geometry.attributes.color.array;
+      const SUB = Math.max(1, Math.min(6, Math.floor((TRAIL_MAX - 1) / (n - 1))));
+      let v = 0;
+      for (let i = 0; i < n - 1 && v < TRAIL_MAX; i++) {
+        const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(n - 1, i + 2)];
+        for (let j = 0; j < SUB && v < TRAIL_MAX; j++) {
+          const u = j / SUB;
+          crom(p0.b, p1.b, p2.b, p3.b, u, pos, v * 6);
+          crom(p0.t, p1.t, p2.t, p3.t, u, pos, v * 6 + 3);
+          const age = p1.age + (p2.age - p1.age) * u, f = Math.max(0, 1 - age / LIFE), ff = f * f, hot = ff * ff * 0.7;
+          // the outer edge is bright and turns white-hot near the blade; the inner edge fades out
+          const r = T.col.r * ff * 1.5 + hot, g = T.col.g * ff * 1.5 + hot, b = T.col.b * ff * 1.5 + hot;
+          col[v * 6] = 0; col[v * 6 + 1] = 0; col[v * 6 + 2] = 0;
+          col[v * 6 + 3] = r; col[v * 6 + 4] = g; col[v * 6 + 5] = b;
+          v++;
+        }
+      }
+      if (v < TRAIL_MAX) { // newest sample, brightest
+        const p = P[n - 1];
+        pos.set([p.b.x, p.b.y, p.b.z, p.t.x, p.t.y, p.t.z], v * 6);
+        col.set([0, 0, 0, T.col.r * 1.5 + 0.7, T.col.g * 1.5 + 0.7, T.col.b * 1.5 + 0.7], v * 6);
+        v++;
+      }
+      T.m.geometry.attributes.position.needsUpdate = true; T.m.geometry.attributes.color.needsUpdate = true;
+      T.m.geometry.setDrawRange(0, Math.max(0, (v - 1) * 6));
+    }
+  }
+  // a glowing cut line from a to b (knife hits, dash-slash path); fades in dur seconds
+  streak(a, b, color, width = 0.12, dur = 0.25) {
+    const len = a.distanceTo(b);
+    if (len < 0.01) return;
+    const g = new THREE.Group();
+    const core = new THREE.Mesh(this._streakGeo || (this._streakGeo = new THREE.BoxGeometry(1, 1, 1)), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffffff').multiplyScalar(3), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    core.scale.set(width * 0.35, width * 0.35, len); g.add(core);
+    const glow = new THREE.Mesh(this._streakGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(2.2), transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    glow.scale.set(width, width, len * 1.02); g.add(glow);
+    g.position.copy(a).lerp(b, 0.5); g.lookAt(b);
+    this.scene.add(g);
+    this.streaks.push({ g, t: dur, dur, w: width });
   }
   dropMesh(m) { this.scene.remove(m); m.traverse((o) => { if (o.material) o.material.dispose(); }); }
   blackHole(pos, dur, strength) {
@@ -425,6 +514,14 @@ export class FX {
       F.m.scale.set(s, s, s);
       F.m.material.opacity = (1 - k) * 0.9;
       if (F.t <= 0) F.m.visible = false;
+    }
+    this._updateTrails(dt);
+    for (let i = this.streaks.length - 1; i >= 0; i--) {
+      const S = this.streaks[i];
+      S.t -= dt;
+      const k = Math.max(0, S.t / S.dur);
+      S.g.children.forEach((c, j) => { c.material.opacity = j ? k * 0.6 : k; c.scale.x = c.scale.y = S.w * (j ? 1 : 0.35) * (0.4 + 0.6 * k); });
+      if (S.t <= 0) { this.scene.remove(S.g); S.g.children.forEach((c) => c.material.dispose()); this.streaks.splice(i, 1); }
     }
     for (const A of this.arcs) {
       if (A.t <= 0) continue;
