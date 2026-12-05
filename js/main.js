@@ -16,6 +16,7 @@ import { iconURL } from './icons.js';
 import { Net } from './net.js';
 import { Sfx } from './audio.js';
 import { Avatar, ViewModel, makeGun } from './avatar.js';
+import { CATS, decodeOutfit, encodeOutfit, randomOutfit } from './cosmetics.js';
 
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -203,7 +204,7 @@ function makeEntity(id, name, color, isBot = false) {
     hp: 100, alive: false, stamina: 100, exhausted: false, stamDelay: 0, upgrades: [], stats: computeStats([]),
     jumpsUsed: 0, ammo: 14, reload: 0, fireCd: 0, dashCd: 0, throwCd: 0, gunAway: 0, kills: 0, deaths: 0, streak: 0,
     lastAttacker: null, burn: null, slow: null, sprinting: false, respawnT: 0, spawnProt: 0, slamming: false,
-    magShot: 0, orbCd: {}, scale: 1, gliding: false, pending: [], moveSpeed: 0, still: 0, dashFov: 0,
+    magShot: 0, knifeCd: 0, outfit: 0, orbCd: {}, scale: 1, gliding: false, pending: [], moveSpeed: 0, still: 0, dashFov: 0,
   };
   e.avatar = new Avatar(scene, color, name, !isBot);
   e.avatar.setVisible(false);
@@ -215,6 +216,7 @@ function brighten(c) { return '#' + new THREE.Color(c).lerp(new THREE.Color('#ff
 const saved = JSON.parse(localStorage.getItem('bc_profile') || '{}');
 const me = makeEntity('p' + Math.random().toString(36).slice(2, 10), saved.name || 'Player' + ((Math.random() * 900 + 100) | 0), saved.color || COLORS[(Math.random() * 8) | 0]);
 me.avatar.inner.visible = false; // first person: hide own body (others still see it)
+me.outfit = saved.outfit | 0; me.avatar.setOutfit(me.outfit); vm.setOutfit(me.outfit);
 const others = new Map();
 const bots = [];
 let botSeq = 0;
@@ -253,6 +255,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyQ') throwGun(me, aimDirFromMuzzle());
   if (e.code === 'KeyE') dash(me);
   if (e.code === 'KeyC') slam(me);
+  if (e.code === 'KeyF') knifeSwipe(me);
   if (/^Digit[1-5]$/.test(e.code)) pickUpgrade(+e.code.slice(5) - 1);
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'Tab') $('scoreboard').classList.add('hidden'); });
@@ -346,6 +349,7 @@ function setupTouch() {
   btn('tQ', () => throwGun(me, aimDirFromMuzzle()));
   btn('tE', () => dash(me));
   btn('tC', () => slam(me));
+  btn('tK', () => knifeSwipe(me));
   btn('tScore', () => { const sb = $('scoreboard'); sb.classList.toggle('hidden'); if (!sb.classList.contains('hidden')) renderScoreboard(); });
 }
 if (touchMode) setupTouch();
@@ -375,9 +379,76 @@ function buildMenu() {
     gal.appendChild(d);
   }
   $('playBtn').onclick = startGame;
+  $('custBtn').onclick = openWardrobe;
   $('nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') startGame(); });
   drawPreview();
 }
+// ---------------------------------------------------------------- customization (wardrobe)
+let ward = null;
+function saveOutfit() {
+  const p = JSON.parse(localStorage.getItem('bc_profile') || '{}');
+  p.outfit = me.outfit; localStorage.setItem('bc_profile', JSON.stringify(p));
+}
+function setMyOutfit(code) {
+  me.outfit = code;
+  me.avatar.setOutfit(code); vm.setOutfit(code);
+  if (ward) ward.av.setOutfit(code);
+  saveOutfit();
+}
+function openWardrobe() {
+  $('wardrobe').classList.remove('hidden');
+  if (!ward) {
+    const cv = $('wardCanvas');
+    const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+    r.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    const sc = new THREE.Scene();
+    sc.add(new THREE.HemisphereLight(0xdfe8ff, 0x4b3a5a, 1.8));
+    const d1 = new THREE.DirectionalLight(0xffffff, 2.6); d1.position.set(-3, 5, -5); sc.add(d1);
+    const d2 = new THREE.DirectionalLight(0x9fb4ff, 1.2); d2.position.set(4, 2, 4); sc.add(d2);
+    const cam = new THREE.PerspectiveCamera(30, 0.75, 0.1, 50);
+    const av = new Avatar(sc, me.color, me.name, true); av.setVisible(true);
+    ward = { r, sc, cam, av, cv, yaw: 0.5, spin: 0.4, tab: 0, drag: null, open: false, last: 0 };
+    cv.addEventListener('pointerdown', (e) => { ward.drag = e.clientX; ward.spin = 0; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener('pointermove', (e) => { if (ward.drag === null) return; ward.yaw += (e.clientX - ward.drag) * 0.012; ward.drag = e.clientX; });
+    const up = () => { ward.drag = null; };
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    $('wardDone').onclick = closeWardrobe;
+    $('wardRandom').onclick = () => { setMyOutfit(randomOutfit(0.85)); renderWardrobe(); };
+  }
+  ward.av.setColor(me.color); ward.av.setOutfit(me.outfit);
+  renderWardrobe();
+  if (!ward.open) { ward.open = true; ward.last = performance.now(); requestAnimationFrame(wardLoop); }
+}
+function closeWardrobe() { $('wardrobe').classList.add('hidden'); if (ward) ward.open = false; }
+function wardLoop(t) {
+  if (!ward || !ward.open) return;
+  requestAnimationFrame(wardLoop);
+  const dt = Math.min(0.05, (t - ward.last) / 1000); ward.last = t;
+  const cv = ward.cv, w = cv.clientWidth, h = cv.clientHeight;
+  if (w && h && (cv.width !== Math.round(w * ward.r.getPixelRatio()) || cv.height !== Math.round(h * ward.r.getPixelRatio()))) {
+    ward.r.setSize(w, h, false); ward.cam.aspect = w / h; ward.cam.updateProjectionMatrix();
+  }
+  // fit the whole player (plus a tall hat) in view
+  const fit = Math.max(1.6, 1.25 / Math.max(0.4, ward.cam.aspect));
+  ward.cam.position.set(0, 1.55, -6.4 * fit / 1.6); ward.cam.lookAt(0, 1.4, 0);
+  ward.yaw += ward.spin * dt;
+  ward.av.update(dt, { pos: new V3(), yaw: ward.yaw, pitch: 0, speed: 0, onGround: true, sprint: false, gunAway: false, shield: false });
+  ward.r.render(ward.sc, ward.cam);
+}
+function renderWardrobe() {
+  const sel = decodeOutfit(me.outfit);
+  $('wardTabs').innerHTML = CATS.map((c, i) => `<button class="${i === ward.tab ? 'on' : ''}" data-t="${i}">${c.name}${sel[i] ? ' •' : ''}</button>`).join('');
+  const cat = CATS[ward.tab];
+  $('wardItems').innerHTML = ['None', ...cat.items.map((it) => it.n)].map((n, i) => `<button class="witem${sel[ward.tab] === i ? ' on' : ''}" data-i="${i}">${esc(n)}</button>`).join('');
+  $('wardTabs').querySelectorAll('button').forEach((b) => b.onclick = () => { ward.tab = +b.dataset.t; renderWardrobe(); });
+  $('wardItems').querySelectorAll('button').forEach((b) => b.onclick = () => {
+    const s2 = decodeOutfit(me.outfit); s2[ward.tab] = +b.dataset.i;
+    setMyOutfit(encodeOutfit(s2)); renderWardrobe();
+  });
+}
+addEventListener('keydown', (e) => { if (e.code === 'Escape' && ward && ward.open) closeWardrobe(); });
+
 function drawPreview() { $('playBtn').style.setProperty('--pc', me.color); }
 
 // resolution = base for the quality level x an automatic scale that drops when the game runs slow
@@ -418,10 +489,11 @@ function adaptResolution(rawMs, dt) {
 let netStarted = false;
 function startGame() {
   sfx.init();
+  closeWardrobe();
   me.name = ($('nameInput').value.trim() || me.name).slice(0, 16);
   quality = $('quality').value;
   sens = parseFloat($('sens').value) || 1;
-  localStorage.setItem('bc_profile', JSON.stringify({ name: me.name, color: me.color, quality, sens }));
+  localStorage.setItem('bc_profile', JSON.stringify({ name: me.name, color: me.color, quality, sens, outfit: me.outfit }));
   me.avatar.setColor(me.color); me.avatar.setInfo(me.name, me.hp, me.stats.maxHp); vm.setColor(me.color);
   me.bulletColor = brighten(me.color);
   applyQuality();
@@ -1082,7 +1154,7 @@ function onKill(e, msg) {
     renderChoices();
     sfx.kill();
     if (picks > 1) announce('GIANT SLAYER! +2 PICKS', '#b06bff');
-    else announce(STREAKS[me.streak] || (msg.how === 'fell' ? 'KNOCKED OFF!' : msg.how === 'head' ? 'HEADSHOT KILL' : 'ELIMINATED ' + msg.n), msg.how === 'head' ? '#ffd23f' : '#ff4d6d');
+    else announce(STREAKS[me.streak] || (msg.how === 'fell' ? 'KNOCKED OFF!' : msg.how === 'knife' ? 'SLICED!' : msg.how === 'head' ? 'HEADSHOT KILL' : 'ELIMINATED ' + msg.n), msg.how === 'head' ? '#ffd23f' : '#ff4d6d');
   } else {
     for (let i = 0; i < picks; i++) { const c = rollChoices(3); e.upgrades.push(c[(Math.random() * c.length) | 0]); }
     applyStats(e);
@@ -1148,6 +1220,35 @@ function slam(e) {
   e.slamming = true;
   e.vel.set(e.vel.x * 0.3, -50, e.vel.z * 0.3);
   if (e === me) sfx.dash();
+}
+// knife: a close-range swipe in front of you, lots of damage and a huge shove
+function knifeSwipe(e) {
+  const st = e.stats;
+  if (st.knife <= 0 || e.knifeCd > 0 || !e.alive) return;
+  e.knifeCd = st.knifeCd;
+  const cp = Math.cos(e.pitch);
+  const fwd = new V3(-Math.sin(e.yaw) * cp, Math.sin(e.pitch), -Math.cos(e.yaw) * cp);
+  const flat = new V3(fwd.x, 0, fwd.z).normalize();
+  const c0 = center(e);
+  const weak = botById(e.id) ? botDmg() : 1;
+  let hits = 0;
+  for (const t of targets) {
+    if (t.id === e.id || !t.alive) continue;
+    const c = center(t), d = c.clone().sub(c0), dist = d.length();
+    if (dist > st.knifeRange + 0.55 * (t.scale || 1) * 1.2) continue;
+    if (dist > 0.7 && d.normalize().dot(fwd) < 0.3) continue; // only what is in front of you
+    let dmg = st.knife * condMult(e) * weak, crit = false;
+    if (Math.random() < st.crit) { dmg *= st.critMult; crit = true; }
+    const kbs = (22 + st.knife * 0.06) * st.knifeKb * weak;
+    dealDamage(t.id, { dmg, kb: [flat.x * kbs, 6 + 3 * st.knifeKb, flat.z * kbs], burn: st.burn, frz: st.freeze, from: e.id, crit, how: 'knife' });
+    if (isLocal(e) && e.alive && st.lifesteal) heal(e, dmg * st.lifesteal);
+    if (e === me) { hitmarker(true); dmgNumber(c, dmg, crit, false); fx.shake = Math.min(1, fx.shake + 0.25); }
+    fx.sparks(c, null, '#e8f4ff', 22);
+    hits++;
+  }
+  e.avatar.swipe();
+  if (e === me) { vm.swipe(); sfx.slash(1, hits > 0); } else sfx.slash(hearVol(e.pos), hits > 0);
+  net.send({ t: 'fx', k: 'knife', o: e.id, h: hits ? 1 : 0 });
 }
 function throwGun(e, dir) {
   const st = e.stats;
@@ -1218,6 +1319,7 @@ function tickEntity(e, dt) {
   e.fireCd = Math.max(-0.1, e.fireCd - dt);
   e.dashCd = Math.max(0, e.dashCd - dt);
   e.throwCd = Math.max(0, e.throwCd - dt);
+  e.knifeCd = Math.max(0, e.knifeCd - dt);
   e.spawnProt = Math.max(0, e.spawnProt - dt);
   if (e.gunAway > 0) { e.gunAway -= dt; if (e.gunAway <= 0) fx.burst(muzzlePos(e), e.color, 15, 4, 0.2, 0.3); }
   if (e.reload > 0) { e.reload -= dt; if (e.reload <= 0) { e.reload = 0; e.ammo = st.mag; e.magShot = 0; if (e === me) sfx.click(); } }
@@ -1333,6 +1435,7 @@ function addBot() {
   const name = free.length ? free[(Math.random() * free.length) | 0] : BOT_NAMES[botSeq % BOT_NAMES.length];
   const b = makeEntity('bot-' + me.id + '-' + botSeq++, name, COLORS[(Math.random() * 8) | 0], true);
   b.strafe = 1; b.think = 0; b.target = null; b.wander = null;
+  b.outfit = randomOutfit(); b.avatar.setOutfit(b.outfit);
   b.skill = rand(0.2, 0.6); b.react = 0; b.aimOff = new V3(); b.aimGoal = new V3(); // each bot aims a bit differently
   bots.push(b);
   spawnEntity(b);
@@ -1397,7 +1500,7 @@ function updateBot(b, dt) {
     const dx = c.x - b.pos.x, dz = c.z - b.pos.z, dist = Math.hypot(dx, dz) || 1;
     b.yaw = angLerp(b.yaw, Math.atan2(-dx, -dz), 1 - Math.exp(-8 * dt));
     b.pitch += (Math.atan2(c.y - head.y, dist) - b.pitch) * (1 - Math.exp(-8 * dt));
-    const fk = dist > 26 ? 1 : dist < 10 ? -0.7 : 0;
+    const fk = b.stats.knife > 0 && dist < 14 ? 1 : dist > 26 ? 1 : dist < 10 ? -0.7 : 0;
     wx = (dx / dist) * fk + (-dz / dist) * b.strafe * 0.8;
     wz = (dz / dist) * fk + (dx / dist) * b.strafe * 0.8;
     b.aimOff.lerp(b.aimGoal, 1 - Math.exp(-3 * dt)); // aim drifts instead of snapping
@@ -1410,6 +1513,7 @@ function updateBot(b, dt) {
       b.fireCd = 1 / (b.stats.rate * (0.38 + 0.27 * botD)) + rand(0.05, 0.3) * (1 - botD * 0.6);
     }
     if (b.stats.throwN > 0 && Math.random() < 0.005) throwGun(b, c.clone().sub(muzzlePos(b)).normalize());
+    if (b.stats.knife > 0 && b.knifeCd <= 0 && center(b).distanceTo(c) < b.stats.knifeRange + 0.5) knifeSwipe(b);
   } else if (b.wander) {
     const dx = b.wander.x - b.pos.x, dz = b.wander.z - b.pos.z, d = Math.hypot(dx, dz) || 1;
     wx = dx / d; wz = dz / d;
@@ -1440,7 +1544,7 @@ function stateMsg(e) {
     t: 's', q: (e.seq = (e.seq || 0) + 1), id: e.id, n: e.name, c: e.color, b: e.isBot ? 1 : 0, p: e.pos.toArray().map(r2), v: e.vel.toArray().map(r2),
     ya: r2(e.yaw), pi: r2(e.pitch), hp: Math.ceil(e.hp), mh: e.stats.maxHp, al: e.alive ? 1 : 0, sp: e.sprinting ? 1 : 0,
     sc: r2(e.scale), k: e.kills, d: e.deaths, u: e.upgrades.length, g: e.glow || e.color, f, o: e.stats.orbit, gl: e.look || 0, bl: e.bodyLook || 0,
-    ga: e.gunAway > 0 ? 1 : 0, fb: e.isBot ? 0 : 1, og: e.onGround ? 1 : 0, sh: e.spawnProt > 0 ? 1 : 0,
+    ga: e.gunAway > 0 ? 1 : 0, cs: e.outfit || 0, fb: e.isBot ? 0 : 1, og: e.onGround ? 1 : 0, sh: e.spawnProt > 0 ? 1 : 0,
   };
 }
 setInterval(() => {
@@ -1474,6 +1578,7 @@ function onState(m) {
   if (m.sc !== o.scale) { o.scale = m.sc; o.avatar.setScale(m.sc); }
   if (m.o !== o.orbit) { o.orbit = m.o; o.avatar.setOrbs(m.o); }
   if ((m.gl || 0) !== o.look) { o.look = m.gl || 0; o.avatar.setLook(o.look); }
+  if ((m.cs || 0) !== o.outfit) { o.outfit = m.cs || 0; o.avatar.setOutfit(o.outfit); }
   if ((m.bl || 0) !== o.bodyLook) { o.bodyLook = m.bl || 0; o.avatar.setBodyLook(o.bodyLook); }
   o.name = m.n;
   o.avatar.setInfo(m.n, m.hp, m.mh, m.b ? '[BOT]' : m.u ? '★' + m.u : '');
@@ -1496,6 +1601,7 @@ function onFx(m) {
     case 'hole': createHole(p, m.s, m.o, false); break;
     case 'conf': fx.confetti(p, 30); break;
     case 'dash': fx.dashBurst(p, new V3().fromArray(m.d), m.c); break;
+    case 'knife': { const o = others.get(m.o); if (o) { o.avatar.swipe(); sfx.slash(hearVol(o.pos), !!m.h); } break; }
     case 'throw': addThrown({ owner: m.o, local: false, p, v: new V3().fromArray(m.v), color: m.c }); break;
   }
 }
@@ -1596,6 +1702,8 @@ function updateHUD(dt) {
     $('tQ').classList.toggle('hidden', !(st.throwN > 0));
     $('tE').classList.toggle('hidden', !(st.dash > 0));
     $('tC').classList.toggle('hidden', !(st.slam > 0));
+    $('tK').classList.toggle('hidden', !(st.knife > 0));
+    $('tK').classList.toggle('cool', me.knifeCd > 0);
   }
   setStyle($('hpFill'), 'width', (clamp(me.hp / st.maxHp, 0, 1) * 100).toFixed(1) + '%');
   setText('hpText', Math.ceil(Math.max(0, me.hp)) + ' / ' + st.maxHp);
@@ -1609,6 +1717,7 @@ function updateHUD(dt) {
   if (st.throwN > 0) ab.push(['Q', 'gun', me.throwCd / st.throwCd, 'Throw gun ×' + st.throwN]);
   if (st.dash > 0) ab.push(['E', 'rocket', me.dashCd / (2.4 / (1 + (st.dash - 1) * 0.6)), 'Dash']);
   if (st.slam > 0) ab.push(['C', 'boom', 0, 'Ground pound']);
+  if (st.knife > 0) ab.push(['F', 'knife', me.knifeCd / st.knifeCd, 'Knife']);
   if (st.glide > 0) ab.push(['␣', 'feather', 0, 'Glide (hold)']);
   const abKey = ab.map((a) => a[0]).join('');
   if (hudCache.abKey !== abKey) {
@@ -1683,6 +1792,7 @@ const SVG = {
   burn: '<svg viewBox="0 0 100 100"><path d="M50 94C18 92 14 58 32 40c0 12 8 16 10 10-6-20 8-32 16-44 2 20 28 34 26 58-2 18-16 30-34 30z" fill="currentColor"/></svg>',
   zap: '<svg viewBox="0 0 100 100"><path d="M58 4 22 56h24l-8 40 40-56H54l10-36z" fill="currentColor"/></svg>',
 };
+SVG.knife = '<svg viewBox="0 0 100 100"><path d="M18 82 70 22q14-12 18-8-2 16-12 26L30 90z" fill="currentColor"/><path d="M10 76l16 16-6 6-16-16z" fill="currentColor"/></svg>';
 SVG.shot = SVG.gun; SVG.orb = SVG.zap; SVG.thorns = SVG.boom;
 function addKillfeed(m) {
   const el = document.createElement('div');
@@ -1711,7 +1821,7 @@ function showDeath(msg, lost) {
   deathPos = new V3().fromArray(msg.p);
   const d = $('death');
   const by = msg.killer
-    ? `<div class="by">eliminated by <b style="color:${esc(msg.kc)}">${esc(msg.kn)}</b>${msg.how === 'fell' ? ' (knocked off the roof)' : msg.how === 'head' ? ' (headshot)' : ''}</div>`
+    ? `<div class="by">eliminated by <b style="color:${esc(msg.kc)}">${esc(msg.kn)}</b>${msg.how === 'fell' ? ' (knocked off the roof)' : msg.how === 'head' ? ' (headshot)' : msg.how === 'knife' ? ' (knifed)' : ''}</div>`
     : `<div class="by">${msg.how === 'burn' ? 'you burned to a crisp' : 'you fell off the roof'}</div>`;
   const icons = lost.slice(0, 18).map((id) => `<img src="${iconURL(UPGRADES[id].icon, UPGRADES[id].rarity, 64)}">`).join('');
   d.innerHTML = `<h1>ELIMINATED</h1>${by}<div class="lost">${lost.length ? `<span>${lost.length} upgrade${lost.length > 1 ? 's' : ''} lost</span><div class="icons">${icons}</div>` : ''}</div><div class="resp">respawning in <b id="deathTimer">5</b></div>`;

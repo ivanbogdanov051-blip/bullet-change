@@ -75,6 +75,7 @@
       <div class="tb small hidden" id="tQ">Q</div>
       <div class="tb small hidden" id="tE">E</div>
       <div class="tb small hidden" id="tC">C</div>
+      <div class="tb hidden" id="tK"><svg viewBox="0 0 100 100"><path d="M18 82 70 22q14-12 18-8-2 16-12 26L30 90z" fill="#e8f4ff"/><path d="M10 76l16 16-6 6-16-16z" fill="#ffd23f"/></svg></div>
       <div class="tb small" id="tScore"><svg viewBox="0 0 100 100"><path d="M20 28h60M20 50h60M20 72h60" stroke="#fff" stroke-width="9" stroke-linecap="round"/></svg></div>
     </div>
     <div id="clickToPlay" class="hidden"><div>CLICK TO RESUME</div><small>Esc frees the mouse · Tab = scoreboard</small></div>
@@ -99,18 +100,35 @@
           <div><label>Mouse sensitivity</label><input id="sens" type="range" min="0.2" max="3" step="0.05"></div>
         </div>
         <button id="playBtn">PLAY</button>
+        <button id="custBtn">CUSTOMIZATION</button>
         <button id="installBtn" class="hidden">INSTALL GAME</button>
         <div id="installHint" class="note hidden">To install: tap Share, then <b>Add to Home Screen</b></div>
         <div class="note">One public lobby · no codes · just jump in</div>
       </div>
-      <div class="controls touchHint">Left thumb: move · right thumb: look · lightning button: run · ring button: zoom</div>
+      <div class="controls touchHint">Left thumb: move · right thumb: look · lightning button: run · ring button: zoom · knife button: swipe (with a knife upgrade)</div>
       <div class="controls keysHint">
         <div><kbd>WASD</kbd> move</div><div><kbd>Shift</kbd> tap to run / walk (uses stamina)</div><div><kbd>Space</kbd> jump · again in the air to double jump</div>
         <div><kbd>LMB</kbd> shoot · <kbd>RMB</kbd> hold (or click) to zoom</div><div><kbd>R</kbd> reload</div><div><kbd>1</kbd>–<kbd>5</kbd> pick upgrade</div>
-        <div><kbd>Q</kbd> <kbd>E</kbd> <kbd>C</kbd> abilities (unlocked by upgrades)</div><div><kbd>Tab</kbd> scoreboard</div>
+        <div><kbd>Q</kbd> <kbd>E</kbd> <kbd>C</kbd> abilities (unlocked by upgrades)</div><div><kbd>F</kbd> knife swipe (knife upgrades)</div><div><kbd>Tab</kbd> scoreboard</div>
       </div>
       <div class="galleryTitle"><b id="upCount">200</b> upgrades to discover — lose them all when you die</div>
       <div id="gallery"></div>
+    </div>
+  </div>
+
+  <!-- ================= CUSTOMIZATION ================= -->
+  <div id="wardrobe" class="hidden">
+    <div class="wardInner">
+      <div class="wardHead"><b>CUSTOMIZATION</b><button id="wardDone">DONE</button></div>
+      <div class="wardBody">
+        <canvas id="wardCanvas"></canvas>
+        <div class="wardSide">
+          <div id="wardTabs"></div>
+          <div id="wardItems"></div>
+          <button id="wardRandom">RANDOM OUTFIT</button>
+        </div>
+      </div>
+      <div class="note">Drag the player to turn them · everyone in the lobby sees your outfit</div>
     </div>
   </div>
 

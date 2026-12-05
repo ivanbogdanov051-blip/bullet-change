@@ -219,6 +219,15 @@ const GLYPHS = {
     g.stroke();
     rr(g, 18, 84, 64, 10, 3); g.fill(); rr(g, 18, 8, 64, 10, 3); g.fill();
   },
+  knife(g) {
+    // blade
+    g.beginPath(); g.moveTo(22, 78); g.lineTo(70, 22); g.quadraticCurveTo(84, 10, 88, 14); g.quadraticCurveTo(86, 30, 76, 40); g.lineTo(32, 86); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.moveTo(30, 74); g.lineTo(72, 26); g.lineTo(76, 28); g.lineTo(34, 78); g.closePath(); g.fill();
+    // guard + handle
+    g.fillStyle = '#2a2230'; g.strokeStyle = '#000';
+    g.save(); g.translate(27, 80); g.rotate(-0.86); rr(g, -14, -4, 28, 8, 3); g.fill(); g.stroke(); g.restore();
+    g.save(); g.translate(17, 90); g.rotate(-0.86); rr(g, -4, -12, 8, 22, 3); g.fill(); g.stroke(); g.restore();
+  },
   saw(g) {
     star(g, 50, 50, 14, 44, 32, 0); g.fill(); g.stroke();
     g.fillStyle = '#16131f'; g.beginPath(); g.arc(50, 50, 10, 0, 7); g.fill();

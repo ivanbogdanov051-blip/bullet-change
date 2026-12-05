@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { applyOutfit, gloveColor, shirtColor } from './cosmetics.js';
 
 const geoCache = {};
 const G = (k, f) => geoCache[k] || (geoCache[k] = f());
@@ -275,6 +276,23 @@ export function setBodyLook(av, mask) {
   });
 }
 
+// combat knife: blade points along -z from the pivot
+const knifeBlade = new THREE.MeshStandardMaterial({ color: 0xd9dee6, metalness: 1, roughness: 0.18 });
+const knifeEdge = new THREE.MeshBasicMaterial({ color: new THREE.Color('#e8f4ff').multiplyScalar(1.6), toneMapped: false });
+export function makeKnife(len = 1) {
+  const g = new THREE.Group();
+  g.add(part(G('kHandle', () => new RoundedBoxGeometry(0.05, 0.06, 0.18, 2, 0.015)), gunGrip, 0, 0, -0.09));
+  g.add(part(G('kGuard', () => new THREE.BoxGeometry(0.14, 0.025, 0.025)), gunSteel, 0, 0, -0.19));
+  const blade = new THREE.Group(); blade.scale.z = len; blade.position.z = -0.2; g.add(blade);
+  blade.add(part(G('kBlade', () => new THREE.BoxGeometry(0.014, 0.07, 0.4)), knifeBlade, 0, 0, -0.2));
+  blade.add(part(G('kTip', () => new THREE.ConeGeometry(0.035, 0.12, 4)), knifeBlade, 0, 0, -0.46, -X, 0, 0));
+  blade.add(part(G('kEdge', () => new THREE.BoxGeometry(0.016, 0.008, 0.4)), knifeEdge, 0, -0.033, -0.2));
+  g.userData.blade = blade;
+  return g;
+}
+const SWIPE_T = 0.3;
+const easeOut = (t) => 1 - (1 - t) * (1 - t);
+
 function limb(from, to, t, mat) {
   const d = new THREE.Vector3().subVectors(to, from), len = d.length();
   const m = new THREE.Mesh(new RoundedBoxGeometry(t, t, len, 2, t * 0.3), mat);
@@ -321,6 +339,12 @@ export class ViewModel {
     this.scene.add(new THREE.HemisphereLight(0xcfe3ff, 0x6b5a48, 1.3));
     this.sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
     this.scene.add(this.sun, this.sun.target);
+    // knife (swiped with its own hand)
+    this.knifePivot = new THREE.Group(); this.knifePivot.scale.setScalar(0.5); this.knifePivot.visible = false; this.root.add(this.knifePivot);
+    this.knife = makeKnife(1.25); this.knife.position.z = -0.05; this.knifePivot.add(this.knife);
+    const kh = new THREE.Mesh(G('vhand', () => new RoundedBoxGeometry(0.17, 0.2, 0.24, 3, 0.07)), this.handMat);
+    kh.scale.set(0.42, 0.5, 0.5); kh.position.set(0, 0, -0.12); this.knifePivot.add(kh);
+    this.swipeT = 0;
     this.phase = 0; this.kick = 0; this.sprintK = 0; this.dip = 0; this.awayK = 0; this.reloadK = 0;
     this.sway = new THREE.Vector2(); this.swayV = new THREE.Vector2();
     this.color = color;
@@ -328,10 +352,18 @@ export class ViewModel {
   setColor(color) {
     if (color === this.color) return;
     this.color = color;
-    this.bodyMat.color.set(color).lerp(new THREE.Color('#3a3d42'), 0.6);
+    if (!this.shirt) this.bodyMat.color.set(color).lerp(new THREE.Color('#3a3d42'), 0.6);
   }
   setGlow(color) { this.glow.color.set(color).multiplyScalar(3); }
   setLook(mask) { setGunLook(this.gunObj, mask); }
+  swipe() { this.swipeT = SWIPE_T; }
+  // gloves colour the first-person hands, shirts colour the sleeves
+  setOutfit(code) {
+    const gc = gloveColor(code), sc = shirtColor(code);
+    this.handMat.color.set(gc || 0x24262b);
+    this.bodyMat.color.set(sc || this.color); if (!sc) this.bodyMat.color.lerp(new THREE.Color('#3a3d42'), 0.6);
+    this.shirt = sc;
+  }
   fire(strength = 1) { this.kick = Math.min(0.35, this.kick + 0.12 * strength); }
   look(dx, dy) { this.swayV.x += dx; this.swayV.y += dy; }
   land(v) { this.dip = Math.min(0.12, this.dip + v * 0.004); }
@@ -368,6 +400,15 @@ export class ViewModel {
       0.035 * (1 - a) + this.sprintK * 0.55 + this.sway.x * 1.5 * (1 - a * 0.7),
       Math.sin(this.phase * 0.5) * 0.02 * k + this.reloadK * 0.6 + this.sway.x * 1.2,
     );
+    // knife swipe: sweeps right to left across the screen, the gun dips out of the way
+    if (this.swipeT > 0) {
+      this.swipeT = Math.max(0, this.swipeT - dt);
+      const t = easeOut(1 - this.swipeT / SWIPE_T), arc = Math.sin(Math.PI * (1 - this.swipeT / SWIPE_T));
+      this.knifePivot.visible = this.swipeT > 0;
+      this.knifePivot.rotation.set(-0.3 + arc * 0.15, -1.1 + 2.2 * t, 0.9);
+      this.knifePivot.position.set(0.16 - 0.3 * t, -0.2 + arc * 0.06, -0.34);
+      h.position.y -= arc * 0.25; h.rotation.x -= arc * 0.4;
+    }
     this.root.visible = s.visible;
   }
 }
@@ -401,12 +442,13 @@ export class Avatar {
     const I = this.inner;
     // legs
     this.legs = [];
+    this.shoes = [];
     for (const sx of [-0.23, 0.23]) {
       const pivot = new THREE.Group(); pivot.position.set(sx, 0.56, 0);
       const leg = new THREE.Mesh(G('leg', () => new RoundedBoxGeometry(0.3, 0.5, 0.32, 2, 0.06)), this.darkMat);
       leg.position.y = -0.28; leg.castShadow = true; pivot.add(leg);
       const shoe = new THREE.Mesh(G('shoe', () => new RoundedBoxGeometry(0.32, 0.12, 0.42, 2, 0.04)), gunGrip);
-      shoe.position.set(0, -0.5, -0.05); shoe.castShadow = true; pivot.add(shoe);
+      shoe.position.set(0, -0.5, -0.05); shoe.castShadow = true; pivot.add(shoe); this.shoes.push(shoe);
       I.add(pivot); this.legs.push(pivot);
     }
     // cube body
@@ -441,10 +483,15 @@ export class Avatar {
     const rHand = new THREE.Vector3(0.2, -0.25, -0.33), lHand = new THREE.Vector3(0.2, -0.22, -0.82);
     this.upper.add(limb(new THREE.Vector3(0.5, 0, 0.02), rHand, 0.19, this.bodyMat));
     this.upper.add(limb(new THREE.Vector3(-0.5, 0, 0.02), lHand, 0.19, this.bodyMat));
+    this.handPos = [rHand, lHand]; this.handMeshes = [];
     for (const h of [rHand, lHand]) {
       const hand = new THREE.Mesh(G('hand', () => new THREE.SphereGeometry(0.11, 12, 10)), this.headMat);
-      hand.position.copy(h); hand.castShadow = true; this.upper.add(hand);
+      hand.position.copy(h); hand.castShadow = true; this.upper.add(hand); this.handMeshes.push(hand);
     }
+    // knife, only out while swiping
+    this.knifePivot = new THREE.Group(); this.knifePivot.position.set(0.3, -0.1, -0.1); this.knifePivot.visible = false; this.upper.add(this.knifePivot);
+    this.knife = makeKnife(1.3); this.knife.position.z = -0.3; this.knife.rotation.z = X; this.knifePivot.add(this.knife);
+    this.swipeT = 0;
     // spawn shield bubble
     this.shield = new THREE.Mesh(G('shield', () => new THREE.SphereGeometry(1.25, 24, 16)), new THREE.MeshBasicMaterial({
       color: new THREE.Color(color).multiplyScalar(0.5), transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
@@ -466,7 +513,8 @@ export class Avatar {
     this.phase = 0; this.kick = 0; this.scale = 1; this.airT = 0;
     this.orbA = Math.random() * 6;
     this.bodyLook = 0; this.bodyParts = []; this.animParts = [];
-    this.partRoots = { torso: this.torso, head: this.head, leg0: this.legs[0], leg1: this.legs[1] };
+    this.partRoots = { torso: this.torso, head: this.head, leg0: this.legs[0], leg1: this.legs[1], upper: this.upper };
+    this.outfit = 0; this.outfitParts = {};
   }
   drawLabel() {
     const g = this.labelCanvas.getContext('2d');
@@ -501,6 +549,8 @@ export class Avatar {
   setGlow(color) { this.gunGlow.color.set(color).multiplyScalar(3); }
   setLook(mask) { setGunLook(this.gunObj, mask); }
   setBodyLook(mask) { setBodyLook(this, mask); }
+  setOutfit(code) { applyOutfit(this, code); }
+  swipe() { this.swipeT = SWIPE_T; }
   setScale(s) { this.scale = s; this.inner.scale.setScalar(s); this.label.position.y = 2.55 * s; this.orbGroup.position.y = 1.1 * s; }
   setVisible(v) { this.root.visible = v; }
   setOrbs(n) {
@@ -544,6 +594,12 @@ export class Avatar {
     this.gun.position.set(this.gunBase.x, this.gunBase.y + this.kick * 0.15, this.gunBase.z + this.kick);
     this.gun.rotation.x = this.kick * 1.4;
     this.gun.visible = !s.gunAway;
+    if (this.swipeT > 0) {
+      this.swipeT = Math.max(0, this.swipeT - dt);
+      const t = easeOut(1 - this.swipeT / SWIPE_T);
+      this.knifePivot.visible = this.swipeT > 0;
+      this.knifePivot.rotation.y = -1.4 + 2.8 * t;
+    }
     this.shield.visible = !!s.shield;
     if (s.shield) this.shield.material.opacity = 0.12 + Math.sin(performance.now() * 0.012) * 0.06;
     // orbs
@@ -569,6 +625,13 @@ export class Avatar {
           o.position.y = 0.6 + Math.sin(t * 2) * 0.03;
         } else if (u.anim === 'spark') {
           o.scale.setScalar(0.8 + Math.random() * 0.5);
+        } else if (u.anim === 'spin') {
+          o.rotation.y += dt * 22;
+        } else if (u.anim === 'bob') {
+          u.by ??= o.position.y;
+          o.position.y = u.by + Math.sin(t * 2.2) * 0.08; o.rotation.z = Math.sin(t * 1.3) * 0.12;
+        } else if (u.anim === 'blink') {
+          o.visible = Math.sin(t * 6) > -0.2;
         } else if (u.anim === 'cape') {
           const tgt = -(0.12 + k * 0.7 + (s.onGround ? 0 : 0.5)) - Math.sin(t * 7) * 0.05 * (k + 0.3);
           o.rotation.x += (tgt - o.rotation.x) * Math.min(1, dt * 6);

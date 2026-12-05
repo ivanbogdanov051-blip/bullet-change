@@ -4,7 +4,7 @@
 // for the newest version (GitHub Pages otherwise lets browsers reuse files for 10 minutes).
 const CACHE = 'bullet-change-v2';
 const SHELL = ['./', './index.html', './css/style.css', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
-  './js/main.js', './js/world.js', './js/avatar.js', './js/upgrades.js', './js/fx.js', './js/audio.js', './js/net.js', './js/icons.js'];
+  './js/main.js', './js/world.js', './js/avatar.js', './js/upgrades.js', './js/fx.js', './js/audio.js', './js/net.js', './js/icons.js', './js/cosmetics.js'];
 const CDN = ['cdn.jsdelivr.net', 'unpkg.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', (e) => {

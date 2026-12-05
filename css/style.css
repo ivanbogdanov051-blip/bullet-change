@@ -146,6 +146,25 @@ select option { background: #1a1030; }
 input[type=range] { width: 100%; margin-top: 8px; accent-color: #ff2bd6; }
 #playBtn { --pc: #ff2bd6; margin-top: 20px; width: 100%; padding: 15px; font-family: 'Russo One'; font-size: 28px; letter-spacing: 6px; color: #fff; border: none; border-radius: 12px; cursor: pointer; background: linear-gradient(135deg, var(--pc), #6d28d9); box-shadow: 0 0 30px color-mix(in srgb, var(--pc) 60%, transparent); transition: transform .1s, box-shadow .2s; }
 #installBtn { margin-top: 10px; width: 100%; padding: 10px; font-family: 'Russo One'; font-size: 16px; letter-spacing: 3px; color: #fff; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .25); border-radius: 10px; cursor: pointer; }
+#custBtn { margin-top: 10px; width: 100%; padding: 11px; font-family: 'Russo One'; font-size: 17px; letter-spacing: 4px; color: #fff; border: 1px solid rgba(255, 210, 63, .6); border-radius: 10px; cursor: pointer; background: linear-gradient(135deg, rgba(255, 210, 63, .22), rgba(244, 114, 182, .22)); }
+#custBtn:hover { background: linear-gradient(135deg, rgba(255, 210, 63, .38), rgba(244, 114, 182, .38)); }
+#wardrobe { position: fixed; inset: 0; z-index: 60; display: flex; background: rgba(5, 2, 14, .82); backdrop-filter: blur(6px); overflow-y: auto; }
+.wardInner { margin: auto; width: min(920px, 96vw); display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; background: rgba(14, 8, 30, .9); border: 1px solid rgba(255, 255, 255, .14); border-radius: 18px; box-shadow: 0 20px 60px rgba(0, 0, 0, .6); }
+.wardHead { display: flex; align-items: center; justify-content: space-between; font-family: 'Russo One'; font-size: 24px; letter-spacing: 4px; }
+.wardBody { display: flex; gap: 16px; min-height: 0; }
+#wardCanvas { width: 40%; height: min(62vh, 520px); border-radius: 14px; background: radial-gradient(ellipse at 50% 35%, rgba(120, 80, 200, .35), rgba(10, 6, 22, .6)); touch-action: none; cursor: grab; flex-shrink: 0; }
+.wardSide { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+#wardTabs { display: flex; flex-wrap: wrap; gap: 6px; }
+#wardTabs button, .witem, #wardRandom, #wardDone { font-family: Rubik, sans-serif; font-weight: 600; color: #fff; background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .2); border-radius: 10px; padding: 8px 12px; cursor: pointer; font-size: 14px; }
+#wardTabs button.on { background: #ffd23f; color: #1a1030; border-color: #ffd23f; }
+#wardItems { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 7px; overflow-y: auto; max-height: min(50vh, 420px); align-content: start; }
+.witem { padding: 12px 8px; text-align: center; }
+.witem:hover, #wardTabs button:hover, #wardRandom:hover { background: rgba(255, 255, 255, .16); }
+.witem.on { background: rgba(74, 222, 128, .25); border-color: #4ade80; box-shadow: 0 0 12px rgba(74, 222, 128, .4); }
+#wardRandom { margin-top: auto; letter-spacing: 2px; }
+#wardDone { font-family: 'Russo One'; letter-spacing: 3px; background: linear-gradient(135deg, #4ade80, #16a34a); border: none; padding: 9px 20px; }
+@media (max-height: 520px) { .wardInner { padding: 10px 12px; gap: 8px; } .wardHead { font-size: 18px; } #wardCanvas { height: 74vh; width: 34%; } #wardItems { max-height: 52vh; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); } .witem { padding: 8px 6px; font-size: 12px; } }
+@media (max-width: 600px) and (min-height: 521px) { .wardBody { flex-direction: column; } #wardCanvas { width: 100%; height: 36vh; } }
 #installBtn:hover { background: rgba(255, 255, 255, .16); }
 #playBtn:hover { transform: translateY(-2px) scale(1.02); box-shadow: 0 0 50px var(--pc); }
 .note { text-align: center; font-size: 13px; opacity: .6; margin-top: 10px; }
@@ -186,6 +205,8 @@ body.touch .keysHint { display: none; }
 #tQ { right: calc(max(4vw, env(safe-area-inset-right)) + 205px); bottom: calc(6vh + 20px); }
 #tE { right: calc(max(4vw, env(safe-area-inset-right)) + 205px); bottom: calc(6vh + 80px); }
 #tC { right: calc(max(4vw, env(safe-area-inset-right)) + 205px); bottom: calc(6vh + 140px); }
+#tK { right: calc(max(4vw, env(safe-area-inset-right)) + 200px); bottom: calc(6vh + 205px); width: 62px !important; height: 62px !important; border-color: rgba(232, 244, 255, .85) !important; background: rgba(60, 20, 30, .5); }
+#tK.cool { opacity: .45; }
 #tScore { left: 50%; top: 10px; transform: translateX(-50%); width: 40px !important; height: 40px !important; }
 #stick { position: absolute; left: 18vw; top: 72vh; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .3); background: rgba(10, 6, 22, .25); opacity: .35; }
 #stick.on { opacity: 1; }

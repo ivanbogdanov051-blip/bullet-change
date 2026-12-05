@@ -66,6 +66,10 @@ export class Sfx {
   reload() { this.tone('square', 300, 280, 0.04, 0.06); this.tone('square', 500, 480, 0.04, 0.06, 0.12); }
   empty() { this.tone('square', 180, 160, 0.04, 0.08); }
   zap() { this.noise(0.18, 0.25, 3000, 'bandpass', 8000, 4); this.tone('sawtooth', 1500, 300, 0.15, 0.08); }
+  slash(v = 1, hit = false) {
+    this.noise(0.16, 0.32 * v, 2200, 'bandpass', 7000, 3);
+    if (hit) { this.noise(0.12, 0.45 * v, 700, 'lowpass', 120); this.tone('sawtooth', 260, 90, 0.12, 0.12 * v); }
+  }
   throwSnd() { this.noise(0.35, 0.25, 800, 'bandpass', 2500, 2); }
   slam() { this.tone('sine', 120, 30, 0.5, 0.6); this.noise(0.4, 0.6, 900, 'lowpass', 80); }
   hole() { this.tone('sine', 200, 30, 1.2, 0.35); this.noise(1.2, 0.2, 400, 'lowpass', 60); }
