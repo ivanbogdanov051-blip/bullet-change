@@ -1,7 +1,7 @@
 # BULLET CHANGE — Rooftop Free-For-All
 
 A 3D multiplayer browser shooter on the roofs of a neon skyscraper city.
-Every kill fully heals you and lets you pick **1 of 5 random gun upgrades** (640 upgrades, 6 rarities). Kill someone who has more upgrades than you and you get **2 picks** instead of 1. Once anyone has **20+ upgrades**, everyone who spawns starts with **5 free upgrades**.
+Every kill fully heals you and lets you pick **1 of 5 random gun upgrades** (740 upgrades, 6 rarities). Kill someone who has more upgrades than you and you get **2 picks** instead of 1. Once anyone has **20+ upgrades**, everyone who spawns starts with **5 free upgrades**.
 Die and you lose them all. Fall off a roof and you die.
 Go 5 seconds without taking damage and you heal back to full.
 Strong upgrades show on you: your gun gets parts like scopes and drum mags, and your body gets wings, horns, a crown, a halo, flame hair, a jetpack, a cape and more.
@@ -81,7 +81,7 @@ Then open http://localhost:8000 (open it in 2 tabs to test multiplayer).
 - `js/fx.js`: particles, explosions, debris, lights, lightning, black holes
 - `js/avatar.js`: square-body, round-head characters holding the gun with both hands
 - `manifest.webmanifest`, `sw.js`, `icons/`: what makes the game installable (app info, offline cache, app icons)
-- `js/upgrades.js`: all 640 upgrades and the stat system
+- `js/upgrades.js`: all 740 upgrades and the stat system
 - `js/icons.js`: hand-drawn canvas icons for upgrades (no emoji)
 - `js/net.js`: PeerJS lobby, relay and host migration
 - `js/audio.js`: synthesized sound effects
