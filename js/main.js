@@ -593,6 +593,7 @@ function spawnEntity(e) {
   applyStats(e);
   e.hp = e.stats.maxHp; e.alive = true; e.stamina = e.stats.stam; e.exhausted = false;
   e.ammo = e.stats.mag; e.reload = 0; e.fireCd = 0; e.magShot = 0; e.spawnProt = 2; e.burn = e.slow = null;
+  if (e.aware) { e.aware.clear(); e.fleeT = 0; e.fleeCd = 0; e.recentDmg = 0; e.fleeFrom = null; }
   e.lastAttacker = null; e.slamming = false; e.gunAway = 0; e.knifeOut = false; e.swapT = 0; e.knifeCd = 0;
   e.shieldHp = e.stats.shield; e.livesUsed = 0; e.lifeKills = 0; e.adrenT = 0; e.revealT = 0; e.cloaked = false; e.strikeT = 4;
   e.yaw = Math.random() * Math.PI * 2; e.pitch = 0;
@@ -774,6 +775,7 @@ function onShot(m) {
   }
   const o = others.get(m.o);
   const a = m.b[0], p = new V3(a[0], a[1], a[2]);
+  makeNoise(m.o, p);
   if (o && o.alive && p.distanceTo(o.pos) < 4) {
     o.avatar.fire(1);
     fx.muzzle(p, new V3(a[3], a[4], a[5]).normalize(), a[7], 0.8);
@@ -1070,7 +1072,11 @@ function receiveHit(e, p) {
   e.revealT = 1; e.cloaked = false;
   e.hp -= dmg;
   e.calm = 0;
-  if (p.from && p.from !== e.id) e.lastAttacker = { id: p.from, t: now() };
+  if (p.from && p.from !== e.id) {
+    e.lastAttacker = { id: p.from, t: now() };
+    if (e.isBot && e.aware) e.aware.set(p.from, now() + 15); // you shot me: I know where you are
+  }
+  if (e.isBot) e.recentDmg = (e.recentDmg || 0) + dmg;
   if (p.kb) { const sc = 1 / Math.max(0.6, e.scale); e.vel.x += p.kb[0] * sc; e.vel.y += p.kb[1] * sc; e.vel.z += p.kb[2] * sc; }
   if (p.burn) e.burn = { dps: Math.max(e.burn ? e.burn.dps : 0, p.burn), t: 3, src: p.from };
   if (p.frz) e.slow = { f: Math.min(0.8, p.frz), t: 1.6 };
@@ -1203,8 +1209,11 @@ function fireRing(e, n) {
 }
 
 // ---------------------------------------------------------------- weapons & abilities
+const noises = []; // recent gunshots bots can hear: {id, p, t}
+function makeNoise(id, p) { noises.push({ id, p: p.clone(), t: now() }); if (noises.length > 40) noises.shift(); }
 function shoot(e, origin, dir) {
   const st = e.stats;
+  makeNoise(e.id, origin);
   e.magShot++;
   let mult = condMult(e);
   if (e.ammo === 1 && st.lastShot) mult *= 1 + st.lastShot;
@@ -2023,6 +2032,7 @@ function addBot() {
   const name = free.length ? free[(Math.random() * free.length) | 0] : BOT_NAMES[botSeq % BOT_NAMES.length];
   const b = makeEntity('bot-' + me.id + '-' + botSeq++, name, COLORS[(Math.random() * 8) | 0], true);
   b.strafe = 1; b.think = 0; b.target = null; b.wander = null;
+  b.aware = new Map(); b.recentDmg = 0; b.fleeT = 0; b.fleeCd = 0; b.fleeFrom = null;
   b.outfit = randomOutfit(); b.avatar.setOutfit(b.outfit);
   b.skill = rand(0.2, 0.6); b.react = 0; b.aimOff = new V3(); b.aimGoal = new V3(); // each bot aims a bit differently
   bots.push(b);
@@ -2055,18 +2065,51 @@ function botCatchUp(b, dt) {
   applyStats(b);
   fx.ring(b.pos.clone().add(new V3(0, 0.1, 0)), b.color, 0.3, 4, 0.6);
 }
+// bots only fight someone they have seen (inside their view cone), heard shooting nearby, or who hit them
+const BOT_FOV = Math.cos((115 / 2) * Math.PI / 180), BOT_SIGHT = 70, BOT_HEAR = 32;
+function botSees(b, head, t, d) {
+  const c = center(t), dx = c.x - b.pos.x, dz = c.z - b.pos.z, l = Math.hypot(dx, dz) || 1;
+  const fx_ = -Math.sin(b.yaw), fz = -Math.cos(b.yaw);
+  const dot = (dx * fx_ + dz * fz) / l;
+  if (dot < BOT_FOV) return false;
+  // sprinting / shooting targets are easier to spot far away, still ones in the edge of vision less so
+  const range = BOT_SIGHT * (dot > 0.85 ? 1 : 0.55);
+  return d < range && los(head, c);
+}
 function updateBot(b, dt) {
   botCatchUp(b, dt);
   if (!b.alive) { b.respawnT -= dt; if (b.respawnT <= 0) spawnEntity(b); return; }
   const head = b.pos.clone().add(new V3(0, 1.5 * b.scale, 0));
   b.think -= dt;
+  // ---- danger / escape: low hp, or lost a big chunk of hp in a few seconds
+  b.recentDmg *= Math.exp(-dt / 3);
+  b.fleeCd -= dt;
+  const mh = b.stats.maxHp;
+  if (b.fleeT <= 0 && b.fleeCd <= 0 && (b.hp < mh * 0.3 || b.recentDmg > mh * 0.45)) {
+    b.fleeT = rand(4, 7);
+    const la = b.lastAttacker && now() - b.lastAttacker.t < 6 ? entityById(b.lastAttacker.id) : null;
+    b.fleeFrom = la || b.target;
+    if (b.knifeOut && b.swapT <= 0) toggleKnife(b);
+    if (b.ammo < b.stats.mag && b.reload <= 0) startReload(b);
+  }
+  if (b.fleeT > 0) {
+    b.fleeT -= dt;
+    if (b.fleeT <= 0 || b.hp >= mh * 0.75 || !b.fleeFrom || !b.fleeFrom.alive) { b.fleeT = 0; b.fleeCd = rand(5, 9); b.recentDmg = 0; }
+  }
   if (b.think <= 0) {
     b.think = rand(0.3, 0.6);
-    let best = null, bd = 70;
+    const tn = now();
+    for (const [id, exp] of b.aware) if (exp < tn) b.aware.delete(id);
+    for (const n of noises) { // heard a gunshot nearby: they know roughly who it was
+      if (n.id !== b.id && tn - n.t < 1.2 && n.p.distanceTo(b.pos) < BOT_HEAR) b.aware.set(n.id, Math.max(b.aware.get(n.id) || 0, tn + 5));
+    }
+    let best = null, bd = BOT_SIGHT;
     for (const t of targets) {
       if (t === b || t.spawnProt > 0 || t.cloaked || (t.flags & 8)) continue;
       const d = t.pos.distanceTo(b.pos);
-      if (d < bd && los(head, center(t))) { best = t; bd = d; }
+      if (d >= bd) continue;
+      if (botSees(b, head, t, d)) { b.aware.set(t.id, tn + 6); best = t; bd = d; }
+      else if (b.aware.has(t.id) && los(head, center(t))) { best = t; bd = d; } // knows about you: turns around
     }
     if (best !== b.target) b.react = rand(0.5, 1.0) * (1.5 - b.skill) * (1 - 0.55 * botD); // reaction time before the first shot
     b.target = best;
@@ -2082,8 +2125,24 @@ function updateBot(b, dt) {
     }
     b.wantJump = b.onGround && Math.random() < 0.1;
   }
-  let wx = 0, wz = 0;
-  if (b.target && b.target.alive) {
+  let wx = 0, wz = 0, sprint = false;
+  if (b.fleeT > 0 && b.fleeFrom) {
+    // run away from the threat, zig-zagging, and only shoot back now and then
+    const tp = b.fleeFrom.pos, dx = b.pos.x - tp.x, dz = b.pos.z - tp.z, dist = Math.hypot(dx, dz) || 1;
+    wx = dx / dist + (-dz / dist) * b.strafe * 0.6;
+    wz = dz / dist + (dx / dist) * b.strafe * 0.6;
+    sprint = true;
+    const backShot = dist < 25 && b.fireCd <= 0 && b.reload <= 0 && b.ammo > 0 && b.gunAway <= 0 && !b.knifeOut && b.swapT <= 0 && Math.random() < 0.02 && los(head, center(b.fleeFrom));
+    if (backShot) {
+      const c = center(b.fleeFrom);
+      b.yaw = Math.atan2(-(c.x - b.pos.x), -(c.z - b.pos.z));
+      const m = muzzlePos(b);
+      shoot(b, m, jitter(c.add(b.aimOff).sub(m).normalize(), 0.06));
+      b.fireCd = 1 / (b.stats.rate * 0.3) + rand(0.2, 0.5);
+    } else b.yaw = angLerp(b.yaw, Math.atan2(-wx, -wz), 1 - Math.exp(-6 * dt));
+    b.pitch *= 0.9;
+    if (b.onGround && Math.random() < 0.02) b.wantJump = true;
+  } else if (b.target && b.target.alive) {
     const c = center(b.target);
     const dx = c.x - b.pos.x, dz = c.z - b.pos.z, dist = Math.hypot(dx, dz) || 1;
     b.yaw = angLerp(b.yaw, Math.atan2(-dx, -dz), 1 - Math.exp(-8 * dt));
@@ -2123,7 +2182,7 @@ function updateBot(b, dt) {
     const g = world.groundBelow(b.pos.x + wx * 1.8, b.pos.y + 1, b.pos.z + wz * 1.8, 4);
     if (g === -Infinity) { wx = -wx * 0.5; wz = -wz * 0.5; b.strafe = -b.strafe; }
   }
-  const ev = physics(b, dt, wx, wz, false, b.wantJump, false);
+  const ev = physics(b, dt, wx, wz, sprint, b.wantJump, false);
   b.wantJump = false;
   handleMoveEvents(b, ev);
   b.still = wl < 0.01 ? b.still + dt : 0;

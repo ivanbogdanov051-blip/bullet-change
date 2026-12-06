@@ -83,6 +83,8 @@ It uses [PeerJS](https://peerjs.com) (WebRTC) with the free public PeerJS signal
 - If the host leaves, the remaining players race to become the new host (host migration).
 - The host fills the lobby with bots up to about 9 fighters (8 bots when you are alone, always at least 2), so there is always someone to shoot.
 - Bots adapt: they start out weak and get more accurate, faster and harder-hitting as the best player racks up kills and upgrades. If someone runs away with lots of upgrades, the bots power up too so they can fight back.
+- Bots only fight someone they have seen (in front of them, about a 115° view), heard shooting nearby, or who hit them. Sneak up from behind and you can knife them quietly.
+- Bots in danger (low health, or a big chunk of health lost in a few seconds) run away zig-zagging, only shooting back now and then, and come back once they have healed.
 
 There is no game server to run: it is a static website. Some strict networks (corporate or school firewalls, some mobile carriers) block WebRTC without a TURN relay.
 
