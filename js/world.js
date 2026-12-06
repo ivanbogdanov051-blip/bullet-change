@@ -288,7 +288,7 @@ function cloudTexture() {
 }
 
 // set UVs so window grid keeps a constant world size on every face
-function boxUV(geo, w, h, d, T, roofT, ou, ov) {
+export function boxUV(geo, w, h, d, T, roofT, ou, ov) {
   const uv = geo.attributes.uv;
   const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
   for (let f = 0; f < 6; f++) {
@@ -301,7 +301,7 @@ function boxUV(geo, w, h, d, T, roofT, ou, ov) {
 }
 
 // split a BoxGeometry (with per-face groups) into side faces and the top face, already placed
-function splitBox(geo, x, y, z, sides, tops) {
+export function splitBox(geo, x, y, z, sides, tops) {
   geo.translate(x, y, z);
   const g = geo.toNonIndexed();
   for (const grp of geo.groups) {
@@ -460,19 +460,25 @@ export class World {
     const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
     const cyl = (rt, rb, h, s = 12) => new THREE.CylinderGeometry(rt, rb, h, s);
 
-    const N = 9, SP = 32, off = -((N - 1) * SP) / 2;
+    const N = 9;
     const BOTTOM = -80, LIFT = 80;
+    // every row / column of buildings has its own gap: some are a short hop, some need a running double jump
+    const GAPS = [4, 4, 5, 6, 7, 8, 9, 11, 13];
+    const lineUp = () => { const a = [0]; for (let k = 1; k < N; k++) a.push(a[k - 1] + 27 + GAPS[(r() * GAPS.length) | 0]); const m = a[N - 1] / 2; return a.map((v) => v - m); };
+    const XS = lineUp(), ZS = lineUp();
+    // roof heights: from a few metres below the average to tall climbs (crate stairs are added for those)
+    const HEIGHTS = [-6, -4, -3, -2, 0, 0, 0, 2, 3, 5, 7, 10, 13];
     const cells = [];
     const sideGeos = STYLES.map(() => []), roofGeos = [];
-    this.bounds = { min: off - SP, max: -off + SP };
+    this.bounds = { min: Math.min(XS[0], ZS[0]) - 32, max: Math.max(XS[N - 1], ZS[N - 1]) + 32 };
     for (let i = 0; i < N; i++) {
       cells.push([]);
       for (let j = 0; j < N; j++) {
-        const cx = off + i * SP + (r() - 0.5) * 3, cz = off + j * SP + (r() - 0.5) * 3;
+        const cx = XS[i] + (r() - 0.5) * 3, cz = ZS[j] + (r() - 0.5) * 3;
         const w = 21 + r() * 6, d = 21 + r() * 6;
         const center = Math.abs(i - 4) <= 1 && Math.abs(j - 4) <= 1;
         const tall = !center && r() < 0.13;
-        const top = LIFT + (tall ? 88 + r() * 70 : 60 + [-2, 0, 0, 0, 2, 2, 4][(r() * 7) | 0]);
+        const top = LIFT + (tall ? 92 + r() * 70 : 60 + (center ? [-2, 0, 0, 2, 3, 5][(r() * 6) | 0] : HEIGHTS[(r() * HEIGHTS.length) | 0]));
         const style = (r() * STYLES.length) | 0;
         const neon = (r() * NEON.length) | 0;
         cells[i][j] = { cx, cz, w, d, top, tall, i, j, neon };
@@ -661,14 +667,27 @@ export class World {
             this.addCollider(x - bw / 2, A.top - 0.3, z0 - 0.4, x + bw / 2, A.top, z1 + 0.4);
           }
         } else if (Math.abs(dh) > 3) {
-          // step crate on the lower roof, next to the edge facing the higher one
+          // crate stairs on the lower roof, next to the edge facing the higher one: each stack is one crate (2 m)
+          // taller than the last, and from the top one a double jump reaches the higher roof
           const L = dh > 0 ? A : B, H = dh > 0 ? B : A, s = dh > 0 ? 1 : -1;
-          let x, z;
-          if (di) { x = L.cx + s * (L.w / 2 - 1.6); z = (Math.max(L.cz - L.d / 2, H.cz - H.d / 2) + Math.min(L.cz + L.d / 2, H.cz + H.d / 2)) / 2; }
-          else { z = L.cz + s * (L.d / 2 - 1.6); x = (Math.max(L.cx - L.w / 2, H.cx - H.w / 2) + Math.min(L.cx + L.w / 2, H.cx + H.w / 2)) / 2; }
-          if (this.overlap(x - 0.9, L.top + 0.1, z - 0.9, x + 0.9, L.top + 2, z + 0.9)) continue;
-          add('crate', box(1.8, 2, 1.8), x, L.top + 1, z);
-          this.addCollider(x - 0.9, L.top, z - 0.9, x + 0.9, L.top + 2, z + 0.9);
+          const n = Math.min(8, Math.max(1, Math.ceil((Math.abs(dh) - 3) / 2)));
+          const dirS = r() < 0.5 ? 1 : -1;
+          let mid, lo, hi;
+          if (di) { lo = Math.max(L.cz - L.d / 2, H.cz - H.d / 2) + 1.2; hi = Math.min(L.cz + L.d / 2, H.cz + H.d / 2) - 1.2; }
+          else { lo = Math.max(L.cx - L.w / 2, H.cx - H.w / 2) + 1.2; hi = Math.min(L.cx + L.w / 2, H.cx + H.w / 2) - 1.2; }
+          mid = (lo + hi) / 2;
+          const span = Math.max(0, Math.min(hi - lo, (n - 1) * 1.8));
+          // the stacks run along the edge, lowest first (they may overlap a bit on short edges: still a staircase)
+          const steps = [];
+          for (let k = 0; k < n; k++) {
+            const along = n === 1 ? mid : mid + dirS * (span / 2 - (k * span) / (n - 1));
+            steps.push({ x: di ? L.cx + s * (L.w / 2 - 1.6) : along, z: di ? along : L.cz + s * (L.d / 2 - 1.6), h: 2 * (k + 1) });
+          }
+          if (steps.some((p) => this.overlap(p.x - 0.9, L.top + 0.1, p.z - 0.9, p.x + 0.9, L.top + p.h, p.z + 0.9))) continue;
+          for (const p of steps) {
+            for (let c = 0; c < p.h / 2; c++) add('crate', box(1.8, 2, 1.8), p.x, L.top + 1 + c * 2, p.z, c % 2 ? 0.12 : 0);
+            this.addCollider(p.x - 0.9, L.top, p.z - 0.9, p.x + 0.9, L.top + p.h, p.z + 0.9);
+          }
         }
       }
     }

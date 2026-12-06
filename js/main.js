@@ -19,6 +19,8 @@ import { Avatar, ViewModel, makeGun } from './avatar.js';
 import { CATS, decodeOutfit, encodeOutfit, randomOutfit } from './cosmetics.js';
 import { KNIVES, knifeKind, waveSpec, SHARD_WAVE } from './knives.js';
 import { arcQuat } from './fx.js';
+import { EMOTES, EMOTE_KEYS, EMOTE_LABELS } from './emotes.js';
+import { buildTutorial } from './tutorial.js';
 
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -206,7 +208,7 @@ function makeEntity(id, name, color, isBot = false) {
     hp: 100, alive: false, stamina: 100, exhausted: false, stamDelay: 0, upgrades: [], stats: computeStats([]),
     jumpsUsed: 0, ammo: 14, reload: 0, fireCd: 0, dashCd: 0, throwCd: 0, gunAway: 0, kills: 0, deaths: 0, streak: 0,
     lastAttacker: null, burn: null, slow: null, sprinting: false, respawnT: 0, spawnProt: 0, slamming: false,
-    magShot: 0, knifeCd: 0, knifeOut: false, swapT: 0, knifeKind: 0, swingDir: 1, shieldHp: 0, livesUsed: 0, lifeKills: 0, adrenT: 0, revealT: 0, cloaked: false, shotN: 0, auraT: 0, trailT: 0, strikeT: 4, dashHitT: 0, stompCd: 0, sdT: 0, outfit: 0, orbCd: {}, scale: 1, gliding: false, pending: [], moveSpeed: 0, still: 0, dashFov: 0,
+    magShot: 0, knifeCd: 0, knifeOut: false, swapT: 0, knifeKind: 0, swingDir: 1, shieldHp: 0, livesUsed: 0, lifeKills: 0, adrenT: 0, revealT: 0, cloaked: false, shotN: 0, auraT: 0, trailT: 0, strikeT: 4, dashHitT: 0, stompCd: 0, sdT: 0, outfit: 0, orbCd: {}, scale: 1, gliding: false, pending: [], moveSpeed: 0, still: 0, dashFov: 0, emote: -1, emoteLeft: 0,
   };
   e.avatar = new Avatar(scene, color, name, !isBot);
   e.avatar.setVisible(false);
@@ -227,6 +229,7 @@ const thrown = [];
 const holes = [];
 let targets = [];
 let inGame = false;
+let tut = null; // tutorial state (null in a normal match)
 const touchMode = matchMedia('(hover: none) and (pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
 if (touchMode) document.body.classList.add('touch');
 let quality = saved.quality || (touchMode ? 'low' : 'high');
@@ -234,7 +237,7 @@ let sens = saved.sens || 1;
 
 function entityById(id) {
   if (id === me.id) return me;
-  return bots.find((b) => b.id === id) || others.get(id) || null;
+  return bots.find((b) => b.id === id) || others.get(id) || (tut && tut.dummies.find((d) => d.id === id)) || null;
 }
 const botById = (id) => bots.find((b) => b.id === id);
 const isLocal = (e) => e === me || (e && e.isBot && bots.includes(e));
@@ -249,8 +252,11 @@ addEventListener('keydown', (e) => {
   if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
   if (e.code === 'Tab') { e.preventDefault(); $('scoreboard').classList.remove('hidden'); renderScoreboard(); }
   if (keys[e.code]) return;
+  if (inGame && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'KeyT')) { e.preventDefault(); openChat(); return; }
   keys[e.code] = true;
   if (!inGame) return;
+  if (e.code === 'KeyB') { toggleEmotes(); return; }
+  if (emoteOpen && EMOTE_KEYS.includes(e.code)) { startEmote(me, EMOTE_KEYS.indexOf(e.code)); return; }
   if (e.code === 'Space') jumpPressed = true;
   if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') sprintOn = !sprintOn; // tap to toggle run / walk
   if (e.code === 'KeyR') startReload(me);
@@ -281,6 +287,7 @@ addEventListener('mousemove', (e) => {
   if (aimHold && !(e.buttons & 2)) aimHold = false; // missed mouseup
   if (!locked || !me.alive) return;
   const s = 0.0022 * sens * (camera.fov / 75); // slower look while zoomed
+  if (me.emote >= 0) { emoteCam.yaw -= e.movementX * s; return; } // emote camera: mouse orbits around you
   me.yaw -= e.movementX * s;
   vm.look(e.movementX * s * 0.6, e.movementY * s * 0.6);
   me.pitch = clamp(me.pitch - e.movementY * s, -1.45, 1.45);
@@ -298,6 +305,7 @@ function touchLook(t) {
   const L = touch.last.get(t.identifier);
   if (L && me.alive) {
     const s = 0.0055 * sens * (camera.fov / 75), dx = t.clientX - L.x, dy = t.clientY - L.y;
+    if (me.emote >= 0) { emoteCam.yaw -= dx * s; touch.last.set(t.identifier, { x: t.clientX, y: t.clientY }); return; }
     me.yaw -= dx * s;
     me.pitch = clamp(me.pitch - dy * s, -1.45, 1.45);
     vm.look(dx * s * 0.6, dy * s * 0.6);
@@ -352,6 +360,8 @@ function setupTouch() {
   btn('tE', () => dash(me));
   btn('tC', () => slam(me));
   btn('tK', () => toggleKnife(me));
+  btn('tChat', () => openChat());
+  btn('tEmote', () => toggleEmotes());
   btn('tScore', () => { const sb = $('scoreboard'); sb.classList.toggle('hidden'); if (!sb.classList.contains('hidden')) renderScoreboard(); });
 }
 if (touchMode) setupTouch();
@@ -380,9 +390,13 @@ function buildMenu() {
     d.innerHTML = `<img src="${iconURL(u.icon, u.rarity, 96)}"><b>${esc(u.name)}</b><i>${RARITY[u.rarity].name}</i>`;
     gal.appendChild(d);
   }
-  $('playBtn').onclick = startGame;
+  $('playBtn').onclick = () => startGame(false);
+  $('tutBtn').onclick = () => startGame(true);
   $('custBtn').onclick = openWardrobe;
-  $('nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') startGame(); });
+  $('tutExit').onclick = () => location.reload();
+  $('nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') startGame(false); });
+  buildEmoteMenu();
+  setupChat();
   drawPreview();
 }
 // ---------------------------------------------------------------- customization (wardrobe)
@@ -489,7 +503,8 @@ function adaptResolution(rawMs, dt) {
 }
 
 let netStarted = false;
-function startGame() {
+function startGame(tutorial = false) {
+  if (inGame) return;
   sfx.init();
   closeWardrobe();
   me.name = ($('nameInput').value.trim() || me.name).slice(0, 16);
@@ -502,7 +517,8 @@ function startGame() {
   $('menu').classList.add('hidden');
   $('hud').classList.remove('hidden');
   inGame = true;
-  if (!netStarted) { netStarted = true; net.start(); }
+  if (tutorial) startTutorial();
+  else if (!netStarted) { netStarted = true; net.start(); }
   spawnEntity(me);
   if (touchMode) {
     $('touch').classList.remove('hidden');
@@ -585,7 +601,7 @@ function topUpgradeCount(skip) {
   return n;
 }
 function spawnEntity(e) {
-  e.pos.copy(world.randomSpawn());
+  e.pos.copy(tut ? (e === me ? tut.cp.spawn : tut.map.duelBot) : world.randomSpawn());
   e.vel.set(0, 0, 0);
   e.upgrades = e.upgrades || [];
   const free = !e.upgrades.length && topUpgradeCount(e) >= FREE_AT;
@@ -596,7 +612,8 @@ function spawnEntity(e) {
   if (e.aware) { e.aware.clear(); e.fleeT = 0; e.fleeCd = 0; e.recentDmg = 0; e.fleeFrom = null; }
   e.lastAttacker = null; e.slamming = false; e.gunAway = 0; e.knifeOut = false; e.swapT = 0; e.knifeCd = 0;
   e.shieldHp = e.stats.shield; e.livesUsed = 0; e.lifeKills = 0; e.adrenT = 0; e.revealT = 0; e.cloaked = false; e.strikeT = 4;
-  e.yaw = Math.random() * Math.PI * 2; e.pitch = 0;
+  e.yaw = tut ? (e === me ? -Math.PI / 2 : Math.PI / 2) : Math.random() * Math.PI * 2; e.pitch = 0;
+  e.emote = -1;
   if (e === me) sprintOn = false;
   e.avatar.setVisible(true);
   fx.spawnBeam(e.pos, e.color);
@@ -1053,6 +1070,7 @@ function chainLightning(from, dmg, n, owner, color) {
 function heal(e, x) { e.hp = Math.min(e.stats.maxHp, e.hp + x); }
 function dealDamage(id, p) {
   if (id === me.id) return receiveHit(me, p);
+  if (tut && id.startsWith('dummy-')) { const d = tut.dummies.find((x) => x.id === id); if (d) dummyHit(d, p); return; }
   const b = botById(id);
   if (b) return receiveHit(b, p);
   net.send({ t: 'hit', to: id, ...p, kb: (p.kb || [0, 0, 0]).map(r2), dmg: r2(p.dmg) });
@@ -1144,7 +1162,9 @@ function killEntity(e, killerId, how) {
     if (e === me) announce('EXTRA LIFE! (' + (e.stats.extraLife - e.livesUsed) + ' left)', '#ffd23f');
     return;
   }
-  e.alive = false; e.hp = 0; e.deaths++; e.streak = 0; e.respawnT = 5;
+  e.alive = false; e.hp = 0; e.deaths++; e.streak = 0; e.respawnT = tut ? 2.5 : 5; e.emote = -1;
+  if (tut && e === me && tut.duel && tut.duel.phase !== 'end') { tut.duel.phase = 'end'; tut.duel.t = 2.4; tut.duel.lost = true; }
+  if (e.isBot && bots.includes(e) && killerId === me.id && Math.random() < 0.3) botSay(e, BOT_DEATH_LINES);
   if (!killerId && e.lastAttacker && now() - e.lastAttacker.t < 8) killerId = e.lastAttacker.id;
   if (killerId === e.id) killerId = null;
   const msg = { t: 'death', id: e.id, killer: killerId || null, p: e.pos.toArray().map(r2), c: e.color, n: e.name, kn: killerId ? nameOf(killerId) : null, kc: killerId ? colorOf(killerId) : null, how, sc: e.scale, u: e.upgrades.length };
@@ -1197,6 +1217,10 @@ function onKill(e, msg) {
   } else {
     for (let i = 0; i < picks; i++) { const c = rollChoices(3); e.upgrades.push(c[(Math.random() * c.length) | 0]); }
     applyStats(e);
+    if (e.isBot && bots.includes(e)) {
+      if (msg.id === me.id && Math.random() < 0.35) botSay(e, BOT_KILL_LINES);
+      if (Math.random() < 0.35) startEmote(e, [0, 4, 8, 9, 10, 11][(Math.random() * 6) | 0]);
+    }
   }
 }
 function fireRing(e, n) {
@@ -1977,6 +2001,11 @@ function updateMe(dt) {
     if (l > 0.001) wishVec.addScaledVector(f, -touch.my / l * m).addScaledVector(r, touch.mx / l * m);
     if (wishVec.lengthSq() > 1) wishVec.normalize();
   }
+  if (me.emote >= 0) {
+    me.emoteLeft -= dt;
+    if (me.emoteLeft <= 0 || wishVec.lengthSq() > 0.01 || jumpPressed || mouseDown || !me.onGround || me.knifeOut !== me.emoteKnife) me.emote = -1;
+  }
+  if (tut && tut.duel && tut.duel.phase === 'count') wishVec.set(0, 0, 0); // wait for the countdown
   const ev = physics(me, dt, wishVec.x, wishVec.z, sprintOn, jumpPressed, keys.Space);
   if (me.exhausted) sprintOn = false; // out of stamina: back to walking
   if (aimK > 0.5 && me.onGround) { me.vel.x *= 1 - dt * 4; me.vel.z *= 1 - dt * 4; } // move slower while aiming
@@ -2078,7 +2107,7 @@ function botSees(b, head, t, d) {
 }
 function updateBot(b, dt) {
   botCatchUp(b, dt);
-  if (!b.alive) { b.respawnT -= dt; if (b.respawnT <= 0) spawnEntity(b); return; }
+  if (!b.alive) { if (tut) return; b.respawnT -= dt; if (b.respawnT <= 0) spawnEntity(b); return; } // duel bots stay dead
   const head = b.pos.clone().add(new V3(0, 1.5 * b.scale, 0));
   b.think -= dt;
   // ---- danger / escape: low hp, or lost a big chunk of hp in a few seconds
@@ -2105,7 +2134,7 @@ function updateBot(b, dt) {
     }
     let best = null, bd = BOT_SIGHT;
     for (const t of targets) {
-      if (t === b || t.spawnProt > 0 || t.cloaked || (t.flags & 8)) continue;
+      if (t === b || t.dummy || t.spawnProt > 0 || t.cloaked || (t.flags & 8)) continue;
       const d = t.pos.distanceTo(b.pos);
       if (d >= bd) continue;
       if (botSees(b, head, t, d)) { b.aware.set(t.id, tn + 6); best = t; bd = d; }
@@ -2176,6 +2205,12 @@ function updateBot(b, dt) {
     b.yaw = angLerp(b.yaw, Math.atan2(-wx, -wz), 1 - Math.exp(-5 * dt));
     b.pitch *= 0.95;
   }
+  if (b.emote >= 0) {
+    b.emoteLeft -= dt;
+    if (b.emoteLeft <= 0 || (b.target && b.target.alive) || b.fleeT > 0) b.emote = -1;
+    else { wx = wz = 0; b.pitch *= 0.9; }
+  }
+  if (tut && tut.duel && tut.duel.phase === 'count') { wx = wz = 0; }
   const wl = Math.hypot(wx, wz);
   if (wl > 1) { wx /= wl; wz /= wl; }
   if (wl > 0.01 && b.onGround) {
@@ -2202,6 +2237,7 @@ function stateMsg(e) {
     ya: r2(e.yaw), pi: r2(e.pitch), hp: Math.ceil(e.hp), mh: e.stats.maxHp, al: e.alive ? 1 : 0, sp: e.sprinting ? 1 : 0,
     sc: r2(e.scale), k: e.kills, d: e.deaths, u: e.upgrades.length, g: e.glow || e.color, f, o: e.stats.orbit, gl: e.look || 0, bl: e.bodyLook || 0,
     ga: e.gunAway > 0 ? 1 : 0, ko: e.knifeOut ? 1 : 0, kk: e.knifeKind || 0, cs: e.outfit || 0, fb: e.isBot ? 0 : 1, og: e.onGround ? 1 : 0, sh: e.spawnProt > 0 ? 1 : 0,
+    em: e.emote >= 0 ? e.emote + 1 : 0,
   };
 }
 setInterval(() => {
@@ -2238,6 +2274,7 @@ function onState(m) {
   if ((m.cs || 0) !== o.outfit) { o.outfit = m.cs || 0; o.avatar.setOutfit(o.outfit); }
   if ((m.bl || 0) !== o.bodyLook) { o.bodyLook = m.bl || 0; o.avatar.setBodyLook(o.bodyLook); }
   o.name = m.n;
+  o.avatar.setEmote((m.em | 0) - 1);
   o.avatar.setInfo(m.n, m.hp, m.mh, m.b ? '[BOT]' : m.u ? '★' + m.u : '');
   if (m.al && !o.alive && !(o.deadAt && now() - o.deadAt < 1)) {
     o.alive = true; o.pos.copy(o.tpos); o.avatar.setVisible(true); fx.spawnBeam(o.pos, o.color);
@@ -2288,6 +2325,11 @@ function onMessage(m) {
     case 'death': if (m.id !== me.id && !botById(m.id)) onDeath(m); break;
     case 'fx': onFx(m); break;
     case 'leave': removeOther(m.id); break;
+    case 'chat': {
+      const e = entityById(m.id);
+      if (e && e !== me && !botById(m.id) && typeof m.x === 'string') showChat(e, m.x.replace(/\s+/g, ' ').trim().slice(0, 80));
+      break;
+    }
   }
 }
 let netState = 'connecting', netText = 'Connecting…';
@@ -2336,6 +2378,18 @@ function updateCamera(dt) {
     const dp = deathPos || me.pos;
     camera.position.lerp(camTmp.set(dp.x + Math.cos(a) * 12, Math.max(dp.y, world.killY) + 10, dp.z + Math.sin(a) * 12), 1 - Math.exp(-2 * dt));
     camera.lookAt(dp.x, Math.max(dp.y, world.killY), dp.z);
+    return;
+  }
+  if (me.emote >= 0) { // emote: third-person camera in front of you, mouse orbits it
+    emoteCam.d += (4.4 - emoteCam.d) * (1 - Math.exp(-3 * dt));
+    const a = me.yaw + emoteCam.yaw, sc = me.scale;
+    const tgt = camTmp.set(me.pos.x, me.pos.y + 1.25 * sc, me.pos.z);
+    const dir = new V3(-Math.sin(a), 0.3, -Math.cos(a)).normalize();
+    const want = emoteCam.d * Math.max(1, sc);
+    const hit = world.raycast(tgt, dir, want + 0.3);
+    camera.position.copy(tgt).addScaledVector(dir, hit ? Math.max(0.8, hit.t - 0.3) : want);
+    camera.lookAt(tgt);
+    if (Math.abs(camera.fov - 70) > 0.01) { fovCur = camera.fov = 70; camera.updateProjectionMatrix(); }
     return;
   }
   const s = me.scale;
@@ -2397,7 +2451,7 @@ function updateHUD(dt) {
   // crosshair
   const gap = 7 + st.spread * 260 + recoilKick * 10 + (me.sprinting ? 6 : 0) + Math.min(14, (st.pellets - 1) * 1.5);
   setStyle($('crosshair'), '--gap', gap.toFixed(1) + 'px');
-  setStyle($('crosshair'), 'opacity', aimK > 0.6 ? '0' : '1');
+  setStyle($('crosshair'), 'opacity', aimK > 0.6 || me.emote >= 0 ? '0' : '1');
   $('scope').classList.toggle('on', aimK > 0.6);
   setStyle($('crosshair'), 'display', me.alive ? 'block' : 'none');
   // net status
@@ -2562,6 +2616,247 @@ function drawMinimap() {
   mg.strokeStyle = 'rgba(255,255,255,.35)'; mg.lineWidth = 2; mg.beginPath(); mg.arc(W / 2, W / 2, W / 2 - 2, 0, 7); mg.stroke();
 }
 
+// ---------------------------------------------------------------- tutorial
+function startTutorial() {
+  if (tut) return;
+  const map = buildTutorial(world, scene);
+  tut = { map, cp: map.checkpoints[0], dummies: map.dummies.map((p, i) => makeDummy(i, p)), duel: null, padCd: 0 };
+  world.roofs.push(map.arena); // lets the duel bot walk around the arena
+  botD = 0.35; topUps = 0;
+  netState = 'host'; netText = 'Tutorial (only you)';
+  $('minimap').classList.add('hidden');
+  $('tutExit').classList.remove('hidden');
+  setTimeout(() => announce('TUTORIAL', '#22d3ee'), 400);
+}
+const onPad = (pad) => me.alive && Math.hypot(me.pos.x - pad.p.x, me.pos.z - pad.p.z) < pad.r && Math.abs(me.pos.y - pad.p.y) < 1;
+function tutTick(dt) {
+  const T = tut, M = T.map;
+  T.padCd -= dt;
+  // pads pulse
+  const pulse = 1.4 + Math.sin(performance.now() * 0.005) * 0.5;
+  for (const p of [M.upPad, M.resetPad, M.duelPad]) p.mesh.material.color.setScalar(pulse);
+  if (!me.alive) return;
+  if (!T.duel) {
+    // checkpoint: the last platform you stood on
+    if (me.onGround) for (const P of M.checkpoints) if (me.pos.x > P.x0 && me.pos.x < P.x1 && me.pos.z > P.z0 && me.pos.z < P.z1 && me.pos.y > P.y - 0.5) T.cp = P;
+    if (onPad(M.upPad) && !me.pending.length && T.padCd <= 0) {
+      me.pending.push(rollChoices(5)); renderChoices(); sfx.pick(1); T.padCd = 0.5;
+    }
+    if (onPad(M.resetPad) && T.padCd <= 0 && (me.upgrades.length || me.pending.length)) {
+      me.upgrades = []; me.pending = []; applyStats(me);
+      me.hp = me.stats.maxHp; me.ammo = me.stats.mag; me.reload = 0;
+      if (me.knifeOut) toggleKnife(me);
+      renderOwned(); renderChoices(); announce('UPGRADES RESET', '#94a3b8'); T.padCd = 1.5;
+    }
+    if (onPad(M.duelPad) && T.padCd <= 0) startDuel();
+    return;
+  }
+  const D = T.duel;
+  if (D.phase === 'pick') {
+    if (me.pending.length) return;
+    // both fighters ready: bot gets 5 upgrades of its own, both go to the arena
+    addBot();
+    const b = bots[bots.length - 1];
+    b.upgrades = [];
+    for (let i = 0; i < 5; i++) { const c = rollChoices(3); b.upgrades.push(c[(Math.random() * c.length) | 0]); }
+    applyStats(b);
+    b.hp = b.stats.maxHp; b.ammo = b.stats.mag; b.shieldHp = b.stats.shield; b.skill = 0.55;
+    b.pos.copy(M.duelBot); b.vel.set(0, 0, 0); b.yaw = Math.PI / 2; b.spawnProt = 3.2;
+    b.aware.set(me.id, now() + 1e6); // it knows you are there
+    me.pos.copy(M.duelMe); me.vel.set(0, 0, 0); me.yaw = -Math.PI / 2; me.pitch = 0;
+    me.hp = me.stats.maxHp; me.ammo = me.stats.mag; me.reload = 0; me.shieldHp = me.stats.shield; me.spawnProt = 3.2;
+    fx.spawnBeam(me.pos, me.color); fx.spawnBeam(b.pos, b.color);
+    D.phase = 'count'; D.t = 3.2; D.bot = b; D.shown = 4;
+    const names = b.upgrades.map((id) => UPGRADES[id].name).join(', ');
+    addChatLine('DUEL', '#ff4d6d', b.name + ' picked: ' + names);
+    return;
+  }
+  if (D.phase === 'count') {
+    D.t -= dt;
+    const n = Math.ceil(D.t);
+    if (n !== D.shown && n > 0) { D.shown = n; announce(String(n), '#ffd23f'); sfx.click(); }
+    if (D.t <= 0) { D.phase = 'fight'; announce('FIGHT!', '#ff4d6d'); }
+    return;
+  }
+  if (D.phase === 'fight') {
+    if (!D.bot.alive) {
+      D.phase = 'end'; D.t = 3; D.lost = false;
+      setTimeout(() => announce('YOU WIN THE DUEL!', '#4ade80'), 700);
+      fx.confetti(center(me), 80);
+    }
+    return;
+  }
+  if (D.phase === 'end') {
+    D.t -= dt;
+    if (D.lost && !D.said) { D.said = true; announce('DUEL LOST', '#ff4d6d'); }
+    if (D.t <= 0) endDuel();
+  }
+}
+function startDuel() {
+  const T = tut;
+  T.duel = { phase: 'pick' };
+  T.cp = T.map.checkpoints[T.map.checkpoints.length - 1]; // lobby
+  me.upgrades = []; me.pending = []; applyStats(me);
+  if (me.knifeOut) toggleKnife(me);
+  for (let i = 0; i < 5; i++) me.pending.push(rollChoices(5));
+  renderChoices(); renderOwned();
+  announce('PICK 5 UPGRADES', '#ff4d6d');
+}
+function endDuel() {
+  const D = tut.duel;
+  if (D.bot) { const i = bots.indexOf(D.bot); if (i >= 0) bots.splice(i, 1); D.bot.avatar.dispose(); }
+  tut.duel = null; tut.padCd = 2.5;
+  me.pending = []; renderChoices();
+  if (me.alive) { me.pos.copy(tut.map.lobby); me.vel.set(0, 0, 0); me.hp = me.stats.maxHp; fx.spawnBeam(me.pos, me.color); }
+}
+// ---- training dummies: never move, never die, show your average damage and knockback per second
+function makeDummy(i, p) {
+  const d = makeEntity('dummy-' + i, 'DUMMY', '#d9b382', true);
+  d.dummy = true; d.pos.copy(p); d.yaw = Math.PI / 2; d.alive = true; d.hp = 1e9;
+  d.avatar.setVisible(true); d.avatar.label.visible = false;
+  d.hits = []; d.streak0 = 0; d.statT = 0; d.wob = 0; d.idle = false;
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 176;
+  d.statCv = cv; d.statTex = new THREE.CanvasTexture(cv); d.statTex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: d.statTex, transparent: true, depthWrite: false }));
+  sp.scale.set(3, 1.03, 1); sp.position.y = 2.9; sp.renderOrder = 10; d.avatar.root.add(sp);
+  drawDummy(d, 0, 0, true);
+  return d;
+}
+function drawDummy(d, dps, kbs, idle) {
+  const g = d.statCv.getContext('2d');
+  g.clearRect(0, 0, 512, 176);
+  g.fillStyle = 'rgba(10,6,22,.78)'; g.beginPath(); g.roundRect(8, 8, 496, 160, 22); g.fill();
+  g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 3; g.stroke();
+  g.textBaseline = 'middle';
+  if (idle) {
+    g.fillStyle = '#ffffff'; g.font = '800 44px Rubik, Arial, sans-serif'; g.textAlign = 'center';
+    g.fillText('TRAINING DUMMY', 256, 62);
+    g.fillStyle = 'rgba(255,255,255,.65)'; g.font = '600 32px Rubik, Arial, sans-serif'; g.fillText('hit me!', 256, 118);
+  } else {
+    g.textAlign = 'left'; g.font = '600 34px Rubik, Arial, sans-serif';
+    g.fillStyle = '#ff8fa3'; g.fillText('DAMAGE / s', 32, 58);
+    g.fillStyle = '#7ee8fa'; g.fillText('KNOCKBACK / s', 32, 118);
+    g.textAlign = 'right'; g.font = '44px "Russo One", Arial, sans-serif';
+    g.fillStyle = '#ffffff'; g.fillText(dps.toFixed(1), 480, 60); g.fillText(kbs.toFixed(1), 480, 120);
+  }
+  d.statTex.needsUpdate = true;
+}
+function dummyHit(d, p) {
+  const t = now();
+  if (!d.hits.length || t - d.hits[d.hits.length - 1].t > 3) d.streak0 = t;
+  const kb = p.kb ? Math.hypot(p.kb[0], p.kb[1], p.kb[2]) : 0;
+  d.hits.push({ t, dmg: Math.max(0, p.dmg || 0), kb });
+  d.wob = Math.min(0.35, d.wob + 0.06 + kb * 0.004);
+  d.statT = 0;
+}
+function updateDummies(dt) {
+  const t = now();
+  for (const d of tut.dummies) {
+    while (d.hits.length && t - d.hits[0].t > 3) d.hits.shift();
+    d.statT -= dt;
+    if (d.statT <= 0) {
+      d.statT = 0.2;
+      if (d.hits.length) {
+        // average over the time you've been hitting it (at most the last 3 seconds)
+        const span = clamp(t - Math.max(d.streak0, t - 3), 1, 3);
+        let dm = 0, kb = 0;
+        for (const h of d.hits) { dm += h.dmg; kb += h.kb; }
+        drawDummy(d, dm / span, kb / span, false); d.idle = false;
+      } else if (!d.idle) { drawDummy(d, 0, 0, true); d.idle = true; }
+    }
+    d.wob *= Math.exp(-5 * dt);
+    d.avatar.update(dt, { pos: d.pos, yaw: d.yaw, pitch: 0, speed: 0, onGround: true, sprint: false, gunAway: true, shield: false, knifeOut: false, kind: 0, swap: 0.3 });
+    d.avatar.inner.rotation.z = Math.sin(t * 22) * d.wob;
+  }
+}
+
+// ---------------------------------------------------------------- chat
+let chatOpen = false, lastChatT = 0;
+const BOT_KILL_LINES = ['gg', 'ez', 'nice try!', 'oops, sorry', 'get off my roof!', 'pew pew', 'skill issue?', 'better luck next time'];
+const BOT_DEATH_LINES = ['nice shot', 'gg', 'how?!', 'I lagged', 'rematch?', 'ouch', 'not fair!', 'wp'];
+const safeColor = (c) => (/^#[0-9a-f]{3,8}$/i.test(c) ? c : '#ffffff');
+function setupChat() {
+  const inp = $('chatInput');
+  inp.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') { sendChat(inp.value); closeChat(); }
+    else if (e.key === 'Escape') closeChat();
+  });
+  inp.addEventListener('blur', () => { if (chatOpen) closeChat(); });
+}
+function openChat() {
+  if (chatOpen) return;
+  chatOpen = true;
+  for (const k in keys) keys[k] = false;
+  mouseDown = false;
+  const inp = $('chatInput');
+  inp.value = ''; inp.classList.remove('hidden'); inp.focus();
+}
+function closeChat() {
+  if (!chatOpen) return;
+  chatOpen = false;
+  const inp = $('chatInput');
+  inp.classList.add('hidden'); inp.blur();
+}
+function sendChat(txt) {
+  txt = String(txt).replace(/\s+/g, ' ').trim().slice(0, 80);
+  if (!txt || now() - lastChatT < 0.7) return;
+  lastChatT = now();
+  showChat(me, txt);
+  if (!tut) net.send({ t: 'chat', id: me.id, x: txt });
+}
+function botSay(b, lines) {
+  const txt = lines[(Math.random() * lines.length) | 0];
+  setTimeout(() => { showChat(b, txt); if (!tut) net.send({ t: 'chat', id: b.id, x: txt }); }, 400 + Math.random() * 900);
+}
+function showChat(e, txt) {
+  if (!txt) return;
+  e.avatar.say(txt);
+  addChatLine(e.name + (e.isBot || e.bot ? ' [BOT]' : ''), e.color, txt);
+  if (e !== me) sfx.click();
+}
+function addChatLine(name, color, txt) {
+  const log = $('chatLog');
+  const d = document.createElement('div');
+  d.className = 'cl';
+  d.innerHTML = `<b style="color:${safeColor(color)}">${esc(name)}</b> ${esc(txt)}`;
+  log.appendChild(d);
+  while (log.children.length > 7) log.firstChild.remove();
+  setTimeout(() => d.classList.add('fade'), 14000);
+  setTimeout(() => d.remove(), 15000);
+}
+
+// ---------------------------------------------------------------- emotes
+let emoteOpen = false;
+const emoteCam = { yaw: 0, d: 1.2 };
+function buildEmoteMenu() {
+  const m = $('emoteMenu');
+  m.innerHTML = '<div class="emTitle">EMOTES <small>press a key or click · B closes</small></div><div class="emGrid">' +
+    EMOTES.map((e, i) => `<div class="em${e.dance ? ' dance' : ''}" data-i="${i}"><kbd>${EMOTE_LABELS[i]}</kbd><span>${e.name}</span>${e.dance ? '<i>dance</i>' : ''}</div>`).join('') + '</div>';
+  m.querySelectorAll('.em').forEach((el) => {
+    const go = (ev) => { ev.preventDefault(); ev.stopPropagation(); startEmote(me, +el.dataset.i); };
+    el.addEventListener('click', go);
+    el.addEventListener('touchstart', go, { passive: false });
+  });
+}
+function toggleEmotes(v = !emoteOpen) {
+  emoteOpen = v;
+  $('emoteMenu').classList.toggle('hidden', !v);
+}
+function startEmote(e, i) {
+  if (!e.alive || !EMOTES[i]) return;
+  if (e === me) {
+    toggleEmotes(false);
+    if (!me.onGround) return;
+    emoteCam.yaw = 0; emoteCam.d = 1.2;
+    me.emoteKnife = me.knifeOut;
+    aimToggle = aimHold = false;
+  }
+  e.emote = i;
+  e.emoteLeft = EMOTES[i].dance ? (e.isBot ? 3.5 : 1e9) : EMOTES[i].dur;
+  e.avatar.setEmote(-1); // restart the animation even if it is the same emote
+}
+
 // ---------------------------------------------------------------- loop
 function onResize() {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
@@ -2584,11 +2879,12 @@ function frame(t) {
   targets = [];
   if (me.alive) { me.scale = me.stats.scale; targets.push(me); }
   for (const b of bots) if (b.alive) targets.push(b);
+  if (tut) for (const d of tut.dummies) targets.push(d);
   for (const o of others.values()) if (o.alive) targets.push(o);
 
   if (inGame) {
     updateMe(dt);
-    manageBots(dt);
+    if (tut) tutTick(dt); else manageBots(dt);
     for (const b of bots) updateBot(b, dt);
   }
   updateOthers(dt);
@@ -2596,12 +2892,15 @@ function frame(t) {
   for (const e of [me, ...bots]) {
     if (!e.alive) continue;
     if (e !== me) { e.avatar.inner.visible = !e.cloaked; e.avatar.label.visible = !e.cloaked; }
+    else e.avatar.inner.visible = e.emote >= 0; // you only see your own body in the emote camera
+    e.avatar.setEmote(e.emote);
     e.avatar.update(dt, { pos: e.pos, yaw: e.yaw, pitch: e.pitch, speed: e.moveSpeed, onGround: e.onGround, sprint: e.sprinting, gunAway: e.gunAway > 0, shield: e.spawnProt > 0, knifeOut: e.knifeOut, kind: e.knifeKind, swap: 0.5 * e.stats.knifeSwap });
     orbDamage(e);
   }
+  if (tut) updateDummies(dt);
   updateCamera(dt);
   camera.updateMatrixWorld();
-  vm.update(dt, { camera, sunDir: SUN_DIR, speed: me.moveSpeed, onGround: me.onGround, sprint: me.sprinting, gunAway: me.gunAway > 0, reloading: me.reload > 0, aim: aimK, visible: inGame && me.alive, knifeOut: me.knifeOut, kind: me.knifeKind, swap: 0.5 * me.stats.knifeSwap });
+  vm.update(dt, { camera, sunDir: SUN_DIR, speed: me.moveSpeed, onGround: me.onGround, sprint: me.sprinting, gunAway: me.gunAway > 0, reloading: me.reload > 0, aim: aimK, visible: inGame && me.alive && me.emote < 0, knifeOut: me.knifeOut, kind: me.knifeKind, swap: 0.5 * me.stats.knifeSwap });
   if (inGame) { knifeAuras(dt); knifeTrails(); }
   if (inGame && me.alive) computeAim();
   updateBullets(dt);
@@ -2633,11 +2932,11 @@ function frame(t) {
     updateHUD(dt);
     updateDmgNumbers(dt);
     mmT -= dt;
-    if (mmT <= 0) { mmT = 1 / 20; drawMinimap(); }
+    if (mmT <= 0 && !tut) { mmT = 1 / 20; drawMinimap(); }
   }
   composer.render();
 }
 
 buildMenu();
-window.__game = { net, setLook: (e, m) => { e.avatar.setLook(m); if (e === me) vm.setLook(m); }, setBodyLook: (e, m) => e.avatar.setBodyLook(m), setAim: (v) => { aiming = v; }, fire: () => shoot(me, muzzlePos(me), aimDirFromMuzzle()), holeMesh, caseMesh, vm, me, bots, others, bullets, shoot, onKill, pickUpgrade, applyStats, explodeAt, throwGun, killEntity, UPGRADES, toggleKnife, knifeSwipe, waves, fx, mines, receiveHit, startReload };
+window.__game = { net, setLook: (e, m) => { e.avatar.setLook(m); if (e === me) vm.setLook(m); }, setBodyLook: (e, m) => e.avatar.setBodyLook(m), setAim: (v) => { aiming = v; }, fire: () => shoot(me, muzzlePos(me), aimDirFromMuzzle()), holeMesh, caseMesh, vm, me, bots, others, bullets, shoot, onKill, pickUpgrade, applyStats, explodeAt, throwGun, killEntity, UPGRADES, toggleKnife, knifeSwipe, waves, fx, mines, receiveHit, startReload, world, startEmote, sendChat, get tut() { return tut; } };
 requestAnimationFrame(frame);

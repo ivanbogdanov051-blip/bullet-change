@@ -77,9 +77,15 @@
       <div class="tb small hidden" id="tE">E</div>
       <div class="tb small hidden" id="tC">C</div>
       <div class="tb hidden" id="tK"><svg viewBox="0 0 100 100"><path d="M18 82 70 22q14-12 18-8-2 16-12 26L30 90z" fill="#e8f4ff"/><path d="M10 76l16 16-6 6-16-16z" fill="#ffd23f"/></svg></div>
+      <div class="tb small" id="tChat"><svg viewBox="0 0 100 100"><path d="M16 22h68a8 8 0 0 1 8 8v34a8 8 0 0 1-8 8H44L26 88V72H16a8 8 0 0 1-8-8V30a8 8 0 0 1 8-8z" fill="#fff"/></svg></div>
+      <div class="tb small" id="tEmote"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="38" fill="#ffd23f"/><circle cx="37" cy="42" r="5" fill="#1b1030"/><circle cx="63" cy="42" r="5" fill="#1b1030"/><path d="M32 58q18 18 36 0" stroke="#1b1030" stroke-width="7" fill="none" stroke-linecap="round"/></svg></div>
       <div class="tb small" id="tScore"><svg viewBox="0 0 100 100"><path d="M20 28h60M20 50h60M20 72h60" stroke="#fff" stroke-width="9" stroke-linecap="round"/></svg></div>
     </div>
-    <div id="clickToPlay" class="hidden"><div>CLICK TO RESUME</div><small>Esc frees the mouse · Tab = scoreboard</small></div>
+    <div id="chatLog"></div>
+    <input id="chatInput" class="hidden" maxlength="80" placeholder="Say something… (Enter sends, Esc cancels)" autocomplete="off" spellcheck="false">
+    <div id="emoteMenu" class="hidden"></div>
+    <button id="tutExit" class="hidden">EXIT TUTORIAL</button>
+    <div id="clickToPlay" class="hidden"><div>CLICK TO RESUME</div><small>Esc frees the mouse · Tab = scoreboard · Enter = chat · B = emotes</small></div>
   </div>
 
   <!-- ================= MENU ================= -->
@@ -101,6 +107,7 @@
           <div><label>Mouse sensitivity</label><input id="sens" type="range" min="0.2" max="3" step="0.05"></div>
         </div>
         <button id="playBtn">PLAY</button>
+        <button id="tutBtn">TUTORIAL</button>
         <button id="custBtn">CUSTOMIZATION</button>
         <button id="installBtn" class="hidden">INSTALL GAME</button>
         <div id="installHint" class="note hidden">To install: tap Share, then <b>Add to Home Screen</b></div>
@@ -110,7 +117,7 @@
       <div class="controls keysHint">
         <div><kbd>WASD</kbd> move</div><div><kbd>Shift</kbd> tap to run / walk (uses stamina)</div><div><kbd>Space</kbd> jump · again in the air to double jump</div>
         <div><kbd>LMB</kbd> shoot · <kbd>RMB</kbd> hold (or click) to zoom</div><div><kbd>R</kbd> reload</div><div><kbd>1</kbd>–<kbd>5</kbd> pick upgrade</div>
-        <div><kbd>Q</kbd> <kbd>E</kbd> <kbd>C</kbd> abilities (unlocked by upgrades)</div><div><kbd>F</kbd> draw knife / back to gun (knife upgrades), click to swing</div><div><kbd>Tab</kbd> scoreboard</div>
+        <div><kbd>Q</kbd> <kbd>E</kbd> <kbd>C</kbd> abilities (unlocked by upgrades)</div><div><kbd>F</kbd> draw knife / back to gun (knife upgrades), click to swing</div><div><kbd>Tab</kbd> scoreboard</div><div><kbd>Enter</kbd> chat · <kbd>B</kbd> emotes</div>
       </div>
       <div class="galleryTitle"><b id="upCount">200</b> upgrades to discover — lose them all when you die</div>
       <div id="gallery"></div>

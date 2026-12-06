@@ -42,6 +42,12 @@ Wave Master, Sword Saint, Double Crescent and more add extra waves to any knife.
 
 **Customization:** press **CUSTOMIZATION** on the start screen to pick a hat, shirt, shoes, gloves and an accessory. Your outfit is saved on your device and everyone in the lobby sees it. Bots wear random outfits.
 
+**Tutorial:** press **TUTORIAL** on the start screen to play alone on a separate row of rooftops. Glowing signs teach the basics (moving, running, jumping, double jumping, a big running jump, shooting, upgrades, the knife and abilities). If you fall you come back at the last roof you reached. The weapons range has training dummies that don't move or die and show your average **damage per second** and **knockback per second** over their heads. Stand on the green pad for upgrade cards, or the grey pad to reset your upgrades. The red pad starts a **duel**: you pick 5 upgrades, a bot gets 5 random ones, and you fight 1 on 1 in an arena after a 3-second countdown. Nobody else is in the tutorial and no other bots spawn. Press Esc and click **EXIT TUTORIAL** to go back to the menu.
+
+**Chat and emotes:** press **Enter** (or **T**) to type a message (up to 80 characters). It shows in a speech bubble above your head and in the chat list at the top left. Bots sometimes talk too. Press **B** for the emote menu: Wave, Salute, Point, Clap, Cheer, Shrug, Facepalm and Laugh play once; the Disco, Robot, Chicken and Twirl dances loop until you move, jump or shoot. While you emote, the camera swings around to show you, and the mouse turns it.
+
+**The map:** the gaps between buildings vary from a short hop to a running double jump, and roof heights differ by up to about 19 m. Where one roof is much higher than its neighbour there are crate stairs to climb.
+
 **No install, no codes.** Open the page and you are in the one public lobby with everyone else.
 
 ## Controls
@@ -60,10 +66,12 @@ Wave Master, Sword Saint, Double Crescent and more add extra waves to any knife.
 | C | ground-pound in mid-air (needs a slam upgrade) |
 | F | put the gun on your back and draw the knife, or back to the gun (needs a knife upgrade); click swings the knife |
 | Tab | scoreboard |
+| Enter / T | chat |
+| B | emote menu (then 1 – 9, 0, -, = or click) |
 
 ## On phones and tablets
 
-Touch controls appear automatically: drag on the left side to move, drag on the right side to look, and use the buttons for fire, zoom, jump, run, reload and abilities. Play in landscape. Pick **Low** graphics on older phones.
+Touch controls appear automatically: drag on the left side to move, drag on the right side to look, and use the buttons for fire, zoom, jump, run, reload and abilities. The speech-bubble button on the left opens the chat and the smiley button opens the emotes. Play in landscape. Pick **Low** graphics on older phones.
 
 The game lowers its resolution by itself when the frame rate drops, so it stays smooth.
 
@@ -119,7 +127,9 @@ Then open http://localhost:8000 (open it in 2 tabs to test multiplayer).
 - `js/world.js`: procedural city (same seed for everyone) and collision
 - `js/fx.js`: particles, explosions, debris, lights, lightning, black holes
 - `js/avatar.js`: square-body, round-head characters holding the gun with both hands, and the gun/knife switch animations
-- `js/knives.js`: the 13 knives: their looks and special attacks
+- `js/knives.js`: the knives: their looks and special attacks
+- `js/tutorial.js`: the tutorial rooftops, glowing signs, pads and duel arena
+- `js/emotes.js`: the emote list and their poses
 - `js/cosmetics.js`: hats, shirts, shoes, gloves and accessories for the CUSTOMIZATION menu
 - `manifest.webmanifest`, `sw.js`, `icons/`: what makes the game installable (app info, offline cache, app icons)
 - `js/upgrades.js`: all 940 upgrades and the stat system

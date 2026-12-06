@@ -6,6 +6,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { applyOutfit, gloveColor, shirtColor } from './cosmetics.js';
 import { makeKnifeModel, animateKnife, GRIPS, KNIVES } from './knives.js';
+import { poseEmote } from './emotes.js';
 
 const geoCache = {};
 const G = (k, f) => geoCache[k] || (geoCache[k] = f());
@@ -523,6 +524,34 @@ function haloTexture() {
   return haloTex;
 }
 
+// speech bubble texture for chat messages
+function drawBubble(cv, text) {
+  const g = cv.getContext('2d');
+  g.clearRect(0, 0, cv.width, cv.height);
+  g.font = '600 34px Rubik, Arial, sans-serif';
+  const words = String(text).split(' '), lines = [];
+  let cur = '';
+  for (const w0 of words) {
+    let w = w0;
+    while (g.measureText(w).width > 440) { // very long word: cut it
+      let n = w.length; while (n > 1 && g.measureText(w.slice(0, n)).width > 440) n--;
+      if (cur) { lines.push(cur); cur = ''; }
+      lines.push(w.slice(0, n)); w = w.slice(n);
+    }
+    const t = cur ? cur + ' ' + w : w;
+    if (g.measureText(t).width > 440 && cur) { lines.push(cur); cur = w; } else cur = t;
+  }
+  if (cur) lines.push(cur);
+  if (lines.length > 3) { lines.length = 3; lines[2] = lines[2].replace(/.{0,2}$/, '…'); }
+  const wMax = Math.max(...lines.map((l) => g.measureText(l).width)) + 44, h = lines.length * 40 + 26;
+  const x0 = (cv.width - wMax) / 2, y0 = cv.height - h - 22;
+  g.fillStyle = 'rgba(255,255,255,.94)'; g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 4;
+  g.beginPath(); g.roundRect(x0, y0, wMax, h, 22); g.fill(); g.stroke();
+  g.beginPath(); g.moveTo(cv.width / 2 - 14, y0 + h - 1); g.lineTo(cv.width / 2, y0 + h + 18); g.lineTo(cv.width / 2 + 14, y0 + h - 1); g.fill();
+  g.fillStyle = '#16121f'; g.textAlign = 'center'; g.textBaseline = 'top';
+  lines.forEach((l, i) => g.fillText(l, cv.width / 2, y0 + 14 + i * 40));
+}
+
 export class Avatar {
   constructor(scene, color, name, isLocal = false) {
     this.scene = scene;
@@ -615,6 +644,14 @@ export class Avatar {
     this.label.scale.set(2.3, 0.65, 1); this.label.position.y = 2.55;
     this.label.renderOrder = 10;
     if (!isLocal) this.root.add(this.label);
+    // chat bubble (your own one rides on your hidden body, so you only see it in the emote camera)
+    this.bubbleCanvas = document.createElement('canvas'); this.bubbleCanvas.width = 512; this.bubbleCanvas.height = 192;
+    this.bubbleTex = new THREE.CanvasTexture(this.bubbleCanvas); this.bubbleTex.colorSpace = THREE.SRGBColorSpace;
+    this.bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.bubbleTex, transparent: true, depthWrite: false, depthTest: false }));
+    this.bubble.scale.set(isLocal ? 2.5 : 3.6, isLocal ? 0.94 : 1.35, 1); this.bubble.position.y = isLocal ? 2.85 : 3.35; this.bubble.renderOrder = 11; this.bubble.visible = false;
+    (isLocal ? this.inner : this.root).add(this.bubble);
+    this.bubbleT = 0;
+    this.emote = -1; this.emoteT = 0;
     this.name = name; this.color = color; this.hp = 100; this.maxHp = 100; this.tag = '';
     this.drawLabel();
     this.phase = 0; this.kick = 0; this.scale = 1; this.airT = 0;
@@ -679,7 +716,9 @@ export class Avatar {
     if (on) { this.torso.add(this.gun); this.gun.position.set(0.02, 0.05, 0.62); this.gun.rotation.set(X, X, 0.65); }
     else { this.upper.add(this.gun); this.gun.rotation.set(0, 0, 0); }
   }
-  setScale(s) { this.scale = s; this.inner.scale.setScalar(s); this.label.position.y = 2.55 * s; this.orbGroup.position.y = 1.1 * s; }
+  setScale(s) { this.scale = s; this.inner.scale.setScalar(s); this.label.position.y = 2.55 * s; this.orbGroup.position.y = 1.1 * s; if (!this.isLocal) this.bubble.position.y = 3.35 * s; }
+  say(text) { drawBubble(this.bubbleCanvas, text); this.bubbleTex.needsUpdate = true; this.bubbleT = 6; this.bubble.visible = true; }
+  setEmote(i) { if (i === this.emote) return; this.emote = i; this.emoteT = 0; }
   setVisible(v) { this.root.visible = v; }
   setOrbs(n) {
     while (this.orbs.length < n) {
@@ -715,7 +754,9 @@ export class Avatar {
       this.torso.rotation.x *= 0.9;
     }
     this.head.position.y = this.torso.position.y + 0.78;
-    this.head.rotation.x = s.pitch * 0.45;
+    this.head.rotation.set(s.pitch * 0.45, 0, 0); this.head.position.z = 0;
+    this.torso.rotation.y = this.torso.rotation.z = 0;
+    this.upper.rotation.y = this.upper.rotation.z = 0;
     this.upper.position.y = this.torso.position.y + 0.27;
     this.upper.rotation.x = s.pitch;
     this.kick = Math.max(0, this.kick - dt * 1.6);
@@ -744,7 +785,17 @@ export class Avatar {
     }
     // the scythe swing spins the whole body around once
     this.inner.rotation.y = KNIVES[this.kind].spin && this.swipeT > 0 ? this.swipeDir * K.s * Math.PI * 2 : 0;
+    if (this.emote >= 0) { // emotes: rifle on the back, hands free
+      this.emoteT += dt;
+      this.holster(true); this.gun.visible = true; r.visible = false;
+      poseEmote(this, this.emote, this.emoteT);
+    }
     this.poseArms();
+    if (this.bubbleT > 0) {
+      this.bubbleT -= dt;
+      this.bubble.material.opacity = Math.min(1, this.bubbleT / 0.5);
+      if (this.bubbleT <= 0) this.bubble.visible = false;
+    }
     this.shield.visible = !!s.shield;
     if (s.shield) this.shield.material.opacity = 0.12 + Math.sin(performance.now() * 0.012) * 0.06;
     // orbs
