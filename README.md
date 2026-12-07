@@ -48,6 +48,8 @@ Wave Master, Sword Saint, Double Crescent and more add extra waves to any knife.
 
 **The map:** the gaps between buildings vary from a short hop to a running double jump, and roof heights differ by up to about 19 m. Where one roof is much higher than its neighbour there are crate stairs to climb.
 
+**Loading screen and performance:** while the game loads, tracer bullets fly across the screen and explode behind a glowing LOADING sign. Every shader is compiled behind that screen (on first load, and again when you press PLAY or TUTORIAL), so the game no longer stutters the first time an explosion or effect shows up mid-fight. If the game runs slowly it first lowers the resolution a little, and if it is still well under 30 fps it switches Graphics to Medium and then Low by itself and remembers that (you can change it back in the menu).
+
 **No install, no codes.** Open the page and you are in the one public lobby with everyone else.
 
 ## Controls
@@ -130,6 +132,7 @@ Then open http://localhost:8000 (open it in 2 tabs to test multiplayer).
 - `js/knives.js`: the knives: their looks and special attacks
 - `js/tutorial.js`: the tutorial rooftops, glowing signs, pads and duel arena
 - `js/emotes.js`: the emote list and their poses
+- `js/loader.js`: the loading screen (bullets, explosions and the LOADING sign)
 - `js/cosmetics.js`: hats, shirts, shoes, gloves and accessories for the CUSTOMIZATION menu
 - `manifest.webmanifest`, `sw.js`, `icons/`: what makes the game installable (app info, offline cache, app icons)
 - `js/upgrades.js`: all 940 upgrades and the stat system

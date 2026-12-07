@@ -42,6 +42,10 @@ renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// Don't stop and wait for every shader to finish compiling just to read its error log: that wait is what
+// made the game hitch the first time an explosion, a new gun effect or a new player showed up.
+renderer.debug.checkShaderErrors = false;
+const Loader = window.Loader || { active: false, show() {}, set() {}, hide() {} };
 
 const scene = new THREE.Scene();
 THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth;\n varying float vFogY;\n#endif';
@@ -74,6 +78,7 @@ const skyMat = new THREE.ShaderMaterial({
   float n2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
     return mix(mix(h2(i),h2(i+vec2(1,0)),f.x), mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x), f.y); }
   float fbm(vec2 p){ float v=0.0, a=0.5; for(int i=0;i<5;i++){ v+=a*n2(p); p=p*2.03+vec2(1.7,9.2); a*=0.5; } return v; }
+  float fbm3(vec2 p){ float v=0.0, a=0.5; for(int i=0;i<3;i++){ v+=a*n2(p); p=p*2.03+vec2(1.7,9.2); a*=0.5; } return v + 0.0625; }
   void main(){
     vec3 d = normalize(vDir); float h = d.y;
     vec3 top = vec3(0.09,0.26,0.72), mid = vec3(0.42,0.62,0.92);
@@ -82,7 +87,7 @@ const skyMat = new THREE.ShaderMaterial({
     if (h > 0.0) {
       vec2 uv = d.xz / (h + 0.08) * 1.1 + vec2(uTime * 0.006, uTime * 0.003);
       float c = smoothstep(0.48, 0.78, fbm(uv));
-      float shade = smoothstep(0.45, 0.85, fbm(uv + sunDir.xz * 0.12));      // thicker toward the sun = darker belly
+      float shade = smoothstep(0.45, 0.85, fbm3(uv + sunDir.xz * 0.12));      // thicker toward the sun = darker belly
       vec3 cc = mix(vec3(1.0, 0.99, 0.97), vec3(0.62, 0.68, 0.78), shade * 0.75);
       cc += vec3(1.0, 0.9, 0.75) * pow(s, 6.0) * 0.5 * (1.0 - shade);        // silver lining near the sun
       col = mix(col, cc, c * smoothstep(0.0, 0.22, h) * 0.92);
@@ -491,20 +496,37 @@ function applyQuality() {
   fx.q = quality === 'low' ? 0.45 : quality === 'medium' ? 0.75 : 1;
   fx.setLightCount(quality === 'high' ? 3 : quality === 'medium' ? 1 : 0);
 }
-let frameMs = 16.7, resT = 0, goodChecks = 0;
+let frameMs = 16.7, resT = 0, goodChecks = 0, slowChecks = 0;
 function adaptResolution(rawMs, dt) {
+  if (Loader.active || document.hidden) { resT = 0; return; } // loading hitches are not "this PC is slow"
   frameMs += (Math.min(rawMs, 100) - frameMs) * 0.05;
   resT += dt;
   if (resT < 1.2) return;
   resT = 0;
-  if (frameMs > 21 && resScale > 0.75) { resScale = Math.max(0.75, resScale - 0.05); goodChecks = 0; setPR(); }
-  else if (frameMs < 17.8) { if (++goodChecks >= 4 && resScale < 1) { resScale = Math.min(1, resScale + 0.05); goodChecks = 0; setPR(); } }
+  if (frameMs > 21 && resScale > 0.71) { resScale = Math.max(0.7, resScale - 0.05); goodChecks = 0; slowChecks = 0; setPR(); return; }
+  // still slow at the lowest resolution: step the quality down (High -> Medium -> Low) and remember it
+  // (only when well under 30 fps, so a screen or battery saver that caps the game at 30 fps does not count)
+  if (frameMs > 36 && resScale < 0.71 && quality !== 'low') {
+    if (++slowChecks >= 3) {
+      slowChecks = 0;
+      quality = quality === 'high' ? 'medium' : 'low';
+      $('quality').value = quality;
+      try { const p = JSON.parse(localStorage.getItem('bc_profile') || '{}'); p.quality = quality; localStorage.setItem('bc_profile', JSON.stringify(p)); } catch (e) {}
+      applyQuality();
+      frameMs = 16.7; goodChecks = 0;
+      addChatLine('', '#9ca3af', 'Graphics set to ' + quality.toUpperCase() + ' to keep the game smooth (change it in the menu)');
+    }
+    return;
+  }
+  slowChecks = 0;
+  if (frameMs < 17.8) { if (++goodChecks >= 4 && resScale < 1) { resScale = Math.min(1, resScale + 0.05); goodChecks = 0; setPR(); } }
   else goodChecks = 0;
 }
 
 let netStarted = false;
 function startGame(tutorial = false) {
   if (inGame) return;
+  Loader.show(tutorial ? 'TUTORIAL' : 'LOADING', tutorial ? 'Building the training roofs' : 'Joining the rooftops');
   sfx.init();
   closeWardrobe();
   me.name = ($('nameInput').value.trim() || me.name).slice(0, 16);
@@ -525,6 +547,25 @@ function startGame(tutorial = false) {
     try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.then?.(() => screen.orientation?.lock?.('landscape')?.catch?.(() => {}))?.catch?.(() => {}); } catch (e) {}
   } else canvas.requestPointerLock()?.catch?.(() => {});
   renderOwned();
+  Loader.set(0.5, 'Warming up shaders');
+  warmUp().then(() => Loader.hide(1100));
+}
+
+// Compile every shader in the scene now, behind the loading screen, instead of the first time something
+// appears in the middle of a fight. Hidden things (explosion flashes, rings, effects waiting in a pool) count too.
+let warming = null;
+function warmUp() {
+  if (warming) return warming;
+  warming = (async () => {
+    try {
+      camera.updateMatrixWorld();
+      if (renderer.compileAsync) { await renderer.compileAsync(scene, camera); await renderer.compileAsync(vm.scene, camera); }
+      else { renderer.compile(scene, camera); renderer.compile(vm.scene, camera); }
+    } catch (e) {}
+    // a couple of real frames also builds the shadow, bloom and post-processing shaders
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  })().finally(() => { warming = null; });
+  return warming;
 }
 
 // ---------------------------------------------------------------- spawning & stats
@@ -2938,5 +2979,9 @@ function frame(t) {
 }
 
 buildMenu();
-window.__game = { net, setLook: (e, m) => { e.avatar.setLook(m); if (e === me) vm.setLook(m); }, setBodyLook: (e, m) => e.avatar.setBodyLook(m), setAim: (v) => { aiming = v; }, fire: () => shoot(me, muzzlePos(me), aimDirFromMuzzle()), holeMesh, caseMesh, vm, me, bots, others, bullets, shoot, onKill, pickUpgrade, applyStats, explodeAt, throwGun, killEntity, UPGRADES, toggleKnife, knifeSwipe, waves, fx, mines, receiveHit, startReload, world, startEmote, sendChat, get tut() { return tut; } };
+window.__game = { renderer, scene, warmUp, net, setLook: (e, m) => { e.avatar.setLook(m); if (e === me) vm.setLook(m); }, setBodyLook: (e, m) => e.avatar.setBodyLook(m), setAim: (v) => { aiming = v; }, fire: () => shoot(me, muzzlePos(me), aimDirFromMuzzle()), holeMesh, caseMesh, vm, me, bots, others, bullets, shoot, onKill, pickUpgrade, applyStats, explodeAt, throwGun, killEntity, UPGRADES, toggleKnife, knifeSwipe, waves, fx, mines, receiveHit, startReload, world, startEmote, sendChat, get tut() { return tut; } };
 requestAnimationFrame(frame);
+// first load: build the shaders while the loading screen is still up, then show the menu
+applyQuality(); // so the menu already uses the shaders the match will use
+Loader.set(0.6, 'Warming up shaders');
+requestAnimationFrame(() => warmUp().then(() => Loader.hide(1200)));

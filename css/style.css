@@ -290,3 +290,25 @@ body.touch .emGrid { grid-template-columns: repeat(4, 84px); gap: 6px; }
 body.touch .em { padding: 9px 4px 8px; font-size: 12px; }
 body.touch .em kbd { display: none; }
 body.touch #tutExit { top: 8px; left: auto; right: 130px; transform: none; font-size: 11px; padding: 6px 10px; }
+
+/* ---------------- loading screen ---------------- */
+#loader { position: fixed; inset: 0; z-index: 100; background: #0b0614; display: flex; align-items: center; justify-content: center; transition: opacity .4s ease, transform .4s ease; }
+#loader.out { opacity: 0; transform: scale(1.06); pointer-events: none; }
+#loaderFx { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ldSign { position: relative; padding: 26px 46px 22px; border-radius: 18px; text-align: center; background: rgba(12, 6, 26, .78); border: 3px solid #ff2bd6;
+  box-shadow: 0 0 18px #ff2bd6, 0 0 50px rgba(255, 43, 214, .45), inset 0 0 22px rgba(255, 43, 214, .35); backdrop-filter: blur(3px); animation: ldSway 3.2s ease-in-out infinite; }
+.ldSign::before, .ldSign::after { content: ''; position: absolute; top: 9px; width: 9px; height: 9px; border-radius: 50%; background: #c9c3d6; box-shadow: inset -2px -2px 0 #6b6480; }
+.ldSign::before { left: 10px; } .ldSign::after { right: 10px; }
+.ldBrand { font-family: 'Russo One', sans-serif; font-size: 15px; letter-spacing: 5px; color: #fff; opacity: .85; text-shadow: 0 0 10px #00f0ff; }
+.ldBrand b { color: #ff2bd6; text-shadow: 0 0 10px #ff2bd6; font-weight: 400; }
+.ldTitle { font-family: 'Russo One', sans-serif; font-size: 62px; letter-spacing: 8px; margin: 6px 0 14px; color: #eaffff;
+  text-shadow: 0 0 8px #fff, 0 0 22px #00f0ff, 0 0 48px #00a0ff, 0 0 90px #00a0ff; animation: ldFlicker 3.6s infinite; }
+.ldTitle::after { content: ''; display: inline-block; width: 1.2em; text-align: left; animation: ldDots 1.2s steps(4) infinite; }
+.ldBar { width: min(380px, 70vw); height: 12px; margin: 0 auto; border-radius: 8px; background: rgba(255, 255, 255, .08); border: 1px solid rgba(0, 240, 255, .5); overflow: hidden; box-shadow: 0 0 12px rgba(0, 240, 255, .35); }
+.ldBar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #00f0ff, #ff2bd6, #ffd23f); box-shadow: 0 0 14px #ff2bd6; }
+.ldStatus { margin-top: 10px; font-size: 14px; letter-spacing: 1px; opacity: .75; min-height: 18px; }
+@keyframes ldDots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
+@keyframes ldFlicker { 0%, 18%, 22%, 62%, 64%, 100% { opacity: 1; } 20%, 63% { opacity: .35; } }
+@keyframes ldSway { 0%, 100% { transform: rotate(-1.2deg); } 50% { transform: rotate(1.2deg); } }
+@media (max-width: 600px), (max-height: 480px) { .ldTitle { font-size: 38px; letter-spacing: 5px; } .ldSign { padding: 20px 26px 16px; } }
+@media (prefers-reduced-motion: reduce) { .ldSign, .ldTitle { animation: none; } }

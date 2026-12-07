@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script defer src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script type="importmap">
   {
     "imports": {
@@ -28,6 +28,16 @@
 </head>
 <body>
   <canvas id="game"></canvas>
+  <div id="loader">
+    <canvas id="loaderFx"></canvas>
+    <div class="ldSign">
+      <div class="ldBrand">BULLET <b>CHANGE</b></div>
+      <div class="ldTitle">LOADING</div>
+      <div class="ldBar"><i></i></div>
+      <div class="ldStatus"></div>
+    </div>
+  </div>
+  <script src="js/loader.js"></script>
 
   <!-- ================= HUD ================= -->
   <div id="hud" class="hidden">
