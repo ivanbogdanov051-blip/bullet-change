@@ -1,6 +1,8 @@
 // ============================================================
 //  BULLET CHANGE — rooftop free-for-all
 // ============================================================
+import { DEMO } from './demo-clock.js'; // first: in a video recording it fixes the random seed and the clock
+import { installDemo } from './demo.js'; // (registers IUArenaDemo right away when recording)
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -21,6 +23,7 @@ import { KNIVES, knifeKind, waveSpec, SHARD_WAVE } from './knives.js';
 import { arcQuat } from './fx.js';
 import { EMOTES, EMOTE_KEYS, EMOTE_LABELS } from './emotes.js';
 import { buildTutorial } from './tutorial.js';
+import { loadProfile, saveProfile } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -46,6 +49,8 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 // made the game hitch the first time an explosion, a new gun effect or a new player showed up.
 renderer.debug.checkShaderErrors = false;
 const Loader = window.Loader || { active: false, show() {}, set() {}, hide() {} };
+// IU Arena build (tools/build-arena.mjs defines __ARENA__): same game, different start-up, see warmUp()
+const ARENA_BUILD = typeof __ARENA__ !== 'undefined' && __ARENA__ === true;
 
 const scene = new THREE.Scene();
 THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth;\n varying float vFogY;\n#endif';
@@ -222,7 +227,9 @@ function makeEntity(id, name, color, isBot = false) {
 }
 function brighten(c) { return '#' + new THREE.Color(c).lerp(new THREE.Color('#ffffff'), 0.35).getHexString(); }
 
-const saved = JSON.parse(localStorage.getItem('bc_profile') || '{}');
+// saved profile: localStorage on the website, IUArena.storage ("progress.v1") in IU Arena
+const loadedProfile = DEMO ? {} : loadProfile(); // a recording neither reads nor writes the player's profile
+const saved = typeof loadedProfile.then === 'function' ? {} : loadedProfile;
 const me = makeEntity('p' + Math.random().toString(36).slice(2, 10), saved.name || 'Player' + ((Math.random() * 900 + 100) | 0), saved.color || COLORS[(Math.random() * 8) | 0]);
 me.avatar.inner.visible = false; // first person: hide own body (others still see it)
 me.outfit = saved.outfit | 0; me.avatar.setOutfit(me.outfit); vm.setOutfit(me.outfit);
@@ -379,7 +386,7 @@ function buildMenu() {
   COLORS.forEach((c) => {
     const d = document.createElement('div');
     d.className = 'swatch' + (c === me.color ? ' on' : '');
-    d.style.background = c;
+    d.style.background = c; d.dataset.c = c;
     d.onclick = () => { me.color = c; sw.querySelectorAll('.swatch').forEach((x) => x.classList.remove('on')); d.classList.add('on'); drawPreview(); };
     sw.appendChild(d);
   });
@@ -406,10 +413,7 @@ function buildMenu() {
 }
 // ---------------------------------------------------------------- customization (wardrobe)
 let ward = null;
-function saveOutfit() {
-  const p = JSON.parse(localStorage.getItem('bc_profile') || '{}');
-  p.outfit = me.outfit; localStorage.setItem('bc_profile', JSON.stringify(p));
-}
+function saveOutfit() { saveProfile({ outfit: me.outfit }); }
 function setMyOutfit(code) {
   me.outfit = code;
   me.avatar.setOutfit(code); vm.setOutfit(code);
@@ -480,7 +484,7 @@ function setPR() {
   renderer.setPixelRatio(pr); composer.setPixelRatio(pr); onResize();
 }
 function applyQuality() {
-  const dpr = devicePixelRatio || 1;
+  const dpr = DEMO ? 1 : devicePixelRatio || 1;
   basePR = quality === 'high' ? Math.min(dpr, touchMode ? 1.5 : 2) : quality === 'medium' ? Math.min(dpr, 1.25) : Math.min(dpr, 1);
   resScale = 1;
   renderer.setPixelRatio(basePR); composer.setPixelRatio(basePR); onResize();
@@ -498,7 +502,7 @@ function applyQuality() {
 }
 let frameMs = 16.7, resT = 0, goodChecks = 0, slowChecks = 0;
 function adaptResolution(rawMs, dt) {
-  if (Loader.active || document.hidden) { resT = 0; return; } // loading hitches are not "this PC is slow"
+  if (DEMO || Loader.active || document.hidden) { resT = 0; return; } // loading hitches are not "this PC is slow"
   frameMs += (Math.min(rawMs, 100) - frameMs) * 0.05;
   resT += dt;
   if (resT < 1.2) return;
@@ -511,7 +515,7 @@ function adaptResolution(rawMs, dt) {
       slowChecks = 0;
       quality = quality === 'high' ? 'medium' : 'low';
       $('quality').value = quality;
-      try { const p = JSON.parse(localStorage.getItem('bc_profile') || '{}'); p.quality = quality; localStorage.setItem('bc_profile', JSON.stringify(p)); } catch (e) {}
+      saveProfile({ quality });
       applyQuality();
       frameMs = 16.7; goodChecks = 0;
       addChatLine('', '#9ca3af', 'Graphics set to ' + quality.toUpperCase() + ' to keep the game smooth (change it in the menu)');
@@ -532,7 +536,7 @@ function startGame(tutorial = false) {
   me.name = ($('nameInput').value.trim() || me.name).slice(0, 16);
   quality = $('quality').value;
   sens = parseFloat($('sens').value) || 1;
-  localStorage.setItem('bc_profile', JSON.stringify({ name: me.name, color: me.color, quality, sens, outfit: me.outfit }));
+  saveProfile({ name: me.name, color: me.color, quality, sens, outfit: me.outfit });
   me.avatar.setColor(me.color); me.avatar.setInfo(me.name, me.hp, me.stats.maxHp); vm.setColor(me.color);
   me.bulletColor = brighten(me.color);
   applyQuality();
@@ -554,18 +558,53 @@ function startGame(tutorial = false) {
 // Compile every shader in the scene now, behind the loading screen, instead of the first time something
 // appears in the middle of a fight. Hidden things (explosion flashes, rings, effects waiting in a pool) count too.
 let warming = null;
+// Arena build: the 3D view is first drawn once its shaders are built, so a slow GPU never freezes the menu
+let shown3D = !ARENA_BUILD;
 function warmUp() {
   if (warming) return warming;
   warming = (async () => {
     try {
       camera.updateMatrixWorld();
-      if (renderer.compileAsync) { await renderer.compileAsync(scene, camera); await renderer.compileAsync(vm.scene, camera); }
+      if (ARENA_BUILD || DEMO) await compileStepByStep(); // (a recording needs the same number of steps every time)
+      else if (renderer.compileAsync) { await renderer.compileAsync(scene, camera); await renderer.compileAsync(vm.scene, camera); }
       else { renderer.compile(scene, camera); renderer.compile(vm.scene, camera); }
     } catch (e) {}
+    shown3D = true;
     // a couple of real frames also builds the shadow, bloom and post-processing shaders
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   })().finally(() => { warming = null; });
   return warming;
+}
+// The same shaders as renderer.compile(), built one program at a time with a pause after each one, so the page
+// keeps answering clicks and taps meanwhile (GPUs without parallel shader compiling otherwise stall for seconds).
+async function compileStepByStep() {
+  const gl = renderer.getContext(), done = new Set(renderer.info.programs), keys = new Set();
+  const settle = async () => {
+    for (const p of renderer.info.programs) {
+      if (done.has(p)) continue;
+      done.add(p);
+      gl.getProgramParameter(p.program, gl.LINK_STATUS); // waits for this one program only
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  };
+  for (const sc of [scene, vm.scene]) {
+    const list = [];
+    sc.traverse((o) => { if (o.material) list.push(o); });
+    for (const o of list) {
+      const g = o.geometry, mats = Array.isArray(o.material) ? o.material : [o.material];
+      const key = mats.map((m) => m.uuid).join() + o.type + (g ? Object.keys(g.attributes).join() + Object.keys(g.morphAttributes).join() : '') + (o.instanceColor ? 1 : 0);
+      if (keys.has(key)) continue;
+      keys.add(key);
+      renderer.compile(o, camera, sc);
+      await settle();
+    }
+  }
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
+  for (const pass of composer.passes) for (const v of Object.values(pass)) for (const m of [].concat(v)) {
+    if (!m || !m.isMaterial) continue;
+    quad.material = m; renderer.compile(quad, camera); await settle();
+  }
+  quad.geometry.dispose();
 }
 
 // ---------------------------------------------------------------- spawning & stats
@@ -2072,6 +2111,7 @@ function updateMe(dt) {
 // ---------------------------------------------------------------- bots (run by the host)
 let botTimer = 0;
 function manageBots(dt) {
+  if (DEMO) return; // the demo places its own bots
   botTimer -= dt;
   if (botTimer > 0) return;
   botTimer = 2;
@@ -2813,7 +2853,7 @@ function updateDummies(dt) {
 
 // ---------------------------------------------------------------- chat
 let chatOpen = false, lastChatT = 0;
-const BOT_KILL_LINES = ['gg', 'ez', 'nice try!', 'oops, sorry', 'get off my roof!', 'pew pew', 'skill issue?', 'better luck next time'];
+const BOT_KILL_LINES = ['gg', 'good fight!', 'nice try!', 'oops, sorry', 'get off my roof!', 'pew pew', 'close one!', 'better luck next time'];
 const BOT_DEATH_LINES = ['nice shot', 'gg', 'how?!', 'I lagged', 'rematch?', 'ouch', 'not fair!', 'wp'];
 const safeColor = (c) => (/^#[0-9a-f]{3,8}$/i.test(c) ? c : '#ffffff');
 function setupChat() {
@@ -2900,12 +2940,13 @@ function startEmote(e, i) {
 
 // ---------------------------------------------------------------- loop
 function onResize() {
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
-  composer.setSize(innerWidth, innerHeight);
-  bloom.resolution.set(innerWidth, innerHeight);
+  const W = DEMO ? 1280 : innerWidth, H = DEMO ? 720 : innerHeight; // a recording is always 1280x720
+  camera.aspect = W / H; camera.updateProjectionMatrix();
+  renderer.setSize(W, H);
+  composer.setSize(W, H);
+  bloom.resolution.set(W, H);
   const pr = renderer.getPixelRatio();
-  fxaa.material.uniforms.resolution.value.set(1 / (innerWidth * pr), 1 / (innerHeight * pr));
+  fxaa.material.uniforms.resolution.value.set(1 / (W * pr), 1 / (H * pr));
 }
 addEventListener('resize', onResize);
 
@@ -2975,13 +3016,53 @@ function frame(t) {
     mmT -= dt;
     if (mmT <= 0 && !tut) { mmT = 1 / 20; drawMinimap(); }
   }
-  composer.render();
+  if (shown3D) composer.render();
 }
 
 buildMenu();
 window.__game = { renderer, scene, warmUp, net, setLook: (e, m) => { e.avatar.setLook(m); if (e === me) vm.setLook(m); }, setBodyLook: (e, m) => e.avatar.setBodyLook(m), setAim: (v) => { aiming = v; }, fire: () => shoot(me, muzzlePos(me), aimDirFromMuzzle()), holeMesh, caseMesh, vm, me, bots, others, bullets, shoot, onKill, pickUpgrade, applyStats, explodeAt, throwGun, killEntity, UPGRADES, toggleKnife, knifeSwipe, waves, fx, mines, receiveHit, startReload, world, startEmote, sendChat, get tut() { return tut; } };
+// IUArena.storage may answer later: put the saved profile on the menu once it arrives (unless a game already started)
+const profileReady = Promise.resolve(loadedProfile).then((p) => {
+  if (loadedProfile === p || inGame) return;
+  if (p.name) { me.name = p.name; $('nameInput').value = p.name; }
+  if (p.color) { me.color = p.color; $('swatches').querySelectorAll('.swatch').forEach((x) => x.classList.toggle('on', x.dataset.c === p.color)); drawPreview(); }
+  if (p.outfit !== undefined) { me.outfit = p.outfit; me.avatar.setOutfit(p.outfit); vm.setOutfit(p.outfit); if (ward) ward.av.setOutfit(p.outfit); }
+  if (p.quality) { quality = p.quality; $('quality').value = quality; applyQuality(); }
+  if (p.sens) { sens = p.sens; $('sens').value = sens; }
+}).catch(() => {});
 requestAnimationFrame(frame);
 // first load: build the shaders while the loading screen is still up, then show the menu
 applyQuality(); // so the menu already uses the shaders the match will use
-Loader.set(0.6, 'Warming up shaders');
-requestAnimationFrame(() => warmUp().then(() => Loader.hide(1200)));
+// IU Arena build: the menu is usable at once and the shaders build behind it; PLAY / TUTORIAL still show the
+// loading screen until they are ready (startGame waits for the same warm-up)
+if (ARENA_BUILD) { $('loader').classList.add('out'); Loader.hide(0); if (document.readyState === 'complete') warmUp(); else addEventListener('load', () => warmUp(), { once: true }); }
+else { Loader.set(0.6, 'Warming up shaders'); requestAnimationFrame(() => warmUp().then(() => Loader.hide(1200))); }
+
+// ---------------------------------------------------------------- IU Arena checks
+// Read-only views of the game plus calls into its normal functions (no shortcuts): screen, saved profile, network room.
+globalThis.IUArenaTest = {
+  state: () => (tut ? 'tutorial' : inGame ? (me.alive ? 'game' : 'dead') : ward && ward.open ? 'wardrobe' : 'menu'),
+  save: async () => { await profileReady; await saveProfile({ name: me.name, color: me.color, quality, sens, outfit: me.outfit }); return true; },
+  progress: async () => { await profileReady; return [me.outfit | 0, me.color, me.name].join('|'); },
+  join: () => (typeof net.join === 'function' ? net.join() : false),
+  send: () => (typeof net.sendNow === 'function' ? net.sendNow(stateMsg(me)) : false),
+  received: () => net.received || 0,
+};
+
+// ---------------------------------------------------------------- IU Arena demo (video recording only)
+if (DEMO) installDemo({
+  me, bots, world, camera, renderer, fx, UPGRADES, EMOTES, emoteCam,
+  applyStats, spawnEntity, addBot, removeBot, startEmote, toggleKnife, pickUpgrade, renderChoices, renderOwned, warmUp,
+  get shown3D() { return shown3D; },
+  begin() { // like PLAY, without network, saving, pointer lock or sound
+    me.name = 'You'; quality = 'high'; $('quality').value = quality; applyQuality();
+    $('menu').classList.add('hidden'); $('loader').classList.add('hidden'); $('hud').classList.remove('hidden');
+    inGame = true; locked = true; spawnEntity(me);
+  },
+  input(o) { // the keys and buttons a player would press this frame
+    for (const k of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space']) keys[k] = false;
+    if (o.w) keys.KeyW = true; if (o.a) keys.KeyA = true; if (o.s) keys.KeyS = true; if (o.d) keys.KeyD = true;
+    if (o.jump) { jumpPressed = true; keys.Space = true; }
+    sprintOn = !!o.run; mouseDown = !!o.fire;
+  },
+});

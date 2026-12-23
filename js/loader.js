@@ -151,7 +151,7 @@
 
   let target = 0, shown = 0, creepTo = 0.9, shownAt = performance.now(), hideT = 0, slowT = 0;
   function start() {
-    if (running) return;
+    if (running || globalThis.IUArenaRecording === true) return; // a video recording draws its own frames, no animation here
     running = true; last = performance.now();
     raf = requestAnimationFrame(tick);
   }

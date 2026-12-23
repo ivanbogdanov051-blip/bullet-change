@@ -1,0 +1,75 @@
+// ============================================================
+//  STORE: the player's profile (name, colour, outfit, graphics, mouse sensitivity).
+//  In IU Arena (globalThis.IUArena) it is saved in IUArena.storage under "progress.v1".
+//  Everywhere else (GitHub Pages, local) it stays in localStorage "bc_profile" as before.
+//  If neither works (for example a sandboxed page with no storage) it lives in memory for this visit.
+// ============================================================
+const iu = globalThis.IUArena;
+const IU_KEY = 'progress.v1';
+const LOCAL_KEY = 'bc_profile';
+const VERSION = 1;
+const memory = new Map();
+const QUALITIES = ['high', 'medium', 'low'];
+const listeners = { saved: [] };
+let profile = {};
+let lastRev = null;
+
+// keep only known fields with the right type and range
+export function cleanProfile(raw) {
+  const p = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return p;
+  if (typeof raw.name === 'string') {
+    const n = raw.name.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 16);
+    if (n) p.name = n;
+  }
+  if (typeof raw.color === 'string' && /^#[0-9a-f]{6}$/i.test(raw.color)) p.color = raw.color;
+  if (QUALITIES.includes(raw.quality)) p.quality = raw.quality;
+  if (typeof raw.sens === 'number' && Number.isFinite(raw.sens) && raw.sens >= 0.2 && raw.sens <= 3) p.sens = raw.sens;
+  if (Number.isInteger(raw.outfit) && raw.outfit >= 0 && raw.outfit < 2 ** 20) p.outfit = raw.outfit;
+  return p;
+}
+
+function parse(text, needVersion) {
+  if (typeof text !== 'string' || !text || text.length > 4096) return {};
+  try {
+    const raw = JSON.parse(text);
+    if (needVersion && (!raw || raw.v !== VERSION)) return {};
+    return cleanProfile(raw);
+  } catch (e) { return {}; }
+}
+
+function localGet() {
+  try { return localStorage.getItem(LOCAL_KEY); } catch (e) { return memory.get(LOCAL_KEY) ?? null; }
+}
+function localSet(text) {
+  try { localStorage.setItem(LOCAL_KEY, text); } catch (e) { memory.set(LOCAL_KEY, text); }
+}
+
+// Returns the saved profile right away, or a Promise of it when IUArena.storage answers later.
+export function loadProfile() {
+  if (iu && iu.storage) {
+    let v;
+    try { v = iu.storage.getItem(IU_KEY); } catch (e) { return (profile = {}); }
+    if (v && typeof v.then === 'function') return Promise.resolve(v).then((t) => (profile = parse(t, true)), () => (profile = {}));
+    return (profile = parse(v, true));
+  }
+  return (profile = parse(localGet(), false));
+}
+
+// Merge a change into the profile and save it. Returns a Promise that settles when the save went through.
+export function saveProfile(patch) {
+  profile = cleanProfile({ ...profile, ...patch });
+  if (iu && iu.storage) {
+    try { return Promise.resolve(iu.storage.setItem(IU_KEY, JSON.stringify({ v: VERSION, ...profile }))).catch(() => {}); } catch (e) { return Promise.resolve(); }
+  }
+  localSet(JSON.stringify(profile));
+  return Promise.resolve();
+}
+
+export const currentProfile = () => ({ ...profile });
+export const savedRev = () => lastRev;
+export function onSaved(fn) { listeners.saved.push(fn); }
+
+if (iu && typeof iu.on === 'function') {
+  try { iu.on('saved', (e) => { lastRev = e && e.rev !== undefined ? e.rev : lastRev; for (const fn of listeners.saved) fn(e); }); } catch (e) {}
+}

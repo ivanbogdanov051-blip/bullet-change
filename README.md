@@ -139,3 +139,19 @@ Then open http://localhost:8000 (open it in 2 tabs to test multiplayer).
 - `js/icons.js`: hand-drawn canvas icons for upgrades (no emoji)
 - `js/net.js`: PeerJS lobby, relay and host migration
 - `js/audio.js`: synthesized sound effects
+- `js/net-iu.js`: the same network interface over IU Arena rooms (used only in the Arena build)
+- `js/store.js`: profile saving (IU Arena storage key `progress.v1` in Arena, `localStorage` on the site)
+- `js/demo.js`, `js/demo-clock.js`: the trailer demo (only when `IUArenaRecording === true`; see `IU-VIDEO.md`)
+
+## IU Arena build
+
+The site (root `index.html`, GitHub Pages) stays as it is: ES modules, three.js from a CDN, PeerJS. The IU Arena package is a separate build of the same code in `arena/`:
+`arena/index.html`, `arena/style.css` (with local WOFF2 fonts in `arena/fonts/`, OFL licenses included) and one `arena/game.js` without imports. Multiplayer goes through IU rooms instead of PeerJS.
+
+```bash
+npm install
+npx playwright install chromium
+npm run build:arena          # rebuild arena/ after changing js/ or css/
+npm run test:arena           # build + launch, fonts offline, progress, network (local IU simulation), parity with the site, pointer lock
+node tools/record-demo.mjs --verify   # the trailer demo: two runs must give the same frames
+```
