@@ -13,6 +13,7 @@ const QUALITIES = ['high', 'medium', 'low'];
 const listeners = { saved: [] };
 let profile = {};
 let lastRev = null;
+let loading = null; // set while IUArena.storage has not answered yet
 
 // keep only known fields with the right type and range
 export function cleanProfile(raw) {
@@ -50,7 +51,10 @@ export function loadProfile() {
   if (iu && iu.storage) {
     let v;
     try { v = iu.storage.getItem(IU_KEY); } catch (e) { return (profile = {}); }
-    if (v && typeof v.then === 'function') return Promise.resolve(v).then((t) => (profile = parse(t, true)), () => (profile = {}));
+    if (v && typeof v.then === 'function') {
+      loading = Promise.resolve(v).then((t) => (profile = parse(t, true)), () => (profile = {})).finally(() => { loading = null; });
+      return loading;
+    }
     return (profile = parse(v, true));
   }
   return (profile = parse(localGet(), false));
@@ -58,6 +62,7 @@ export function loadProfile() {
 
 // Merge a change into the profile and save it. Returns a Promise that settles when the save went through.
 export function saveProfile(patch) {
+  if (loading) return loading.then(() => saveProfile(patch)); // never write over a profile we have not read yet
   profile = cleanProfile({ ...profile, ...patch });
   if (iu && iu.storage) {
     try { return Promise.resolve(iu.storage.setItem(IU_KEY, JSON.stringify({ v: VERSION, ...profile }))).catch(() => {}); } catch (e) { return Promise.resolve(); }

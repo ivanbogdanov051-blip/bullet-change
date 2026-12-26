@@ -337,16 +337,33 @@ export class World {
   // ---------- collision ----------
   addCollider(x0, y0, z0, x1, y1, z1) {
     const b = { mn: [Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1)], mx: [Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1)], s: 0 };
-    this.boxes.push(b);
-    const CS = this.CS;
-    for (let ix = Math.floor(b.mn[0] / CS); ix <= Math.floor(b.mx[0] / CS); ix++)
-      for (let iz = Math.floor(b.mn[2] / CS); iz <= Math.floor(b.mx[2] / CS); iz++) {
-        const k = (ix + 1000) * 4000 + (iz + 1000);
-        let l = this.grid.get(k);
-        if (!l) this.grid.set(k, (l = []));
-        l.push(b);
-      }
+    this.insertCollider(b);
     return b;
+  }
+  // the grid cells a box touches
+  cellsOf(b) {
+    const CS = this.CS, out = [];
+    for (let ix = Math.floor(b.mn[0] / CS); ix <= Math.floor(b.mx[0] / CS); ix++)
+      for (let iz = Math.floor(b.mn[2] / CS); iz <= Math.floor(b.mx[2] / CS); iz++) out.push((ix + 1000) * 4000 + (iz + 1000));
+    return out;
+  }
+  insertCollider(b) {
+    this.boxes.push(b);
+    for (const k of this.cellsOf(b)) {
+      let l = this.grid.get(k);
+      if (!l) this.grid.set(k, (l = []));
+      l.push(b);
+    }
+  }
+  removeColliders(list) {
+    const gone = new Set(list);
+    this.boxes = this.boxes.filter((b) => !gone.has(b));
+    for (const b of list) for (const k of this.cellsOf(b)) {
+      const l = this.grid.get(k);
+      if (!l) continue;
+      const left = l.filter((x) => !gone.has(x));
+      if (left.length) this.grid.set(k, left); else this.grid.delete(k);
+    }
   }
   query(x0, z0, x1, z1, out = this._q) {
     this.stamp++;

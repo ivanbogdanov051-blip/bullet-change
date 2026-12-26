@@ -23089,16 +23089,34 @@
     // ---------- collision ----------
     addCollider(x0, y0, z0, x1, y1, z1) {
       const b = { mn: [Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1)], mx: [Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1)], s: 0 };
-      this.boxes.push(b);
-      const CS = this.CS;
-      for (let ix = Math.floor(b.mn[0] / CS); ix <= Math.floor(b.mx[0] / CS); ix++)
-        for (let iz = Math.floor(b.mn[2] / CS); iz <= Math.floor(b.mx[2] / CS); iz++) {
-          const k = (ix + 1e3) * 4e3 + (iz + 1e3);
-          let l = this.grid.get(k);
-          if (!l) this.grid.set(k, l = []);
-          l.push(b);
-        }
+      this.insertCollider(b);
       return b;
+    }
+    // the grid cells a box touches
+    cellsOf(b) {
+      const CS = this.CS, out = [];
+      for (let ix = Math.floor(b.mn[0] / CS); ix <= Math.floor(b.mx[0] / CS); ix++)
+        for (let iz = Math.floor(b.mn[2] / CS); iz <= Math.floor(b.mx[2] / CS); iz++) out.push((ix + 1e3) * 4e3 + (iz + 1e3));
+      return out;
+    }
+    insertCollider(b) {
+      this.boxes.push(b);
+      for (const k of this.cellsOf(b)) {
+        let l = this.grid.get(k);
+        if (!l) this.grid.set(k, l = []);
+        l.push(b);
+      }
+    }
+    removeColliders(list) {
+      const gone = new Set(list);
+      this.boxes = this.boxes.filter((b) => !gone.has(b));
+      for (const b of list) for (const k of this.cellsOf(b)) {
+        const l = this.grid.get(k);
+        if (!l) continue;
+        const left = l.filter((x) => !gone.has(x));
+        if (left.length) this.grid.set(k, left);
+        else this.grid.delete(k);
+      }
     }
     query(x0, z0, x1, z1, out = this._q) {
       this.stamp++;
@@ -24185,6 +24203,22 @@ void main(){
       this.scene.add(halo);
       this.holes.push({ m, halo, p: pos.clone(), t: dur, dur, s: strength });
       this.light(pos, "#a06bff", 20, dur, 16);
+    }
+    // stop every effect that is still playing (leaving a round)
+    clear() {
+      for (const L of this.lights) L.t = 0;
+      for (const l of [this.rings, this.flashes, this.arcs]) for (const x of l) {
+        x.t = 0;
+        x.m.visible = false;
+      }
+      for (const l of [this.streaks, this.bolts, this.holes]) for (const x of l) x.t = 0;
+      for (const T of this.trails.values()) T.idle = Infinity;
+      this.dl.length = 0;
+      this.shake = 0;
+      this.update(0);
+      this.glow.n = this.smoke.n = 0;
+      this.glow.update(0);
+      this.smoke.update(0);
     }
     update(dt) {
       this.time += dt;
@@ -28968,6 +29002,8 @@ void main(){
     }
     dispose() {
       this.scene.remove(this.root);
+      this.labelTex.dispose();
+      this.bubbleTex.dispose();
     }
     update(dt, s) {
       this.root.position.copy(s.pos);
@@ -29148,19 +29184,21 @@ void main(){
     t.colorSpace = SRGBColorSpace;
     return t;
   }
-  function buildTutorial(world2, scene2) {
+  function buildTutorial(world2, mainScene) {
     const O = TUT_ORIGIN;
+    const scene2 = new Group(), boxes = [];
+    const collide = (...a2) => boxes.push(world2.addCollider(...a2));
     const sideGeos = [], roofGeos = [], props = { crate: [], dark: [], metal: [] };
     const mats = {
       crate: new MeshStandardMaterial({ color: 10123866, roughness: 0.8 }),
       dark: new MeshStandardMaterial({ color: 2303534, roughness: 0.5, metalness: 0.6 }),
       metal: new MeshStandardMaterial({ color: 10134192, roughness: 0.38, metalness: 0.85 })
     };
-    const box3 = (key, w, h, d, x, y, z, collide = true) => {
+    const box3 = (key, w, h, d, x, y, z, solid = true) => {
       const g = new BoxGeometry(w, h, d);
       g.translate(O.x + x, y, O.z + z);
       props[key].push(g);
-      if (collide) world2.addCollider(O.x + x - w / 2, y - h / 2, O.z + z - d / 2, O.x + x + w / 2, y + h / 2, O.z + z + d / 2);
+      if (solid) collide(O.x + x - w / 2, y - h / 2, O.z + z - d / 2, O.x + x + w / 2, y + h / 2, O.z + z + d / 2);
     };
     const plats = [];
     const plat = (name, x0, x1, z0, z1, y, spawn) => {
@@ -29168,7 +29206,7 @@ void main(){
       const g = new BoxGeometry(w, h, d);
       boxUV(g, w, h, d, 48, 8, Math.random(), Math.random());
       splitBox(g, cx, BOTTOM + h / 2, cz, sideGeos, roofGeos);
-      world2.addCollider(cx - w / 2, BOTTOM, cz - d / 2, cx + w / 2, y, cz + d / 2);
+      collide(cx - w / 2, BOTTOM, cz - d / 2, cx + w / 2, y, cz + d / 2);
       const ph = 0.55, pt = 0.4;
       box3("dark", w, ph, pt, (x0 + x1) / 2, y + ph / 2, z0 + pt / 2);
       box3("dark", w, ph, pt, (x0 + x1) / 2, y + ph / 2, z1 - pt / 2);
@@ -29194,7 +29232,7 @@ void main(){
     bridge(124, 130, 0, Y0 + 2);
     for (const [x, z, h] of [[168, -8, 2], [168, 9, 1], [177, 0, 2], [186, -9, 1], [186, 8, 2], [177, -14, 1], [177, 14, 1]]) {
       for (let k = 0; k < h; k++) box3("crate", 1.8, 2, 1.8, x, Y0 + 2 + 1 + k * 2, z, false);
-      world2.addCollider(O.x + x - 0.9, Y0 + 2, O.z + z - 0.9, O.x + x + 0.9, Y0 + 2 + h * 2, O.z + z + 0.9);
+      collide(O.x + x - 0.9, Y0 + 2, O.z + z - 0.9, O.x + x + 0.9, Y0 + 2 + h * 2, O.z + z + 0.9);
     }
     box3("dark", 0.5, 1.2, 7, 172, Y0 + 2.6, 0);
     box3("dark", 0.5, 1.2, 7, 182, Y0 + 2.6, 0);
@@ -29259,7 +29297,23 @@ void main(){
     const upPad = pad(80, -9, Y0 + 2, "#4ade80", "UPGRADE");
     const resetPad = pad(80, 9, Y0 + 2, "#94a3b8", "RESET");
     const duelPad = pad(141, 0, Y0 + 2, "#ff4d6d", "DUEL");
+    world2.removeColliders(boxes);
+    let shown = false;
     return {
+      show() {
+        if (shown) return;
+        shown = true;
+        mainScene.add(scene2);
+        for (const b of boxes) world2.insertCollider(b);
+        world2.roofs.push(P6);
+      },
+      hide() {
+        if (!shown) return;
+        shown = false;
+        mainScene.remove(scene2);
+        world2.removeColliders(boxes);
+        world2.roofs.splice(world2.roofs.indexOf(P6), 1);
+      },
       plats,
       checkpoints: [P0, P1, P22, P3, P4, P5],
       start: P0.spawn,
@@ -29285,6 +29339,7 @@ void main(){
   var listeners = { saved: [] };
   var profile = {};
   var lastRev = null;
+  var loading = null;
   function cleanProfile(raw) {
     const p = {};
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return p;
@@ -29330,12 +29385,18 @@ void main(){
       } catch (e) {
         return profile = {};
       }
-      if (v && typeof v.then === "function") return Promise.resolve(v).then((t) => profile = parse(t, true), () => profile = {});
+      if (v && typeof v.then === "function") {
+        loading = Promise.resolve(v).then((t) => profile = parse(t, true), () => profile = {}).finally(() => {
+          loading = null;
+        });
+        return loading;
+      }
       return profile = parse(v, true);
     }
     return profile = parse(localGet(), false);
   }
   function saveProfile(patch) {
+    if (loading) return loading.then(() => saveProfile(patch));
     profile = cleanProfile({ ...profile, ...patch });
     if (iu2 && iu2.storage) {
       try {
@@ -29539,72 +29600,67 @@ void main(){
   net.canHost = () => inGame && !document.hidden;
   var COLORS = ["#ff4d6d", "#ff9f1c", "#ffe600", "#4ade80", "#22d3ee", "#3b82f6", "#a855f7", "#f472b6", "#ffffff", "#94a3b8"];
   var BOT_NAMES = ["Botrick", "Cubey", "Sir Shootsalot", "Roofus", "Blocky McBlock", "Pew Pew Pete", "Ledge Lord", "Squarebert", "Captain Cube", "Gravity Gary"];
+  var roundState = () => ({
+    yaw: 0,
+    pitch: 0,
+    onGround: false,
+    coyote: 0,
+    hp: 100,
+    alive: false,
+    stamina: 100,
+    exhausted: false,
+    stamDelay: 0,
+    upgrades: [],
+    stats: computeStats([]),
+    jumpsUsed: 0,
+    ammo: 14,
+    reload: 0,
+    fireCd: 0,
+    dashCd: 0,
+    throwCd: 0,
+    gunAway: 0,
+    kills: 0,
+    deaths: 0,
+    streak: 0,
+    lastAttacker: null,
+    burn: null,
+    slow: null,
+    sprinting: false,
+    respawnT: 0,
+    spawnProt: 0,
+    slamming: false,
+    magShot: 0,
+    knifeCd: 0,
+    knifeOut: false,
+    swapT: 0,
+    knifeKind: 0,
+    swingDir: 1,
+    shieldHp: 0,
+    livesUsed: 0,
+    lifeKills: 0,
+    adrenT: 0,
+    revealT: 0,
+    cloaked: false,
+    shotN: 0,
+    auraT: 0,
+    trailT: 0,
+    strikeT: 4,
+    dashHitT: 0,
+    stompCd: 0,
+    sdT: 0,
+    orbCd: {},
+    scale: 1,
+    gliding: false,
+    pending: [],
+    moveSpeed: 0,
+    still: 0,
+    dashFov: 0,
+    emote: -1,
+    emoteLeft: 0,
+    calm: 0
+  });
   function makeEntity(id, name, color, isBot = false) {
-    const e = {
-      id,
-      name,
-      color,
-      isBot,
-      pos: new V3(),
-      vel: new V3(),
-      yaw: 0,
-      pitch: 0,
-      onGround: false,
-      coyote: 0,
-      hp: 100,
-      alive: false,
-      stamina: 100,
-      exhausted: false,
-      stamDelay: 0,
-      upgrades: [],
-      stats: computeStats([]),
-      jumpsUsed: 0,
-      ammo: 14,
-      reload: 0,
-      fireCd: 0,
-      dashCd: 0,
-      throwCd: 0,
-      gunAway: 0,
-      kills: 0,
-      deaths: 0,
-      streak: 0,
-      lastAttacker: null,
-      burn: null,
-      slow: null,
-      sprinting: false,
-      respawnT: 0,
-      spawnProt: 0,
-      slamming: false,
-      magShot: 0,
-      knifeCd: 0,
-      knifeOut: false,
-      swapT: 0,
-      knifeKind: 0,
-      swingDir: 1,
-      shieldHp: 0,
-      livesUsed: 0,
-      lifeKills: 0,
-      adrenT: 0,
-      revealT: 0,
-      cloaked: false,
-      shotN: 0,
-      auraT: 0,
-      trailT: 0,
-      strikeT: 4,
-      dashHitT: 0,
-      stompCd: 0,
-      sdT: 0,
-      outfit: 0,
-      orbCd: {},
-      scale: 1,
-      gliding: false,
-      pending: [],
-      moveSpeed: 0,
-      still: 0,
-      dashFov: 0,
-      emote: -1,
-      emoteLeft: 0
-    };
+    const e = { id, name, color, isBot, pos: new V3(), vel: new V3(), outfit: 0, ...roundState() };
     e.avatar = new Avatar(scene, color, name, !isBot);
     e.avatar.setVisible(false);
     e.bulletColor = brighten(color);
@@ -29629,6 +29685,24 @@ void main(){
   var targets = [];
   var inGame = false;
   var tut = null;
+  var roundTimers = /* @__PURE__ */ new Set();
+  function later(fn, ms) {
+    const id = setTimeout(() => {
+      roundTimers.delete(id);
+      fn();
+    }, ms);
+    roundTimers.add(id);
+  }
+  function cancelRoundTimers() {
+    for (const id of roundTimers) clearTimeout(id);
+    roundTimers.clear();
+  }
+  var mouseFreed = false;
+  function markPlaying() {
+    document.documentElement.dataset.iuPlaying = String(inGame && !mouseFreed && !document.hidden);
+  }
+  markPlaying();
+  document.addEventListener("visibilitychange", markPlaying);
   var touchMode = matchMedia("(hover: none) and (pointer: coarse)").matches || navigator.maxTouchPoints > 0 && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
   if (touchMode) document.body.classList.add("touch");
   var quality = saved.quality || (touchMode ? "low" : "high");
@@ -29745,6 +29819,11 @@ void main(){
       aimToggle = false;
     }
     $("clickToPlay").classList.toggle("hidden", locked || !inGame);
+    mouseFreed = !locked && inGame;
+    markPlaying();
+  });
+  document.addEventListener("pointerlockerror", () => {
+    if (inGame && !locked) $("clickToPlay").classList.remove("hidden");
   });
   var touch = { moveId: null, ox: 0, oy: 0, mx: 0, my: 0, lookId: null, fireId: null, last: /* @__PURE__ */ new Map() };
   function touchLook(t) {
@@ -29896,12 +29975,12 @@ void main(){
       d.innerHTML = `<img src="${iconURL(u.icon, u.rarity, 96)}"><b>${esc(u.name)}</b><i>${RARITY[u.rarity].name}</i>`;
       gal.appendChild(d);
     }
-    $("playBtn").onclick = () => startGame(false);
-    $("tutBtn").onclick = () => startGame(true);
+    $("playBtn").onclick = () => withProfile(() => startGame(false));
+    $("tutBtn").onclick = () => withProfile(() => startGame(true));
     $("custBtn").onclick = openWardrobe;
-    $("tutExit").onclick = () => location.reload();
+    $("tutExit").onclick = exitTutorial;
     $("nameInput").addEventListener("keydown", (e) => {
-      if (e.key === "Enter") startGame(false);
+      if (e.key === "Enter") withProfile(() => startGame(false));
     });
     buildEmoteMenu();
     setupChat();
@@ -30099,7 +30178,7 @@ void main(){
     me.name = ($("nameInput").value.trim() || me.name).slice(0, 16);
     quality = $("quality").value;
     sens = parseFloat($("sens").value) || 1;
-    saveProfile({ name: me.name, color: me.color, quality, sens, outfit: me.outfit });
+    if (profileHere) saveProfile({ name: me.name, color: me.color, quality, sens, outfit: me.outfit });
     me.avatar.setColor(me.color);
     me.avatar.setInfo(me.name, me.hp, me.stats.maxHp);
     vm.setColor(me.color);
@@ -30108,6 +30187,8 @@ void main(){
     $("menu").classList.add("hidden");
     $("hud").classList.remove("hidden");
     inGame = true;
+    mouseFreed = false;
+    markPlaying();
     if (tutorial) startTutorial();
     else if (!netStarted) {
       netStarted = true;
@@ -31302,7 +31383,7 @@ void main(){
           const p = best.pos.clone(), dmg = st.strike, id = e.id;
           strikeTele(p);
           net.send({ t: "fx", k: "tele", p: p.toArray().map(r2) });
-          setTimeout(() => {
+          later(() => {
             fx.zap([p.clone().add(new V3(rand(-3, 3), 40, rand(-3, 3))), p.clone().add(new V3(0, 0.5, 0))], "#ff5a6e");
             net.send({ t: "fx", k: "zap", pts: [p.clone().add(new V3(0, 40, 0)), p].map((v) => v.toArray().map(r2)) });
             explodeAt(p.clone().add(new V3(0, 0.6, 0)), 4, dmg, id, "#ff3040", 0, "boom");
@@ -31541,7 +31622,7 @@ void main(){
       hitPts.push(c.toArray().map(r2));
       hitIds.add(t.id);
       const extra = K.saw ? [[90, 0.3], [180, 0.3]] : K.twin ? [[110, 0.6]] : [];
-      for (const [ms, f] of extra) setTimeout(() => {
+      for (const [ms, f] of extra) later(() => {
         if (!t.alive || !e.alive) return;
         const cc = center(t);
         dealDamage(t.id, { dmg: dmg * f, kb: [flat.x * 3, 1, flat.z * 3], from: e.id, how: "knife" });
@@ -31603,7 +31684,7 @@ void main(){
       sfx.wave(e === me ? 1 : hearVol(tip));
       net.send({ t: "fx", k: "kwave", o: e.id, kk: kind, sd, p: tip.toArray().map(r2), w: dirs, sz: r2(ws.size), sp: r2(ws.speed), pc: ws.pierce ? 1 : 0 });
     };
-    if (delay) setTimeout(go, delay);
+    if (delay) later(go, delay);
     else go();
   }
   function waveLaunchFx(tip, K, mine) {
@@ -33021,18 +33102,94 @@ void main(){
     mg.arc(W2 / 2, W2 / 2, W2 / 2 - 2, 0, 7);
     mg.stroke();
   }
+  var tutKit = null;
   function startTutorial() {
     if (tut) return;
-    const map = buildTutorial(world, scene);
-    tut = { map, cp: map.checkpoints[0], dummies: map.dummies.map((p, i) => makeDummy(i, p)), duel: null, padCd: 0 };
-    world.roofs.push(map.arena);
+    if (!tutKit) {
+      const map2 = buildTutorial(world, scene);
+      tutKit = { map: map2, dummies: map2.dummies.map((p, i) => makeDummy(i, p)) };
+    }
+    const { map, dummies } = tutKit;
+    map.show();
+    for (const d of dummies) {
+      scene.add(d.avatar.root);
+      d.hits.length = 0;
+      d.streak0 = d.statT = d.wob = 0;
+      d.idle = false;
+    }
+    tut = { map, cp: map.checkpoints[0], dummies, duel: null, padCd: 0, net: [netState, netText] };
     botD = 0.35;
     topUps = 0;
     netState = "host";
     netText = "Tutorial (only you)";
     $("minimap").classList.add("hidden");
     $("tutExit").classList.remove("hidden");
-    setTimeout(() => announce("TUTORIAL", "#22d3ee"), 400);
+    later(() => announce("TUTORIAL", "#22d3ee"), 400);
+  }
+  function exitTutorial() {
+    if (!tut) return;
+    cancelRoundTimers();
+    inGame = false;
+    mouseFreed = false;
+    markPlaying();
+    while (bots.length) removeBot(bots.pop());
+    for (const d of tut.dummies) scene.remove(d.avatar.root);
+    tut.map.hide();
+    [netState, netText] = tut.net;
+    tut = null;
+    botTimer = noBotsT = botD = topUps = 0;
+    while (bullets.length) removeBullet(bullets.length - 1);
+    outShots.clear();
+    for (const T of thrown) scene.remove(T.mesh);
+    for (const W2 of waves) fx.dropMesh(W2.mesh);
+    while (mines.length) removeMine(mines[0].id);
+    thrown.length = waves.length = fires.length = holes.length = noises.length = 0;
+    holeMesh.count = holeI = 0;
+    caseMesh.count = caseI = cases.length = 0;
+    fx.clear();
+    Object.assign(me, roundState());
+    me.vel.set(0, 0, 0);
+    applyStats(me);
+    me.avatar.setVisible(false);
+    me.avatar.setEmote(-1);
+    me.avatar.bubbleT = 0;
+    me.avatar.bubble.visible = false;
+    for (const k in keys) keys[k] = false;
+    mouseDown = jumpPressed = sprintOn = aiming = aimHold = aimToggle = false;
+    touch.moveId = touch.lookId = touch.fireId = null;
+    touch.mx = touch.my = 0;
+    touch.last.clear();
+    $("stick").classList.remove("on");
+    $("stickKnob").style.transform = "";
+    $("touch").querySelectorAll(".press, .on").forEach((el) => el.classList.remove("press", "on"));
+    if (document.pointerLockElement) document.exitPointerLock();
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {
+    });
+    aimK = recoilKick = damageFlash = speedFx = headBob = dmgDirT = 0;
+    deathPos = null;
+    fovCur = camera.fov = 75;
+    camera.updateProjectionMatrix();
+    const U = finalPass.uniforms;
+    U.uSpeed.value = U.uDamage.value = U.uLow.value = 0;
+    U.uCA.value = 15e-4;
+    closeChat();
+    toggleEmotes(false);
+    renderChoices();
+    renderOwned();
+    while (dmgActive.length) {
+      const d = dmgActive.pop();
+      d.el.remove();
+      dmgPool.push(d.el);
+    }
+    $("killfeed").innerHTML = $("chatLog").innerHTML = $("death").innerHTML = "";
+    $("announce").classList.remove("show");
+    $("scope").classList.remove("on");
+    $("dmgDir").style.opacity = 0;
+    for (const id of ["tutExit", "clickToPlay", "death", "scoreboard", "cloakTag", "touch", "hud"]) $(id).classList.add("hidden");
+    $("minimap").classList.remove("hidden");
+    applyQuality();
+    $("menu").classList.remove("hidden");
+    $("menu").scrollTop = 0;
   }
   var onPad = (pad) => me.alive && Math.hypot(me.pos.x - pad.p.x, me.pos.z - pad.p.z) < pad.r && Math.abs(me.pos.y - pad.p.y) < 1;
   function tutTick(dt) {
@@ -33125,7 +33282,7 @@ void main(){
         D.phase = "end";
         D.t = 3;
         D.lost = false;
-        setTimeout(() => announce("YOU WIN THE DUEL!", "#4ade80"), 700);
+        later(() => announce("YOU WIN THE DUEL!", "#4ade80"), 700);
         fx.confetti(center(me), 80);
       }
       return;
@@ -33310,7 +33467,7 @@ void main(){
   }
   function botSay(b, lines) {
     const txt = lines[Math.random() * lines.length | 0];
-    setTimeout(() => {
+    later(() => {
       showChat(b, txt);
       if (!tut) net.send({ t: "chat", id: b.id, x: txt });
     }, 400 + Math.random() * 900);
@@ -33471,11 +33628,13 @@ void main(){
     if (e === me) vm.setLook(m);
   }, setBodyLook: (e, m) => e.avatar.setBodyLook(m), setAim: (v) => {
     aiming = v;
-  }, fire: () => shoot(me, muzzlePos(me), aimDirFromMuzzle()), holeMesh, caseMesh, vm, me, bots, others, bullets, shoot, onKill, pickUpgrade, applyStats, explodeAt, throwGun, killEntity, UPGRADES, toggleKnife, knifeSwipe, waves, fx, mines, receiveHit, startReload, world, startEmote, sendChat, get tut() {
+  }, fire: () => shoot(me, muzzlePos(me), aimDirFromMuzzle()), holeMesh, caseMesh, vm, me, bots, others, bullets, shoot, onKill, pickUpgrade, applyStats, explodeAt, throwGun, killEntity, UPGRADES, toggleKnife, knifeSwipe, thrown, holes, fires, waves, roundTimers, fx, mines, receiveHit, startReload, world, startEmote, sendChat, get tut() {
     return tut;
   } };
+  var profileHere = typeof loadedProfile.then !== "function";
   var profileReady = Promise.resolve(loadedProfile).then((p) => {
-    if (loadedProfile === p || inGame) return;
+    if (profileHere) return;
+    profileHere = true;
     if (p.name) {
       me.name = p.name;
       $("nameInput").value = p.name;
@@ -33484,6 +33643,9 @@ void main(){
       me.color = p.color;
       $("swatches").querySelectorAll(".swatch").forEach((x) => x.classList.toggle("on", x.dataset.c === p.color));
       drawPreview();
+      me.avatar.setColor(p.color);
+      vm.setColor(p.color);
+      me.bulletColor = brighten(p.color);
     }
     if (p.outfit !== void 0) {
       me.outfit = p.outfit;
@@ -33501,7 +33663,22 @@ void main(){
       $("sens").value = sens;
     }
   }).catch(() => {
+    profileHere = true;
   });
+  var startAsked = false;
+  function withProfile(go) {
+    if (profileHere) {
+      go();
+      return;
+    }
+    if (startAsked) return;
+    startAsked = true;
+    Loader2.show("LOADING", "Getting your profile");
+    Promise.race([profileReady, new Promise((r) => setTimeout(r, 8e3))]).then(() => {
+      startAsked = false;
+      go();
+    });
+  }
   requestAnimationFrame(frame);
   applyQuality();
   if (ARENA_BUILD) {

@@ -733,7 +733,7 @@ export class Avatar {
     return out;
   }
   fire(strength = 1) { this.kick = Math.min(0.25, this.kick + 0.09 * strength); }
-  dispose() { this.scene.remove(this.root); }
+  dispose() { this.scene.remove(this.root); this.labelTex.dispose(); this.bubbleTex.dispose(); }
 
   update(dt, s) {
     this.root.position.copy(s.pos);

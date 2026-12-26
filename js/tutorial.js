@@ -51,17 +51,21 @@ function padTexture(color, label) {
   return t;
 }
 
-export function buildTutorial(world, scene) {
+// Builds the training roofs once. The result starts hidden: show() puts them into the world and
+// hide() takes them out again (meshes, collision, the duel roof), so a match never has them around.
+export function buildTutorial(world, mainScene) {
   const O = TUT_ORIGIN;
+  const scene = new THREE.Group(), boxes = []; // everything below goes in here
+  const collide = (...a) => boxes.push(world.addCollider(...a));
   const sideGeos = [], roofGeos = [], props = { crate: [], dark: [], metal: [] };
   const mats = {
     crate: new THREE.MeshStandardMaterial({ color: 0x9a7a5a, roughness: 0.8 }),
     dark: new THREE.MeshStandardMaterial({ color: 0x23262e, roughness: 0.5, metalness: 0.6 }),
     metal: new THREE.MeshStandardMaterial({ color: 0x9aa2b0, roughness: 0.38, metalness: 0.85 }),
   };
-  const box = (key, w, h, d, x, y, z, collide = true) => {
+  const box = (key, w, h, d, x, y, z, solid = true) => {
     const g = new THREE.BoxGeometry(w, h, d); g.translate(O.x + x, y, O.z + z); props[key].push(g);
-    if (collide) world.addCollider(O.x + x - w / 2, y - h / 2, O.z + z - d / 2, O.x + x + w / 2, y + h / 2, O.z + z + d / 2);
+    if (solid) collide(O.x + x - w / 2, y - h / 2, O.z + z - d / 2, O.x + x + w / 2, y + h / 2, O.z + z + d / 2);
   };
   const plats = [];
   // a building whose roof spans local x0..x1, z0..z1 at height y
@@ -70,7 +74,7 @@ export function buildTutorial(world, scene) {
     const g = new THREE.BoxGeometry(w, h, d);
     boxUV(g, w, h, d, 48, 8, Math.random(), Math.random());
     splitBox(g, cx, BOTTOM + h / 2, cz, sideGeos, roofGeos);
-    world.addCollider(cx - w / 2, BOTTOM, cz - d / 2, cx + w / 2, y, cz + d / 2);
+    collide(cx - w / 2, BOTTOM, cz - d / 2, cx + w / 2, y, cz + d / 2);
     // low walls you can step over
     const ph = 0.55, pt = 0.4;
     box('dark', w, ph, pt, (x0 + x1) / 2, y + ph / 2, z0 + pt / 2);
@@ -100,7 +104,7 @@ export function buildTutorial(world, scene) {
   // arena cover: crates and low walls
   for (const [x, z, h] of [[168, -8, 2], [168, 9, 1], [177, 0, 2], [186, -9, 1], [186, 8, 2], [177, -14, 1], [177, 14, 1]]) {
     for (let k = 0; k < h; k++) box('crate', 1.8, 2, 1.8, x, Y0 + 2 + 1 + k * 2, z, false);
-    world.addCollider(O.x + x - 0.9, Y0 + 2, O.z + z - 0.9, O.x + x + 0.9, Y0 + 2 + h * 2, O.z + z + 0.9);
+    collide(O.x + x - 0.9, Y0 + 2, O.z + z - 0.9, O.x + x + 0.9, Y0 + 2 + h * 2, O.z + z + 0.9);
   }
   box('dark', 0.5, 1.2, 7, 172, Y0 + 2.6, 0); box('dark', 0.5, 1.2, 7, 182, Y0 + 2.6, 0);
   // range: low shooting bench
@@ -155,7 +159,23 @@ export function buildTutorial(world, scene) {
   const resetPad = pad(80, 9, Y0 + 2, '#94a3b8', 'RESET');
   const duelPad = pad(141, 0, Y0 + 2, '#ff4d6d', 'DUEL');
 
+  world.removeColliders(boxes); // hidden until show()
+  let shown = false;
   return {
+    show() {
+      if (shown) return;
+      shown = true;
+      mainScene.add(scene);
+      for (const b of boxes) world.insertCollider(b);
+      world.roofs.push(P6); // lets the duel bot walk around the arena
+    },
+    hide() {
+      if (!shown) return;
+      shown = false;
+      mainScene.remove(scene);
+      world.removeColliders(boxes);
+      world.roofs.splice(world.roofs.indexOf(P6), 1);
+    },
     plats, checkpoints: [P0, P1, P2, P3, P4, P5],
     start: P0.spawn, startYaw: -Math.PI / 2,
     dummies: [[92, 5], [97, -6], [106, 3], [114, -9], [118, 10]].map(([x, z]) => new THREE.Vector3(O.x + x, Y0 + 2 + 0.05, O.z + z)),

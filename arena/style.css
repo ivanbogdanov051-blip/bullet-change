@@ -241,6 +241,8 @@ body.touch #killfeed { top: 120px; right: max(10px, env(safe-area-inset-right));
 body.touch .kf { font-size: 11px; padding: 4px 8px; }
 body.touch #netStatus { top: 8px; left: max(10px, env(safe-area-inset-left)); font-size: 11px; padding: 5px 9px; }
 body.touch #choices { bottom: auto; top: 50%; transform: translate(-50%, -50%); }
+/* upright phone: the cards reach the edges, so they go over the chat and emote buttons (a tap must pick the card) */
+@media (orientation: portrait) { body.touch #choices.show { z-index: 4; } }
 body.touch .card .key { display: none; }
 body.touch #announce { font-size: 28px; }
 

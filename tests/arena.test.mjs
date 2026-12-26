@@ -1,6 +1,6 @@
 // IU Arena checks for BULLET CHANGE. Run: npm run test:arena   (builds arena/ first)
 // Test a clean copy of a commit:  node tests/arena.test.mjs --root <folder with that commit's files>
-// Only some groups:               node tests/arena.test.mjs --only static,launch,fonts,progress,net,parity,episode,lock
+// Only some groups:               node tests/arena.test.mjs --only static,launch,fonts,progress,net,tutorial,parity,episode,lock
 //
 // Everything runs in clean Playwright Chromium contexts. The Arena page is served from arena/ with every other
 // request blocked. The original (index.html at the root) is served from the same folder and may load its CDN
@@ -104,6 +104,9 @@ async function checkParity(original, arena) {
 }
 
 // ------------------------------------------------------------------ helpers
+// Chromium prints this intervention for the synthetic CDP touch input used below; the original page prints the
+// same for the same input (checked), so it is not counted as a game error
+const KNOWN = /^Ignored attempt to cancel a touchstart event with cancelable=false/;
 // one HTML string with style.css (fonts as data: URIs) and game.js inside, for the offline / srcdoc runs
 function inlineArena() {
   let html = fs.readFileSync(path.join(ARENA, 'index.html'), 'utf8');
@@ -182,8 +185,12 @@ await group('static', async () => {
   const js = fs.readFileSync(path.join(ARENA, 'game.js'), 'utf8');
   const bad = [[/^\s*(import|export)\s/m, 'import/export'], [/\bimport\s*\(/, 'import()'], [/\beval\s*\(/, 'eval'], [/new\s+Function\s*\(/, 'new Function'],
     [/\bfetch\s*\(/, 'fetch'], [/XMLHttpRequest/, 'XMLHttpRequest'], [/WebSocket/, 'WebSocket'], [/new\s+(Shared)?Worker\s*\(/, 'Worker'], [/serviceWorker/, 'serviceWorker'],
-    [/sendBeacon/, 'sendBeacon'], [/\bPeer\s*\(/, 'PeerJS'], [/window\.open\s*\(/, 'window.open'], [/fonts\.googleapis|unpkg\.com|cdn\.jsdelivr/, 'CDN address'], [/setTimeout\s*\(\s*['"`]/, 'string timer']];
+    [/sendBeacon/, 'sendBeacon'], [/\bPeer\s*\(/, 'PeerJS'], [/window\.open\s*\(/, 'window.open'], [/fonts\.googleapis|unpkg\.com|cdn\.jsdelivr/, 'CDN address'], [/setTimeout\s*\(\s*['"`]/, 'string timer'],
+    [/location\s*\.\s*(reload|assign|replace)\s*\(|\b(window|document|self|top|parent|globalThis)\.location(\.href)?\s*=[^=]|(^|[^.\w(])location(\.href)?\s*=[^=]/m, 'page reload / navigation']];
   for (const [re, what] of bad) assert(!re.test(js), 'game.js contains ' + what);
+  // the authors' notices of the bundled code and fonts travel with the package
+  assert(/Copyright 2010-2023 Three\.js Authors/.test(js) && /SPDX-License-Identifier: MIT/.test(js), 'three.js copyright notice missing from game.js');
+  assert(files.includes('fonts/LICENSE-rubik.txt') && files.includes('fonts/LICENSE-russo-one.txt'), 'font licenses missing');
   console.log(`   ${shipped.size} files shipped, ${(total / 1024).toFixed(0)} KiB (${(inlined / 1024).toFixed(0)} KiB inlined)`);
 });
 
@@ -255,13 +262,14 @@ function makeHub() {
   const log = [];
   const hub = {
     members, store, log, lastFrom: new Map(),
+    answer: null, // a promise that holds back every storage read until it resolves
     async attach(page, id) {
       await page.exposeFunction('__iuHub', async (op, data) => {
         if (op === 'join') { members.set(id, page); await hub.room(); }
         if (op === 'send' && members.has(id)) { hub.lastFrom.set(id, data); log.push([id, data]); for (const [oid, p] of members) if (oid !== id) await p.evaluate((m) => globalThis.__iuEmit('message', m), { from: id, data }).catch(() => {}); }
       });
       await page.exposeFunction('__iuStore', async (op, k, v) => {
-        if (op === 'get') return store.has(k) ? store.get(k) : null;
+        if (op === 'get') { await hub.answer; return store.has(k) ? store.get(k) : null; }
         store.set(k, v); return ++rev;
       });
       await page.addInitScript(iuSimScript);
@@ -324,6 +332,25 @@ await group('progress', async () => {
   const ls = await page.evaluate(() => localStorage.getItem('bc_profile'));
   await ctx.close();
   assert(ls && JSON.parse(ls).name === 'NoIU' && !errs.length, 'profile without IUArena: ' + ls + ' ' + errs.join(';'));
+  // storage that answers late: PLAY pressed before the answer must not write the defaults over the saved profile
+  const slow = makeHub();
+  const kept = { v: 1, name: 'Keeper', color: '#a855f7', quality: 'medium', sens: 1.5, outfit: 3 };
+  slow.store.set('progress.v1', JSON.stringify(kept));
+  for (const touch of [false, true]) { // the same account on a computer, then on a phone
+    const c2 = await browser.newContext({ viewport: touch ? { width: 390, height: 844 } : { width: 1280, height: 720 }, hasTouch: touch, isMobile: touch, offline: true, serviceWorkers: 'block' });
+    await serve(c2, 'arena.local', ARENA);
+    let answer; slow.answer = new Promise((r) => { answer = r; });
+    const pg = await c2.newPage(); await slow.attach(pg, 'slow-' + touch);
+    await pg.goto('http://arena.local/index.html');
+    await pg.waitForFunction(() => globalThis.IUArenaTest);
+    await tapOrClick(pg, '#playBtn', touch); await sleep(500);
+    answer(); // only now does the storage answer
+    await pg.waitForFunction(() => IUArenaTest.state() === 'game', null, { timeout: 60000 });
+    await waitInGame(pg);
+    const got = JSON.parse(slow.store.get('progress.v1')), nm = await pg.evaluate(() => __game.me.name);
+    await c2.close();
+    assert(JSON.stringify(Object.entries(got).sort()) === JSON.stringify(Object.entries(kept).sort()) && nm === 'Keeper', (touch ? 'phone' : 'computer') + ': saved profile overwritten: ' + JSON.stringify(got) + ', playing as ' + nm);
+  }
   console.log(`   before ${p0} -> saved ${p1} -> new window ${p2}`);
 });
 
@@ -394,6 +421,179 @@ await group('net', async () => {
   console.log(`   LOCAL IU SIMULATION: runner ${runner.me} with ${runner.bots} bots; A sent ${sends} messages, largest ${maxBytes} B`);
 });
 
+// ------------------------------------------------------------------ 5b. EXIT TUTORIAL: back to the menu inside the page, then again, then a match
+const playing = (f) => f.evaluate(() => document.documentElement.dataset.iuPlaying);
+// frees the mouse like Esc does (Chromium's test input does not always send Esc to the lock) and presses EXIT TUTORIAL
+async function pressExit(page, touch, f = page) {
+  if (!touch) { await page.keyboard.press('Escape'); await f.evaluate(() => { if (document.pointerLockElement) document.exitPointerLock(); }); await sleep(250); }
+  const b = await f.locator('#tutExit').boundingBox();
+  assert(b, 'EXIT TUTORIAL not visible');
+  if (touch) await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); else await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+}
+// stand on one of the tutorial's pads (moved there by the test: walking the course is not part of this check)
+const standOn = (f, pad) => f.evaluate((k) => { const g = __game, p = g.tut.map[k].p; g.me.pos.set(p.x, p.y + 0.05, p.z); g.me.vel.set(0, 0, 0); }, pad);
+await group('tutorial', async () => {
+  // what is in the world right now; pooled effect meshes stay in the scene on purpose and are not counted
+  const world = (page) => page.evaluate(() => {
+    const g = __game, i = g.renderer.info;
+    return { scene: g.scene.children.length - g.fx.arcs.length, boxes: g.world.boxes.length, cells: [...g.world.grid.values()].reduce((n, l) => n + l.length, 0), roofs: g.world.roofs.length,
+      bots: g.bots.length, bullets: g.bullets.length, thrown: g.thrown.length, holes: g.holes.length, fires: g.fires.length, waves: g.waves.length, mines: g.mines.length, timers: g.roundTimers.size, decals: g.holeMesh.count + g.caseMesh.count,
+      textures: i.memory.textures, geometries: i.memory.geometries };
+  });
+  const same = (a, b, what) => { for (const k in a) if (k !== 'textures' && k !== 'geometries') assert(a[k] === b[k], `${what}: ${k} ${a[k]} -> ${b[k]}`); };
+  for (const touch of [false, true]) {
+    const tag = touch ? '390x844 touch' : '1280x720 mouse';
+    const vp = touch ? { width: 390, height: 844 } : { width: 1280, height: 720 };
+    // --- in a sandboxed srcdoc frame, as Arena shows the game: leaving the tutorial must not load the document again
+    {
+      const ctx = await browser.newContext({ viewport: vp, hasTouch: touch, isMobile: touch, offline: true, serviceWorkers: 'block' });
+      const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+      await page.setContent('<meta name="viewport" content="width=device-width, initial-scale=1"><body style="margin:0"><iframe sandbox="allow-scripts allow-pointer-lock" style="border:0;width:100vw;height:100vh"></iframe>');
+      await page.locator('iframe').evaluate((f, code) => { f.srcdoc = code; }, INLINE);
+      await sleep(1500);
+      const f = page.frames()[1];
+      await f.waitForFunction(() => globalThis.IUArenaTest && IUArenaTest.state() === 'menu' && !Loader.active, null, { timeout: 60000 });
+      let navs = 0; page.on('framenavigated', () => navs++);
+      await f.evaluate(() => { window.__mark = 1; });
+      for (let n = 0; n < 2; n++) {
+        const b = await f.locator('#tutBtn').boundingBox();
+        if (touch) await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); else await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+        await f.waitForFunction(() => IUArenaTest.state() === 'tutorial' && !Loader.active, null, { timeout: 90000 });
+        await pressExit(page, touch, f); await sleep(600);
+        assert(navs === 0 && await f.evaluate(() => window.__mark === 1), 'EXIT TUTORIAL loaded the page again');
+        assert(await f.evaluate(() => IUArenaTest.state()) === 'menu', 'not in the menu after EXIT TUTORIAL');
+      }
+      await ctx.close();
+      assert(!errs.length, 'page errors in the frame: ' + errs.join('; '));
+    }
+    // --- the whole way with saved progress (LOCAL IU SIMULATION)
+    const hub = makeHub();
+    const open = async (id) => {
+      const ctx = await browser.newContext({ viewport: vp, hasTouch: touch, isMobile: touch, offline: true, serviceWorkers: 'block' });
+      await serve(ctx, 'arena.local', ARENA);
+      const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message)); page.on('console', (m) => { if (m.type() === 'error' && !KNOWN.test(m.text())) errs.push(m.text()); });
+      await hub.attach(page, id); await page.goto('http://arena.local/index.html'); await waitMenu(page);
+      return { ctx, page, errs };
+    };
+    const { ctx, page, errs } = await open('tut');
+    const state = () => st(page);
+    await page.fill('#nameInput', 'Learner'); await page.locator('#swatches .swatch').nth(4).click();
+    await tapOrClick(page, '#custBtn', touch); await tapOrClick(page, '#wardItems button >> nth=3', touch); await tapOrClick(page, '#wardDone', touch);
+    await page.waitForFunction(() => !document.querySelector('#wardrobe').checkVisibility());
+    await page.evaluate(() => { window.__mark = 1; });
+    assert(await playing(page) === 'false', 'data-iu-playing must be false in the menu');
+    const base = await world(page), menuShot = {};
+    const enter = async () => { await tapOrClick(page, '#tutBtn', touch); await page.waitForFunction(() => IUArenaTest.state() === 'tutorial' && !Loader.active, null, { timeout: 90000 }); assert(await playing(page) === 'true', 'data-iu-playing must be true in the tutorial'); };
+    let progress = null;
+    const leave = async (what) => {
+      await pressExit(page, touch);
+      const quiet = () => page.evaluate(() => { const vis = (id) => document.getElementById(id).checkVisibility({ opacityProperty: true, visibilityProperty: true }), m = __game.me;
+        return { state: IUArenaTest.state(), menu: vis('menu'), play: vis('playBtn'), hud: vis('hud'), exit: vis('tutExit'), says: vis('announce') ? document.getElementById('announce').textContent : '', log: document.getElementById('chatLog').children.length + document.getElementById('killfeed').children.length,
+          alive: m.alive, ups: m.upgrades.length, picks: m.pending.length, k: m.kills, d: m.deaths, body: m.avatar.root.visible, lock: !!document.pointerLockElement, mark: window.__mark, playing: document.documentElement.dataset.iuPlaying }; });
+      const want = JSON.stringify({ state: 'menu', menu: true, play: true, hud: false, exit: false, says: '', log: 0, alive: false, ups: 0, picks: 0, k: 0, d: 0, body: false, lock: false, mark: 1, playing: 'false' });
+      const at0 = JSON.stringify(await quiet()); assert(at0 === want, `leaving while ${what}: ${at0}`);
+      same(base, await world(page), 'left while ' + what);
+      await sleep(1600); // longer than every delayed action of a round: nothing from it may wake up in the menu
+      const at1 = JSON.stringify(await quiet()); assert(at1 === want, `${what}, 1.6 s after leaving: ${at1}`);
+      same(base, await world(page), '1.6 s after leaving while ' + what);
+      const p = await page.evaluate(() => IUArenaTest.progress()); progress = progress || p;
+      assert(p === progress && /Learner$/.test(p), 'profile changed by leaving: ' + p);
+      assert(!hub.log.length, 'the tutorial sent messages to the room');
+    };
+    // 1: move and shoot with real input, then leave with everything a round can leave behind still in the air
+    await enter();
+    // hold the input until the game shows its effect (a frame counts at most 50 ms of game time, so on a busy computer this takes longer)
+    const x0 = await page.evaluate(() => __game.me.pos.x), n0 = await page.evaluate(() => __game.me.shotN);
+    const moved = () => page.waitForFunction((x) => Math.abs(__game.me.pos.x - x) > 1, x0, { timeout: 40000 }).catch(() => { throw Error('the player does not move in the tutorial'); });
+    const shot = (n, what) => page.waitForFunction((k) => __game.me.shotN > k, n, { timeout: 40000 }).catch(() => { throw Error('no shots in ' + what); });
+    const fireTouch = async (n, what) => { const cdp = await ctx.newCDPSession(page), b = await page.locator('#tFire').boundingBox();
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2, id: 3 }] }); await shot(n, what); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await cdp.detach(); };
+    if (touch) { const cdp = await ctx.newCDPSession(page); const tp = (x, y) => [{ x, y, id: 1 }];
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: tp(80, 600) }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: tp(80, 520) }); await moved();
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await cdp.detach(); await fireTouch(n0, 'the tutorial');
+    } else { await page.keyboard.down('KeyW'); await moved(); await page.keyboard.up('KeyW'); await page.mouse.down(); await shot(n0, 'the tutorial'); await page.mouse.up(); }
+    await standOn(page, 'upPad'); await page.waitForFunction(() => __game.me.pending.length === 1, null, { timeout: 20000 });
+    if (touch) await tapOrClick(page, '#choices .card', true); else await page.keyboard.press('Digit1');
+    await page.evaluate(() => { const g = __game, find = (re) => g.UPGRADES.findIndex((u) => re.test(u.name));
+      for (const re of [/Katana/, /Thunder God/, /Doom Ricochet/]) g.me.upgrades.push(find(re)); g.applyStats(g.me); g.me.stats.throwN = 3; g.me.stats.mine = 3; g.me.stats.hole = 1; g.me.stats.fireTrail = 3;
+      g.me.ammo = 1; g.startReload(g.me); for (let i = 0; i < 5; i++) g.fire(); g.throwGun(g.me, g.me.vel.clone().set(1, 0.4, 0)); g.me.gunAway = 0; g.toggleKnife(g.me); g.me.swapT = 0; g.me.knifeCd = 0; g.knifeSwipe(g.me); g.sendChat('hello'); return g.roundTimers.size; }).then((n) => assert(n > 0, 'no delayed action pending'));
+    if (!touch) { await page.keyboard.down('KeyW'); }
+    const mess = await world(page);
+    assert(mess.bullets + mess.thrown > 0 && mess.mines > 0, 'the test did not leave a round in progress: ' + JSON.stringify(mess));
+    await leave('shooting'); await page.screenshot({ path: path.join(OUT, `tutorial-${vp.width}-menu-after-exit.png`) });
+    // 2: again. A key held while leaving must not walk the player off by itself; no upgrades, full health, first roof
+    await enter();
+    const s2 = await page.evaluate(() => { const g = __game, m = g.me, c = g.tut.map.plats[0]; return { x: m.pos.x, z: m.pos.z, hp: m.hp, mh: m.stats.maxHp, ups: m.upgrades.length, knife: m.knifeOut, ammo: m.ammo, onFirst: m.pos.x > c.x0 && m.pos.x < c.x1, dummies: g.tut.dummies.length, shown: g.tut.dummies.every((d) => d.avatar.root.parent === g.scene) }; });
+    await sleep(700); const s3 = await page.evaluate(() => ({ x: __game.me.pos.x, z: __game.me.pos.z }));
+    if (!touch) await page.keyboard.up('KeyW');
+    assert(Math.hypot(s3.x - s2.x, s3.z - s2.z) < 0.05, 'the player walks by itself after coming back');
+    assert(s2.hp === 100 && s2.mh === 100 && s2.ups === 0 && !s2.knife && s2.ammo === 14 && s2.onFirst && s2.dummies === 5 && s2.shown, 'second tutorial does not start fresh: ' + JSON.stringify(s2));
+    await page.screenshot({ path: path.join(OUT, `tutorial-${vp.width}-second-run.png`) });
+    // dummies still count damage
+    await page.evaluate(() => { const g = __game, d = g.tut.dummies[0]; g.explodeAt(d.pos.clone(), 3, 40, g.me.id, '#ffffff'); });
+    assert(await page.evaluate(() => __game.tut.dummies[0].hits.length) > 0, 'dummies do not react in the second tutorial');
+    await leave('at the dummies');
+    // 3..7: leave from every phase of the duel
+    for (const phase of ['pick', 'count', 'fight', 'win', 'lost']) {
+      await enter(); await standOn(page, 'duelPad');
+      await page.waitForFunction(() => __game.tut.duel && __game.tut.duel.phase === 'pick', null, { timeout: 20000 });
+      if (phase !== 'pick') {
+        for (let i = 0; i < 5; i++) { if (touch) await tapOrClick(page, '#choices .card', true); else await page.keyboard.press('Digit1'); await sleep(60); }
+        await page.waitForFunction(() => __game.tut.duel.phase === 'count', null, { timeout: 20000 });
+      }
+      if (['fight', 'win', 'lost'].includes(phase)) {
+        await page.waitForFunction(() => __game.tut.duel.phase === 'fight', null, { timeout: 60000 }); await sleep(500);
+        const d = await page.evaluate(() => { const g = __game, b = g.bots[0], A = g.tut.map.arena; return { n: g.bots.length, in: b.pos.x > A.x0 && b.pos.x < A.x1 && b.pos.z > A.z0 && b.pos.z < A.z1 }; });
+        assert(d.n === 1 && d.in, 'duel after coming back: ' + JSON.stringify(d));
+      }
+      if (phase === 'win') await page.evaluate(() => { const g = __game; g.killEntity(g.bots[0], g.me.id, 'shot'); }); // its announcement comes 0.7 s later
+      if (phase === 'lost') await page.evaluate(() => { const g = __game; g.me.stats.extraLife = 0; g.killEntity(g.me, g.bots[0].id, 'shot'); });
+      if (phase === 'win' || phase === 'lost') await page.waitForFunction(() => __game.tut.duel && __game.tut.duel.phase === 'end', null, { timeout: 20000 });
+      await leave('duel ' + phase);
+    }
+    // entering and leaving again and again keeps no memory on the graphics card (a leak would add at least one per visit;
+    // a single new one is a building the turning menu camera shows for the first time)
+    const m0 = await world(page); for (let i = 0; i < 3; i++) { await enter(); await pressExit(page, touch); await sleep(200); } const m1 = await world(page);
+    assert(m1.textures - m0.textures < 3 && m1.geometries - m0.geometries < 3, `3 more visits: textures ${m0.textures} -> ${m1.textures}, geometries ${m0.geometries} -> ${m1.geometries}`);
+    // a match after all that: in the city, room joined, bots, real shots, elimination and respawn
+    assert(!hub.members.size, 'joined a room before PLAY');
+    await tapOrClick(page, '#playBtn', touch); await waitInGame(page);
+    await page.waitForFunction(() => __game.bots.length >= 2, null, { timeout: 30000 });
+    const g1 = await page.evaluate(() => ({ state: IUArenaTest.state(), z: __game.me.pos.z, roofs: __game.world.roofs.length, k: __game.me.kills, d: __game.me.deaths, ups: __game.me.upgrades.length, map: document.getElementById('minimap').checkVisibility(), exit: document.getElementById('tutExit').checkVisibility(), net: document.getElementById('netText').textContent, far: __game.bots.filter((b) => b.pos.z > 600).length }));
+    assert(['game', 'dead'].includes(g1.state) && g1.z < 600 && g1.roofs === base.roofs && g1.map && !g1.exit && !g1.far && /Online/.test(g1.net) && hub.members.size === 1, 'match after the tutorial: ' + JSON.stringify(g1));
+    const sends = () => hub.log.some(([, d]) => d.m.some((m) => m[0] === 's'));
+    for (let i = 0; i < 100 && !sends(); i++) await sleep(200);
+    assert(sends(), 'the match sends nothing to the room');
+    await page.waitForFunction(() => IUArenaTest.state() === 'game', null, { timeout: 60000 });
+    if (!touch && !(await page.evaluate(() => !!document.pointerLockElement))) {
+      // the browser refuses the mouse for about a second after Esc: the game must say so, and a click must bring it back
+      assert(await page.evaluate(() => document.getElementById('clickToPlay').checkVisibility()), 'mouse refused and no CLICK TO RESUME');
+      await sleep(1300); await page.mouse.click(640, 420); await sleep(400);
+      assert(await page.evaluate(() => !!document.pointerLockElement), 'a click does not take the mouse after a refusal');
+    }
+    const a0 = await page.evaluate(() => { __game.me.ammo = __game.me.stats.mag; __game.me.reload = 0; return __game.me.shotN; });
+    // the shield keeps the bots from ending the round between the check and the shot
+    await page.evaluate(() => { __game.me.spawnProt = 60; });
+    if (touch) await fireTouch(a0, 'the match'); else { await page.mouse.down(); await shot(a0, 'the match'); await page.mouse.up(); }
+    await page.screenshot({ path: path.join(OUT, `tutorial-${vp.width}-match-after.png`) });
+    if (!touch) { // freeing the mouse is a pause for the play-time counter, clicking back continues
+      assert(await playing(page) === 'true', 'data-iu-playing in a match');
+      await page.evaluate(() => document.exitPointerLock()); await sleep(300); assert(await playing(page) === 'false', 'data-iu-playing must be false after Esc');
+      await sleep(1300); await page.mouse.click(640, 420); await sleep(500); assert(await playing(page) === 'true', 'data-iu-playing must be true again after the click');
+    }
+    await page.evaluate(() => { const g = __game; g.me.spawnProt = 0; g.killEntity(g.me, null, 'fell'); });
+    assert(await state() === 'dead', 'no result screen'); await page.waitForFunction(() => IUArenaTest.state() === 'game', null, { timeout: 90000 });
+    assert(await page.evaluate(() => __game.me.pos.z) < 600, 'respawned on the training roofs');
+    assert(await page.evaluate(() => window.__mark) === 1, 'the page was loaded again');
+    // the profile is the same in a new window
+    const saved = hub.store.get('progress.v1'); await ctx.close();
+    const B = await open('tut-b'); const pB = await B.page.evaluate(() => IUArenaTest.progress()); await B.ctx.close();
+    assert(pB === progress && hub.store.get('progress.v1') === saved, `profile in a new window: ${pB}, expected ${progress}`);
+    assert(!errs.length && !B.errs.length, 'errors: ' + [...errs, ...B.errs].join('; '));
+    console.log(`   ${tag}: left from 7 moments and came back 10 times without loading the page, then a match with ${g1.net}; profile ${progress}; textures ${m0.textures} -> ${m1.textures}`);
+  }
+});
+
 // ------------------------------------------------------------------ 6. original vs Arena, same scenes, both screen sizes
 await group('parity', async () => {
   for (const touch of [false, true]) {
@@ -426,7 +626,12 @@ await group('parity', async () => {
     await both(async (P) => { await tapOrClick(P.page, '#wardTabs button >> nth=0', touch); await tapOrClick(P.page, '#wardItems button >> nth=2', touch); await tapOrClick(P.page, '#wardTabs button >> nth=1', touch); await tapOrClick(P.page, '#wardItems button >> nth=1', touch); });
     await scene('wardrobe-items');
     await both((P) => tapOrClick(P.page, '#wardDone', touch));
-    await both((P) => tapOrClick(P.page, '#playBtn', touch)); await both((P) => waitInGame(P.page)); await scene('game');
+    await both((P) => tapOrClick(P.page, '#playBtn', touch)); await both((P) => waitInGame(P.page));
+    // the bots act at random on each page: keep the game's own spawn shield up on both, so that neither player is knocked
+    // out in the middle of a comparison ("eliminated" below still ends it, as falling ignores the shield)
+    await both((P) => P.page.evaluate(() => { window.__shield = setInterval(() => { __game.me.spawnProt = 2; }, 100); }));
+    await both((P) => P.page.waitForFunction(() => IUArenaTest.state() === 'game', null, { timeout: 90000 }));
+    await scene('game');
     if (!touch) {
       await both((P) => P.page.keyboard.down('Tab')); await scene('scoreboard'); await both((P) => P.page.keyboard.up('Tab'));
       await both((P) => P.page.keyboard.press('KeyB')); await scene('emotes'); await both((P) => P.page.keyboard.press('KeyB'));
@@ -439,6 +644,7 @@ await group('parity', async () => {
     await both((P) => P.page.evaluate(() => __game.onKill(__game.me, { u: 0, how: 'shot', n: 'Bot', p: __game.me.pos.toArray() })));
     await scene('upgrade-cards');
     await both((P) => (touch ? tapOrClick(P.page, '#choices .card', true) : P.page.keyboard.press('Digit1')));
+    await both(async (P) => assert(await P.page.evaluate(() => __game.me.pending.length === 0 && __game.me.upgrades.length === 1), P.which + ': the first card was not picked'));
     await scene('upgrade-picked');
     // knife out (a knife upgrade, then F / the knife button)
     await both((P) => P.page.evaluate(() => { const g = __game, id = g.UPGRADES.findIndex((u) => /Katana/.test(u.name)); g.me.upgrades.push(id); g.applyStats(g.me); }));
@@ -470,11 +676,17 @@ await group('parity', async () => {
     for (let i = 0; i < 5; i++) await both2((P) => (touch ? tapOrClick(P.page, '#choices .card', true) : P.page.keyboard.press('Digit1')));
     await sleep(1500); await scene2('duel-countdown');
     await sleep(3000); await scene2('duel-fight');
+    await both2((P) => P.page.evaluate(() => { window.__mark = 1; }));
+    await both2((P) => pressExit(P.page, touch)); await scene2('menu-after-tutorial');
+    await both2(async (P) => assert(await st(P.page) === 'menu' && await P.page.evaluate(() => window.__mark) === 1, P.which + ': EXIT TUTORIAL did not lead to the menu in the same page'));
+    await both2((P) => tapOrClick(P.page, '#tutBtn', touch)); await both2((P) => waitInGame(P.page)); await scene2('tutorial-again');
+    await both2((P) => pressExit(P.page, touch)); await sleep(1300);
+    await both2((P) => tapOrClick(P.page, '#playBtn', touch)); await both2((P) => waitInGame(P.page)); await scene2('game-after-tutorial');
     const errs2 = [...O2.errs.map((e) => 'original: ' + e), ...A2.errs.map((e) => 'arena: ' + e)];
     await O2.ctx.close(); await A2.ctx.close();
     assert(!A2.ext.length, 'Arena page asked for ' + A2.ext.join(' '));
     assert(!errs2.length, errs2.join('; '));
-    console.log('   ' + tag + ': menu, wardrobe, game, scoreboard, emotes' + (touch ? '' : ', chat') + ', upgrade, knife, eliminated, respawn, tutorial, duel: same controls and WebGL');
+    console.log('   ' + tag + ': menu, wardrobe, game, scoreboard, emotes' + (touch ? '' : ', chat') + ', upgrade, knife, eliminated, respawn, tutorial, duel, exit to menu, tutorial again, game after it: same controls and WebGL');
   }
 });
 
@@ -484,10 +696,8 @@ await group('episode', async () => {
     const vp = touch ? { width: 390, height: 844 } : { width: 1280, height: 720 };
     const ctx = await browser.newContext({ viewport: vp, hasTouch: touch, isMobile: touch, offline: true, serviceWorkers: 'block' });
     await serve(ctx, 'arena.local', ARENA);
-    const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message)); // Chromium prints this intervention for the synthetic two-finger CDP input used below; the original page prints the
-    // same for the same input (checked), so it is not counted as a game error
-    const known = /^Ignored attempt to cancel a touchstart event with cancelable=false/;
-    page.on('console', (m) => { if (m.type() === 'error' && !known.test(m.text())) errs.push(m.text()); });
+    const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+    page.on('console', (m) => { if (m.type() === 'error' && !KNOWN.test(m.text())) errs.push(m.text()); });
     await page.goto('http://arena.local/index.html'); await waitMenu(page);
     await tapOrClick(page, '#playBtn', touch); await waitInGame(page);
     const s0 = await page.evaluate(() => ({ p: __game.me.pos.toArray(), ammo: __game.me.ammo, yaw: __game.me.yaw }));

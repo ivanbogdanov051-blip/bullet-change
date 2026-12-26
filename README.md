@@ -42,7 +42,7 @@ Wave Master, Sword Saint, Double Crescent and more add extra waves to any knife.
 
 **Customization:** press **CUSTOMIZATION** on the start screen to pick a hat, shirt, shoes, gloves and an accessory. Your outfit is saved on your device and everyone in the lobby sees it. Bots wear random outfits.
 
-**Tutorial:** press **TUTORIAL** on the start screen to play alone on a separate row of rooftops. Glowing signs teach the basics (moving, running, jumping, double jumping, a big running jump, shooting, upgrades, the knife and abilities). If you fall you come back at the last roof you reached. The weapons range has training dummies that don't move or die and show your average **damage per second** and **knockback per second** over their heads. Stand on the green pad for upgrade cards, or the grey pad to reset your upgrades. The red pad starts a **duel**: you pick 5 upgrades, a bot gets 5 random ones, and you fight 1 on 1 in an arena after a 3-second countdown. Nobody else is in the tutorial and no other bots spawn. Press Esc and click **EXIT TUTORIAL** to go back to the menu.
+**Tutorial:** press **TUTORIAL** on the start screen to play alone on a separate row of rooftops. Glowing signs teach the basics (moving, running, jumping, double jumping, a big running jump, shooting, upgrades, the knife and abilities). If you fall you come back at the last roof you reached. The weapons range has training dummies that don't move or die and show your average **damage per second** and **knockback per second** over their heads. Stand on the green pad for upgrade cards, or the grey pad to reset your upgrades. The red pad starts a **duel**: you pick 5 upgrades, a bot gets 5 random ones, and you fight 1 on 1 in an arena after a 3-second countdown. Nobody else is in the tutorial and no other bots spawn. Press Esc and click **EXIT TUTORIAL** to go back to the menu; the page is not reloaded, so you can start the tutorial or a match again right away.
 
 **Chat and emotes:** press **Enter** (or **T**) to type a message (up to 80 characters). It shows in a speech bubble above your head and in the chat list at the top left. Bots sometimes talk too. Press **B** for the emote menu: Wave, Salute, Point, Clap, Cheer, Shrug, Facepalm and Laugh play once; the Disco, Robot, Chicken and Twirl dances loop until you move, jump or shoot. While you emote, the camera swings around to show you, and the mouse turns it.
 
@@ -152,6 +152,13 @@ The site (root `index.html`, GitHub Pages) stays as it is: ES modules, three.js 
 npm install
 npx playwright install chromium
 npm run build:arena          # rebuild arena/ after changing js/ or css/
-npm run test:arena           # build + launch, fonts offline, progress, network (local IU simulation), parity with the site, pointer lock
+npm run test:arena           # build + launch, fonts offline, progress, network (local IU simulation), leaving the tutorial, parity with the site, pointer lock
 node tools/record-demo.mjs --verify   # the trailer demo: two runs must give the same frames
 ```
+
+**Every release:** the site and Arena are built from the same `js/`, `css/` and `index.html`, but the files in `arena/` are build output. After any change to the sources run `npm run test:arena` (it rebuilds `arena/` first), then commit the sources **and** `arena/` together and push to `master`. A push without the rebuild updates the site but leaves the old game in Arena. Never edit `arena/` by hand.
+
+Rules the code keeps for Arena:
+- The game never reloads or leaves its page. `exitTutorial()` in `js/main.js` ends the training round in place; delayed actions of a round go through `later()` so that leaving cancels them.
+- `<html data-iu-playing>` is `true` while a round is played and `false` in the menu, after Esc and while the page is hidden.
+- The saved profile is never written before it has been read (`js/store.js`).

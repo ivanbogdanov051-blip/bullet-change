@@ -489,6 +489,18 @@ export class FX {
     this.light(pos, '#a06bff', 20, dur, 16);
   }
 
+  // stop every effect that is still playing (leaving a round)
+  clear() {
+    for (const L of this.lights) L.t = 0;
+    for (const l of [this.rings, this.flashes, this.arcs]) for (const x of l) { x.t = 0; x.m.visible = false; }
+    for (const l of [this.streaks, this.bolts, this.holes]) for (const x of l) x.t = 0;
+    for (const T of this.trails.values()) T.idle = Infinity;
+    this.dl.length = 0; this.shake = 0;
+    this.update(0); // removes and frees what just ended
+    this.glow.n = this.smoke.n = 0;
+    this.glow.update(0); this.smoke.update(0);
+  }
+
   update(dt) {
     this.time += dt;
     this.glow.update(dt); this.smoke.update(dt);

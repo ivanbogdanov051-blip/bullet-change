@@ -212,14 +212,16 @@ net.canHost = () => inGame && !document.hidden; // the host runs the bots, so it
 const COLORS = ['#ff4d6d', '#ff9f1c', '#ffe600', '#4ade80', '#22d3ee', '#3b82f6', '#a855f7', '#f472b6', '#ffffff', '#94a3b8'];
 const BOT_NAMES = ['Botrick', 'Cubey', 'Sir Shootsalot', 'Roofus', 'Blocky McBlock', 'Pew Pew Pete', 'Ledge Lord', 'Squarebert', 'Captain Cube', 'Gravity Gary'];
 
+// everything about a fighter that belongs to the round being played (a new round starts from exactly this)
+const roundState = () => ({
+  yaw: 0, pitch: 0, onGround: false, coyote: 0,
+  hp: 100, alive: false, stamina: 100, exhausted: false, stamDelay: 0, upgrades: [], stats: computeStats([]),
+  jumpsUsed: 0, ammo: 14, reload: 0, fireCd: 0, dashCd: 0, throwCd: 0, gunAway: 0, kills: 0, deaths: 0, streak: 0,
+  lastAttacker: null, burn: null, slow: null, sprinting: false, respawnT: 0, spawnProt: 0, slamming: false,
+  magShot: 0, knifeCd: 0, knifeOut: false, swapT: 0, knifeKind: 0, swingDir: 1, shieldHp: 0, livesUsed: 0, lifeKills: 0, adrenT: 0, revealT: 0, cloaked: false, shotN: 0, auraT: 0, trailT: 0, strikeT: 4, dashHitT: 0, stompCd: 0, sdT: 0, orbCd: {}, scale: 1, gliding: false, pending: [], moveSpeed: 0, still: 0, dashFov: 0, emote: -1, emoteLeft: 0, calm: 0,
+});
 function makeEntity(id, name, color, isBot = false) {
-  const e = {
-    id, name, color, isBot, pos: new V3(), vel: new V3(), yaw: 0, pitch: 0, onGround: false, coyote: 0,
-    hp: 100, alive: false, stamina: 100, exhausted: false, stamDelay: 0, upgrades: [], stats: computeStats([]),
-    jumpsUsed: 0, ammo: 14, reload: 0, fireCd: 0, dashCd: 0, throwCd: 0, gunAway: 0, kills: 0, deaths: 0, streak: 0,
-    lastAttacker: null, burn: null, slow: null, sprinting: false, respawnT: 0, spawnProt: 0, slamming: false,
-    magShot: 0, knifeCd: 0, knifeOut: false, swapT: 0, knifeKind: 0, swingDir: 1, shieldHp: 0, livesUsed: 0, lifeKills: 0, adrenT: 0, revealT: 0, cloaked: false, shotN: 0, auraT: 0, trailT: 0, strikeT: 4, dashHitT: 0, stompCd: 0, sdT: 0, outfit: 0, orbCd: {}, scale: 1, gliding: false, pending: [], moveSpeed: 0, still: 0, dashFov: 0, emote: -1, emoteLeft: 0,
-  };
+  const e = { id, name, color, isBot, pos: new V3(), vel: new V3(), outfit: 0, ...roundState() };
   e.avatar = new Avatar(scene, color, name, !isBot);
   e.avatar.setVisible(false);
   e.bulletColor = brighten(color);
@@ -242,6 +244,20 @@ const holes = [];
 let targets = [];
 let inGame = false;
 let tut = null; // tutorial state (null in a normal match)
+// Delayed actions that belong to the round (a second knife hit, a bot's chat line, an announcement).
+// Leaving the round cancels them, so nothing from it goes off in the menu or in the next round.
+const roundTimers = new Set();
+function later(fn, ms) {
+  const id = setTimeout(() => { roundTimers.delete(id); fn(); }, ms);
+  roundTimers.add(id);
+}
+function cancelRoundTimers() { for (const id of roundTimers) clearTimeout(id); roundTimers.clear(); }
+// <html data-iu-playing>: "true" while a round is being played, "false" in the menu, while the player has
+// freed the mouse (CLICK TO RESUME) and while the page is hidden. IU Arena counts play time from it.
+let mouseFreed = false;
+function markPlaying() { document.documentElement.dataset.iuPlaying = String(inGame && !mouseFreed && !document.hidden); }
+markPlaying();
+document.addEventListener('visibilitychange', markPlaying);
 const touchMode = matchMedia('(hover: none) and (pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
 if (touchMode) document.body.classList.add('touch');
 let quality = saved.quality || (touchMode ? 'low' : 'high');
@@ -310,7 +326,11 @@ document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
   if (!locked) { mouseDown = false; aimHold = false; aimToggle = false; }
   $('clickToPlay').classList.toggle('hidden', locked || !inGame);
+  mouseFreed = !locked && inGame;
+  markPlaying();
 });
+// the browser may refuse to take the mouse (for example right after Esc): say that a click brings it back
+document.addEventListener('pointerlockerror', () => { if (inGame && !locked) $('clickToPlay').classList.remove('hidden'); });
 // ---------------------------------------------------------------- touch controls
 const touch = { moveId: null, ox: 0, oy: 0, mx: 0, my: 0, lookId: null, fireId: null, last: new Map() };
 function touchLook(t) {
@@ -402,11 +422,11 @@ function buildMenu() {
     d.innerHTML = `<img src="${iconURL(u.icon, u.rarity, 96)}"><b>${esc(u.name)}</b><i>${RARITY[u.rarity].name}</i>`;
     gal.appendChild(d);
   }
-  $('playBtn').onclick = () => startGame(false);
-  $('tutBtn').onclick = () => startGame(true);
+  $('playBtn').onclick = () => withProfile(() => startGame(false));
+  $('tutBtn').onclick = () => withProfile(() => startGame(true));
   $('custBtn').onclick = openWardrobe;
-  $('tutExit').onclick = () => location.reload();
-  $('nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') startGame(false); });
+  $('tutExit').onclick = exitTutorial;
+  $('nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') withProfile(() => startGame(false)); });
   buildEmoteMenu();
   setupChat();
   drawPreview();
@@ -536,13 +556,13 @@ function startGame(tutorial = false) {
   me.name = ($('nameInput').value.trim() || me.name).slice(0, 16);
   quality = $('quality').value;
   sens = parseFloat($('sens').value) || 1;
-  saveProfile({ name: me.name, color: me.color, quality, sens, outfit: me.outfit });
+  if (profileHere) saveProfile({ name: me.name, color: me.color, quality, sens, outfit: me.outfit });
   me.avatar.setColor(me.color); me.avatar.setInfo(me.name, me.hp, me.stats.maxHp); vm.setColor(me.color);
   me.bulletColor = brighten(me.color);
   applyQuality();
   $('menu').classList.add('hidden');
   $('hud').classList.remove('hidden');
-  inGame = true;
+  inGame = true; mouseFreed = false; markPlaying();
   if (tutorial) startTutorial();
   else if (!netStarted) { netStarted = true; net.start(); }
   spawnEntity(me);
@@ -1404,7 +1424,7 @@ function tickMechanics(e, dt) {
       if (best) {
         const p = best.pos.clone(), dmg = st.strike, id = e.id;
         strikeTele(p); net.send({ t: 'fx', k: 'tele', p: p.toArray().map(r2) });
-        setTimeout(() => {
+        later(() => {
           fx.zap([p.clone().add(new V3(rand(-3, 3), 40, rand(-3, 3))), p.clone().add(new V3(0, 0.5, 0))], '#ff5a6e');
           net.send({ t: 'fx', k: 'zap', pts: [p.clone().add(new V3(0, 40, 0)), p].map((v) => v.toArray().map(r2)) });
           explodeAt(p.clone().add(new V3(0, 0.6, 0)), 4, dmg, id, '#ff3040', 0, 'boom');
@@ -1596,7 +1616,7 @@ function knifeSwipe(e) {
     hitPts.push(c.toArray().map(r2)); hitIds.add(t.id);
     // chainsaw keeps chewing: two more quick hits; twin fang: the second blade lands a beat later
     const extra = K.saw ? [[90, 0.3], [180, 0.3]] : K.twin ? [[110, 0.6]] : [];
-    for (const [ms, f] of extra) setTimeout(() => {
+    for (const [ms, f] of extra) later(() => {
       if (!t.alive || !e.alive) return;
       const cc = center(t);
       dealDamage(t.id, { dmg: dmg * f, kb: [flat.x * 3, 1, flat.z * 3], from: e.id, how: 'knife' });
@@ -1653,7 +1673,7 @@ function fireWaves(e, fwd, base, delay, from) {
     sfx.wave(e === me ? 1 : hearVol(tip));
     net.send({ t: 'fx', k: 'kwave', o: e.id, kk: kind, sd, p: tip.toArray().map(r2), w: dirs, sz: r2(ws.size), sp: r2(ws.speed), pc: ws.pierce ? 1 : 0 });
   };
-  if (delay) setTimeout(go, delay); else go();
+  if (delay) later(go, delay); else go();
 }
 function waveLaunchFx(tip, K, mine) {
   const z = mine ? 0.35 : 1;
@@ -2698,16 +2718,71 @@ function drawMinimap() {
 }
 
 // ---------------------------------------------------------------- tutorial
+let tutKit = null; // the training roofs and dummies: built the first time, then reused
 function startTutorial() {
   if (tut) return;
-  const map = buildTutorial(world, scene);
-  tut = { map, cp: map.checkpoints[0], dummies: map.dummies.map((p, i) => makeDummy(i, p)), duel: null, padCd: 0 };
-  world.roofs.push(map.arena); // lets the duel bot walk around the arena
+  if (!tutKit) { const map = buildTutorial(world, scene); tutKit = { map, dummies: map.dummies.map((p, i) => makeDummy(i, p)) }; }
+  const { map, dummies } = tutKit;
+  map.show();
+  for (const d of dummies) { scene.add(d.avatar.root); d.hits.length = 0; d.streak0 = d.statT = d.wob = 0; d.idle = false; }
+  tut = { map, cp: map.checkpoints[0], dummies, duel: null, padCd: 0, net: [netState, netText] };
   botD = 0.35; topUps = 0;
   netState = 'host'; netText = 'Tutorial (only you)';
   $('minimap').classList.add('hidden');
   $('tutExit').classList.remove('hidden');
-  setTimeout(() => announce('TUTORIAL', '#22d3ee'), 400);
+  later(() => announce('TUTORIAL', '#22d3ee'), 400);
+}
+// EXIT TUTORIAL: back to the menu inside the same page. Ends this training round only: its roofs, dummies, duel bot,
+// shots, timers and HUD. The page, the compiled shaders, the sound and the player's saved profile are left alone.
+function exitTutorial() {
+  if (!tut) return;
+  cancelRoundTimers();
+  inGame = false; mouseFreed = false; markPlaying();
+  // the fighters
+  while (bots.length) removeBot(bots.pop());
+  for (const d of tut.dummies) scene.remove(d.avatar.root);
+  tut.map.hide();
+  [netState, netText] = tut.net;
+  tut = null;
+  botTimer = noBotsT = botD = topUps = 0;
+  // everything still flying, lying or burning
+  while (bullets.length) removeBullet(bullets.length - 1);
+  outShots.clear();
+  for (const T of thrown) scene.remove(T.mesh);
+  for (const W of waves) fx.dropMesh(W.mesh);
+  while (mines.length) removeMine(mines[0].id);
+  thrown.length = waves.length = fires.length = holes.length = noises.length = 0;
+  holeMesh.count = holeI = 0;
+  caseMesh.count = caseI = cases.length = 0;
+  fx.clear();
+  // the player: same name, colour and outfit, nothing left from the round
+  Object.assign(me, roundState());
+  me.vel.set(0, 0, 0);
+  applyStats(me);
+  me.avatar.setVisible(false); me.avatar.setEmote(-1); me.avatar.bubbleT = 0; me.avatar.bubble.visible = false;
+  // held keys, buttons and fingers
+  for (const k in keys) keys[k] = false;
+  mouseDown = jumpPressed = sprintOn = aiming = aimHold = aimToggle = false;
+  touch.moveId = touch.lookId = touch.fireId = null; touch.mx = touch.my = 0; touch.last.clear();
+  $('stick').classList.remove('on'); $('stickKnob').style.transform = '';
+  $('touch').querySelectorAll('.press, .on').forEach((el) => el.classList.remove('press', 'on'));
+  if (document.pointerLockElement) document.exitPointerLock();
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); // PLAY / TUTORIAL ask for it again on phones
+  // camera and screen effects
+  aimK = recoilKick = damageFlash = speedFx = headBob = dmgDirT = 0; deathPos = null;
+  fovCur = camera.fov = 75; camera.updateProjectionMatrix();
+  const U = finalPass.uniforms;
+  U.uSpeed.value = U.uDamage.value = U.uLow.value = 0; U.uCA.value = 0.0015;
+  // HUD
+  closeChat(); toggleEmotes(false);
+  renderChoices(); renderOwned();
+  while (dmgActive.length) { const d = dmgActive.pop(); d.el.remove(); dmgPool.push(d.el); }
+  $('killfeed').innerHTML = $('chatLog').innerHTML = $('death').innerHTML = '';
+  $('announce').classList.remove('show'); $('scope').classList.remove('on'); $('dmgDir').style.opacity = 0;
+  for (const id of ['tutExit', 'clickToPlay', 'death', 'scoreboard', 'cloakTag', 'touch', 'hud']) $(id).classList.add('hidden');
+  $('minimap').classList.remove('hidden');
+  applyQuality(); // full resolution again if the round had lowered it
+  $('menu').classList.remove('hidden'); $('menu').scrollTop = 0;
 }
 const onPad = (pad) => me.alive && Math.hypot(me.pos.x - pad.p.x, me.pos.z - pad.p.z) < pad.r && Math.abs(me.pos.y - pad.p.y) < 1;
 function tutTick(dt) {
@@ -2762,7 +2837,7 @@ function tutTick(dt) {
   if (D.phase === 'fight') {
     if (!D.bot.alive) {
       D.phase = 'end'; D.t = 3; D.lost = false;
-      setTimeout(() => announce('YOU WIN THE DUEL!', '#4ade80'), 700);
+      later(() => announce('YOU WIN THE DUEL!', '#4ade80'), 700);
       fx.confetti(center(me), 80);
     }
     return;
@@ -2888,7 +2963,7 @@ function sendChat(txt) {
 }
 function botSay(b, lines) {
   const txt = lines[(Math.random() * lines.length) | 0];
-  setTimeout(() => { showChat(b, txt); if (!tut) net.send({ t: 'chat', id: b.id, x: txt }); }, 400 + Math.random() * 900);
+  later(() => { showChat(b, txt); if (!tut) net.send({ t: 'chat', id: b.id, x: txt }); }, 400 + Math.random() * 900);
 }
 function showChat(e, txt) {
   if (!txt) return;
@@ -3020,16 +3095,28 @@ function frame(t) {
 }
 
 buildMenu();
-window.__game = { renderer, scene, warmUp, net, setLook: (e, m) => { e.avatar.setLook(m); if (e === me) vm.setLook(m); }, setBodyLook: (e, m) => e.avatar.setBodyLook(m), setAim: (v) => { aiming = v; }, fire: () => shoot(me, muzzlePos(me), aimDirFromMuzzle()), holeMesh, caseMesh, vm, me, bots, others, bullets, shoot, onKill, pickUpgrade, applyStats, explodeAt, throwGun, killEntity, UPGRADES, toggleKnife, knifeSwipe, waves, fx, mines, receiveHit, startReload, world, startEmote, sendChat, get tut() { return tut; } };
+window.__game = { renderer, scene, warmUp, net, setLook: (e, m) => { e.avatar.setLook(m); if (e === me) vm.setLook(m); }, setBodyLook: (e, m) => e.avatar.setBodyLook(m), setAim: (v) => { aiming = v; }, fire: () => shoot(me, muzzlePos(me), aimDirFromMuzzle()), holeMesh, caseMesh, vm, me, bots, others, bullets, shoot, onKill, pickUpgrade, applyStats, explodeAt, throwGun, killEntity, UPGRADES, toggleKnife, knifeSwipe, thrown, holes, fires, waves, roundTimers, fx, mines, receiveHit, startReload, world, startEmote, sendChat, get tut() { return tut; } };
 // IUArena.storage may answer later: put the saved profile on the menu once it arrives (unless a game already started)
+let profileHere = typeof loadedProfile.then !== 'function';
 const profileReady = Promise.resolve(loadedProfile).then((p) => {
-  if (loadedProfile === p || inGame) return;
+  if (profileHere) return;
+  profileHere = true;
   if (p.name) { me.name = p.name; $('nameInput').value = p.name; }
-  if (p.color) { me.color = p.color; $('swatches').querySelectorAll('.swatch').forEach((x) => x.classList.toggle('on', x.dataset.c === p.color)); drawPreview(); }
+  if (p.color) { me.color = p.color; $('swatches').querySelectorAll('.swatch').forEach((x) => x.classList.toggle('on', x.dataset.c === p.color)); drawPreview(); me.avatar.setColor(p.color); vm.setColor(p.color); me.bulletColor = brighten(p.color); }
   if (p.outfit !== undefined) { me.outfit = p.outfit; me.avatar.setOutfit(p.outfit); vm.setOutfit(p.outfit); if (ward) ward.av.setOutfit(p.outfit); }
   if (p.quality) { quality = p.quality; $('quality').value = quality; applyQuality(); }
   if (p.sens) { sens = p.sens; $('sens').value = sens; }
-}).catch(() => {});
+}).catch(() => { profileHere = true; });
+// PLAY / TUTORIAL pressed before the profile arrived: start as soon as it does, so the saved name, colour, outfit
+// and settings are used instead of being replaced by the defaults. No answer for 8 s: play now, save nothing over it.
+let startAsked = false;
+function withProfile(go) {
+  if (profileHere) { go(); return; }
+  if (startAsked) return;
+  startAsked = true;
+  Loader.show('LOADING', 'Getting your profile');
+  Promise.race([profileReady, new Promise((r) => setTimeout(r, 8000))]).then(() => { startAsked = false; go(); });
+}
 requestAnimationFrame(frame);
 // first load: build the shaders while the loading screen is still up, then show the menu
 applyQuality(); // so the menu already uses the shaders the match will use
