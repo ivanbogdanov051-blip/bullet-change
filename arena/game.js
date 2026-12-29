@@ -64,7 +64,7 @@
   let last = performance.now(), raf = 0, running = false;
   function tick(now) {
     raf = requestAnimationFrame(tick);
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; // (a late first frame can carry a time before 'last')
     spawnT -= dt;
     const rate = calm ? 2.5 : 10;
     while (spawnT <= 0) { spawnT += rnd(0.3, 1.7) / rate; if (bullets.length < 45) fire(); }
@@ -302,7 +302,7 @@
       return i;
     };
     const emote = (k) => G4.EMOTES.findIndex((e) => e.key === k);
-    let booted = null, cur = -1, S2 = null;
+    let booted = null, cur = -1, S3 = null;
     async function boot() {
       if (document.readyState !== "complete") await new Promise((r) => addEventListener("load", r, { once: true }));
       await Promise.all(["bold 28px Rubik", "600 34px Rubik", '28px "Russo One"'].map((f) => document.fonts.load(f).catch(() => {
@@ -335,31 +335,30 @@
       me2.upgrades = ups.map(up);
       me2.pending = [];
       G4.applyStats(me2);
+      me2.gun = 0;
       me2.hp = me2.stats.maxHp;
-      me2.ammo = me2.stats.mag;
-      me2.reload = 0;
+      G4.refillGuns(me2);
       me2.fireCd = 0;
       me2.knifeCd = 0;
-      me2.magShot = 0;
       me2.pos.set(pos[0], onRoof(pos[0], pos[1]), pos[1]);
       me2.vel.set(0, 0, 0);
       me2.yaw = yaw;
       me2.pitch = pitch;
       me2.spawnProt = 0;
       me2.onGround = true;
-      for (const B of bots2) {
+      for (const B2 of bots2) {
         G4.addBot();
         const b = G4.bots[G4.bots.length - 1];
-        b.upgrades = (B.ups || []).map(up);
+        b.upgrades = (B2.ups || []).map(up);
         G4.applyStats(b);
-        b.pos.set(B.pos[0], onRoof(B.pos[0], B.pos[1]), B.pos[1]);
+        b.pos.set(B2.pos[0], onRoof(B2.pos[0], B2.pos[1]), B2.pos[1]);
         b.vel.set(0, 0, 0);
-        b.yaw = B.yaw;
+        b.yaw = B2.yaw;
         b.pitch = 0;
         b.hp = b.stats.maxHp;
-        b.ammo = b.stats.mag;
+        G4.refillGuns(b);
         b.spawnProt = 0;
-        if (B.sees) b.aware.set(me2.id, performance.now() / 1e3 + 30);
+        if (B2.sees) b.aware.set(me2.id, performance.now() / 1e3 + 30);
       }
       G4.renderChoices();
       G4.renderOwned();
@@ -408,18 +407,18 @@
         // 1 rule: run, jump the 7 m gap from roof 9 down to roof 17, double jump, land
         setup: () => {
           stage({ pos: [-109, -100.7], yaw: -PI / 2, pitch: -0.12 });
-          S2.j = 0;
+          S3.j = 0;
         },
         tick: (f) => {
           const me2 = G4.me, go = me2.pos.x < -81, o = { w: go, run: go };
           me2.pitch += (-0.04 - me2.pitch) * 0.05;
-          if (S2.j === 0 && me2.onGround && me2.pos.x > -93.6) {
+          if (S3.j === 0 && me2.onGround && me2.pos.x > -93.6) {
             o.jump = true;
-            S2.j = 1;
-            S2.jf = f;
-          } else if (S2.j === 1 && !me2.onGround && f - S2.jf > 8) {
+            S3.j = 1;
+            S3.jf = f;
+          } else if (S3.j === 1 && !me2.onGround && f - S3.jf > 8) {
             o.jump = true;
-            S2.j = 2;
+            S3.j = 2;
           }
           return o;
         }
@@ -428,16 +427,16 @@
         // 2 rule: eliminate a bot, pick a legendary upgrade (roof 11)
         setup: () => {
           stage({ pos: [-112.7, -37.7], yaw: -PI / 2, ups: ["Depleted Uranium", "Neutron Core"], bots: [{ pos: [-105.5, -37.2], yaw: -PI / 2 }] });
-          S2.picked = false;
+          S3.picked = false;
         },
         tick: (f) => {
           const me2 = G4.me, b = G4.bots[0];
           if (b && b.alive && b.pos.distanceTo(me2.pos) < 25) aimAt(b, 0.35);
           else me2.pitch += ((f >= 80 ? -0.75 : -0.1) - me2.pitch) * 0.12;
-          if (!S2.picked && f >= 88 && me2.pending.length) {
+          if (!S3.picked && f >= 88 && me2.pending.length) {
             me2.pending[0] = [up("Thunder God"), ...me2.pending[0].slice(1)];
             G4.pickUpgrade(0);
-            S2.picked = true;
+            S3.picked = true;
           }
           return { fire: f >= 8 && b && b.alive && b.pos.distanceTo(me2.pos) < 25 };
         }
@@ -527,7 +526,7 @@
       await booted;
       if (sceneIndex !== cur) {
         cur = sceneIndex;
-        S2 = {};
+        S3 = {};
         reseed(sceneIndex + 1);
         SCRIPT[sceneIndex].setup();
       }
@@ -6818,9 +6817,9 @@
         }];
       }
       for (let i = 0, il = groups.length; i < il; ++i) {
-        const group = groups[i];
-        const start = group.start;
-        const count = group.count;
+        const group2 = groups[i];
+        const start = group2.start;
+        const count = group2.count;
         for (let j = start, jl = start + count; j < jl; j += 3) {
           handleTriangle(
             indices[j + 0],
@@ -6846,9 +6845,9 @@
         tangents[v * 4 + 3] = w;
       }
       for (let i = 0, il = groups.length; i < il; ++i) {
-        const group = groups[i];
-        const start = group.start;
-        const count = group.count;
+        const group2 = groups[i];
+        const start = group2.start;
+        const count = group2.count;
         for (let j = start, jl = start + count; j < jl; j += 3) {
           handleVertex(indices[j + 0]);
           handleVertex(indices[j + 1]);
@@ -6963,8 +6962,8 @@
       geometry2.morphTargetsRelative = this.morphTargetsRelative;
       const groups = this.groups;
       for (let i = 0, l = groups.length; i < l; i++) {
-        const group = groups[i];
-        geometry2.addGroup(group.start, group.count, group.materialIndex);
+        const group2 = groups[i];
+        geometry2.addGroup(group2.start, group2.count, group2.materialIndex);
       }
       return geometry2;
     }
@@ -7064,8 +7063,8 @@
       this.morphTargetsRelative = source.morphTargetsRelative;
       const groups = source.groups;
       for (let i = 0, l = groups.length; i < l; i++) {
-        const group = groups[i];
-        this.addGroup(group.start, group.count, group.materialIndex);
+        const group2 = groups[i];
+        this.addGroup(group2.start, group2.count, group2.materialIndex);
       }
       const boundingBox = source.boundingBox;
       if (boundingBox !== null) {
@@ -7197,10 +7196,10 @@
       if (index !== null) {
         if (Array.isArray(material)) {
           for (let i = 0, il = groups.length; i < il; i++) {
-            const group = groups[i];
-            const groupMaterial = material[group.materialIndex];
-            const start = Math.max(group.start, drawRange.start);
-            const end = Math.min(index.count, Math.min(group.start + group.count, drawRange.start + drawRange.count));
+            const group2 = groups[i];
+            const groupMaterial = material[group2.materialIndex];
+            const start = Math.max(group2.start, drawRange.start);
+            const end = Math.min(index.count, Math.min(group2.start + group2.count, drawRange.start + drawRange.count));
             for (let j = start, jl = end; j < jl; j += 3) {
               const a2 = index.getX(j);
               const b = index.getX(j + 1);
@@ -7208,7 +7207,7 @@
               intersection = checkGeometryIntersection(this, groupMaterial, raycaster, rayLocalSpace, uv, uv1, normal, a2, b, c);
               if (intersection) {
                 intersection.faceIndex = Math.floor(j / 3);
-                intersection.face.materialIndex = group.materialIndex;
+                intersection.face.materialIndex = group2.materialIndex;
                 intersects.push(intersection);
               }
             }
@@ -7230,10 +7229,10 @@
       } else if (position !== void 0) {
         if (Array.isArray(material)) {
           for (let i = 0, il = groups.length; i < il; i++) {
-            const group = groups[i];
-            const groupMaterial = material[group.materialIndex];
-            const start = Math.max(group.start, drawRange.start);
-            const end = Math.min(position.count, Math.min(group.start + group.count, drawRange.start + drawRange.count));
+            const group2 = groups[i];
+            const groupMaterial = material[group2.materialIndex];
+            const start = Math.max(group2.start, drawRange.start);
+            const end = Math.min(position.count, Math.min(group2.start + group2.count, drawRange.start + drawRange.count));
             for (let j = start, jl = end; j < jl; j += 3) {
               const a2 = j;
               const b = j + 1;
@@ -7241,7 +7240,7 @@
               intersection = checkGeometryIntersection(this, groupMaterial, raycaster, rayLocalSpace, uv, uv1, normal, a2, b, c);
               if (intersection) {
                 intersection.faceIndex = Math.floor(j / 3);
-                intersection.face.materialIndex = group.materialIndex;
+                intersection.face.materialIndex = group2.materialIndex;
                 intersects.push(intersection);
               }
             }
@@ -7333,7 +7332,7 @@
         heightSegments,
         depthSegments
       };
-      const scope = this;
+      const scope2 = this;
       widthSegments = Math.floor(widthSegments);
       heightSegments = Math.floor(heightSegments);
       depthSegments = Math.floor(depthSegments);
@@ -7392,7 +7391,7 @@
             groupCount += 6;
           }
         }
-        scope.addGroup(groupStart, groupCount, materialIndex);
+        scope2.addGroup(groupStart, groupCount, materialIndex);
         groupStart += groupCount;
         numberOfVertices += vertexCounter;
       }
@@ -9713,7 +9712,7 @@
     };
   }
   function WebGLClipping(properties) {
-    const scope = this;
+    const scope2 = this;
     let globalState = null, numGlobalPlanes = 0, localClippingEnabled = false, renderingShadows = false;
     const plane = new Plane(), viewNormalMatrix = new Matrix3(), uniform = { value: null, needsUpdate: false };
     this.uniform = uniform;
@@ -9764,8 +9763,8 @@
         uniform.value = globalState;
         uniform.needsUpdate = numGlobalPlanes > 0;
       }
-      scope.numPlanes = numGlobalPlanes;
-      scope.numIntersection = 0;
+      scope2.numPlanes = numGlobalPlanes;
+      scope2.numIntersection = 0;
     }
     function projectPlanes(planes, camera2, dstOffset, skipTransform) {
       const nPlanes = planes !== null ? planes.length : 0;
@@ -9787,8 +9786,8 @@
         uniform.value = dstArray;
         uniform.needsUpdate = true;
       }
-      scope.numPlanes = nPlanes;
-      scope.numIntersection = 0;
+      scope2.numPlanes = nPlanes;
+      scope2.numIntersection = 0;
       return dstArray;
     }
   }
@@ -12993,7 +12992,7 @@
       transmissive.length = 0;
       transparent.length = 0;
     }
-    function getNextRenderItem(object, geometry, material, groupOrder, z, group) {
+    function getNextRenderItem(object, geometry, material, groupOrder, z, group2) {
       let renderItem = renderItems[renderItemsIndex];
       if (renderItem === void 0) {
         renderItem = {
@@ -13004,7 +13003,7 @@
           groupOrder,
           renderOrder: object.renderOrder,
           z,
-          group
+          group: group2
         };
         renderItems[renderItemsIndex] = renderItem;
       } else {
@@ -13015,13 +13014,13 @@
         renderItem.groupOrder = groupOrder;
         renderItem.renderOrder = object.renderOrder;
         renderItem.z = z;
-        renderItem.group = group;
+        renderItem.group = group2;
       }
       renderItemsIndex++;
       return renderItem;
     }
-    function push(object, geometry, material, groupOrder, z, group) {
-      const renderItem = getNextRenderItem(object, geometry, material, groupOrder, z, group);
+    function push(object, geometry, material, groupOrder, z, group2) {
+      const renderItem = getNextRenderItem(object, geometry, material, groupOrder, z, group2);
       if (material.transmission > 0) {
         transmissive.push(renderItem);
       } else if (material.transparent === true) {
@@ -13030,8 +13029,8 @@
         opaque.push(renderItem);
       }
     }
-    function unshift(object, geometry, material, groupOrder, z, group) {
-      const renderItem = getNextRenderItem(object, geometry, material, groupOrder, z, group);
+    function unshift(object, geometry, material, groupOrder, z, group2) {
+      const renderItem = getNextRenderItem(object, geometry, material, groupOrder, z, group2);
       if (material.transmission > 0) {
         transmissive.unshift(renderItem);
       } else if (material.transparent === true) {
@@ -13600,15 +13599,15 @@
       )
     );
     const fullScreenMesh = new Mesh(fullScreenTri, shadowMaterialVertical);
-    const scope = this;
+    const scope2 = this;
     this.enabled = false;
     this.autoUpdate = true;
     this.needsUpdate = false;
     this.type = PCFShadowMap;
     let _previousType = this.type;
     this.render = function(lights, scene2, camera2) {
-      if (scope.enabled === false) return;
-      if (scope.autoUpdate === false && scope.needsUpdate === false) return;
+      if (scope2.enabled === false) return;
+      if (scope2.autoUpdate === false && scope2.needsUpdate === false) return;
       if (lights.length === 0) return;
       const currentRenderTarget = _renderer.getRenderTarget();
       const activeCubeFace = _renderer.getActiveCubeFace();
@@ -13675,7 +13674,7 @@
         shadow.needsUpdate = false;
       }
       _previousType = this.type;
-      scope.needsUpdate = false;
+      scope2.needsUpdate = false;
       _renderer.setRenderTarget(currentRenderTarget, activeCubeFace, activeMipmapLevel);
     };
     function VSMPass(shadow, camera2) {
@@ -13760,13 +13759,13 @@
           if (Array.isArray(material)) {
             const groups = geometry.groups;
             for (let k = 0, kl = groups.length; k < kl; k++) {
-              const group = groups[k];
-              const groupMaterial = material[group.materialIndex];
+              const group2 = groups[k];
+              const groupMaterial = material[group2.materialIndex];
               if (groupMaterial && groupMaterial.visible) {
                 const depthMaterial = getDepthMaterial(object, groupMaterial, light, type);
-                object.onBeforeShadow(_renderer, object, camera2, shadowCamera, geometry, depthMaterial, group);
-                _renderer.renderBufferDirect(shadowCamera, null, geometry, depthMaterial, object, group);
-                object.onAfterShadow(_renderer, object, camera2, shadowCamera, geometry, depthMaterial, group);
+                object.onBeforeShadow(_renderer, object, camera2, shadowCamera, geometry, depthMaterial, group2);
+                _renderer.renderBufferDirect(shadowCamera, null, geometry, depthMaterial, object, group2);
+                object.onAfterShadow(_renderer, object, camera2, shadowCamera, geometry, depthMaterial, group2);
               }
             }
           } else if (material.visible) {
@@ -15974,7 +15973,7 @@
   var WebXRManager = class extends EventDispatcher {
     constructor(renderer2, gl) {
       super();
-      const scope = this;
+      const scope2 = this;
       let session = null;
       let framebufferScaleFactor = 1;
       let referenceSpace = null;
@@ -16067,20 +16066,20 @@
         session = null;
         newRenderTarget = null;
         animation.stop();
-        scope.isPresenting = false;
+        scope2.isPresenting = false;
         renderer2.setPixelRatio(currentPixelRatio);
         renderer2.setSize(currentSize.width, currentSize.height, false);
-        scope.dispatchEvent({ type: "sessionend" });
+        scope2.dispatchEvent({ type: "sessionend" });
       }
       this.setFramebufferScaleFactor = function(value) {
         framebufferScaleFactor = value;
-        if (scope.isPresenting === true) {
+        if (scope2.isPresenting === true) {
           console.warn("THREE.WebXRManager: Cannot change framebuffer scale while presenting.");
         }
       };
       this.setReferenceSpaceType = function(value) {
         referenceSpaceType = value;
-        if (scope.isPresenting === true) {
+        if (scope2.isPresenting === true) {
           console.warn("THREE.WebXRManager: Cannot change reference space type while presenting.");
         }
       };
@@ -16181,8 +16180,8 @@
           referenceSpace = await session.requestReferenceSpace(referenceSpaceType);
           animation.setContext(session);
           animation.start();
-          scope.isPresenting = true;
-          scope.dispatchEvent({ type: "sessionstart" });
+          scope2.isPresenting = true;
+          scope2.dispatchEvent({ type: "sessionstart" });
         }
       };
       this.getEnvironmentBlendMode = function() {
@@ -16384,7 +16383,7 @@
         }
         if (onAnimationFrameCallback) onAnimationFrameCallback(time, frame2);
         if (frame2.detectedPlanes) {
-          scope.dispatchEvent({ type: "planesdetected", data: frame2 });
+          scope2.dispatchEvent({ type: "planesdetected", data: frame2 });
         }
         xrFrame = null;
       }
@@ -17282,7 +17281,7 @@
           }
         }
       }
-      this.renderBufferDirect = function(camera2, scene2, geometry, material, object, group) {
+      this.renderBufferDirect = function(camera2, scene2, geometry, material, object, group2) {
         if (scene2 === null) scene2 = _emptyScene;
         const frontFaceCW = object.isMesh && object.matrixWorld.determinant() < 0;
         const program = setProgram(camera2, scene2, geometry, material, object);
@@ -17298,9 +17297,9 @@
         const position = geometry.attributes.position;
         let drawStart = drawRange.start * rangeFactor;
         let drawEnd = (drawRange.start + drawRange.count) * rangeFactor;
-        if (group !== null) {
-          drawStart = Math.max(drawStart, group.start * rangeFactor);
-          drawEnd = Math.min(drawEnd, (group.start + group.count) * rangeFactor);
+        if (group2 !== null) {
+          drawStart = Math.max(drawStart, group2.start * rangeFactor);
+          drawEnd = Math.min(drawEnd, (group2.start + group2.count) * rangeFactor);
         }
         if (index !== null) {
           drawStart = Math.max(drawStart, 0);
@@ -17562,10 +17561,10 @@
               if (Array.isArray(material)) {
                 const groups = geometry.groups;
                 for (let i = 0, l = groups.length; i < l; i++) {
-                  const group = groups[i];
-                  const groupMaterial = material[group.materialIndex];
+                  const group2 = groups[i];
+                  const groupMaterial = material[group2.materialIndex];
                   if (groupMaterial && groupMaterial.visible) {
-                    currentRenderList.push(object, geometry, groupMaterial, groupOrder, _vector3.z, group);
+                    currentRenderList.push(object, geometry, groupMaterial, groupOrder, _vector3.z, group2);
                   }
                 }
               } else if (material.visible) {
@@ -17632,12 +17631,12 @@
           const object = renderItem.object;
           const geometry = renderItem.geometry;
           const material = renderItem.material;
-          const group = renderItem.group;
+          const group2 = renderItem.group;
           if (material.side === DoubleSide && object.layers.test(camera2.layers)) {
             const currentSide = material.side;
             material.side = BackSide;
             material.needsUpdate = true;
-            renderObject(object, scene2, camera2, geometry, material, group);
+            renderObject(object, scene2, camera2, geometry, material, group2);
             material.side = currentSide;
             material.needsUpdate = true;
             renderTargetNeedsUpdate = true;
@@ -17658,29 +17657,29 @@
           const object = renderItem.object;
           const geometry = renderItem.geometry;
           const material = overrideMaterial === null ? renderItem.material : overrideMaterial;
-          const group = renderItem.group;
+          const group2 = renderItem.group;
           if (object.layers.test(camera2.layers)) {
-            renderObject(object, scene2, camera2, geometry, material, group);
+            renderObject(object, scene2, camera2, geometry, material, group2);
           }
         }
       }
-      function renderObject(object, scene2, camera2, geometry, material, group) {
-        object.onBeforeRender(_this, scene2, camera2, geometry, material, group);
+      function renderObject(object, scene2, camera2, geometry, material, group2) {
+        object.onBeforeRender(_this, scene2, camera2, geometry, material, group2);
         object.modelViewMatrix.multiplyMatrices(camera2.matrixWorldInverse, object.matrixWorld);
         object.normalMatrix.getNormalMatrix(object.modelViewMatrix);
-        material.onBeforeRender(_this, scene2, camera2, geometry, object, group);
+        material.onBeforeRender(_this, scene2, camera2, geometry, object, group2);
         if (material.transparent === true && material.side === DoubleSide && material.forceSinglePass === false) {
           material.side = BackSide;
           material.needsUpdate = true;
-          _this.renderBufferDirect(camera2, scene2, geometry, material, object, group);
+          _this.renderBufferDirect(camera2, scene2, geometry, material, object, group2);
           material.side = FrontSide;
           material.needsUpdate = true;
-          _this.renderBufferDirect(camera2, scene2, geometry, material, object, group);
+          _this.renderBufferDirect(camera2, scene2, geometry, material, object, group2);
           material.side = DoubleSide;
         } else {
-          _this.renderBufferDirect(camera2, scene2, geometry, material, object, group);
+          _this.renderBufferDirect(camera2, scene2, geometry, material, object, group2);
         }
-        object.onAfterRender(_this, scene2, camera2, geometry, material, group);
+        object.onAfterRender(_this, scene2, camera2, geometry, material, group2);
       }
       function getProgram(material, scene2, object) {
         if (scene2.isScene !== true) scene2 = _emptyScene;
@@ -17938,9 +17937,9 @@
           const groups = material.uniformsGroups;
           for (let i = 0, l = groups.length; i < l; i++) {
             if (capabilities.isWebGL2) {
-              const group = groups[i];
-              uniformsGroups.update(group, program);
-              uniformsGroups.bind(group, program);
+              const group2 = groups[i];
+              uniformsGroups.update(group2, program);
+              uniformsGroups.bind(group2, program);
             } else {
               console.warn("THREE.WebGLRenderer: Uniform Buffer Objects can only be used with WebGL 2.");
             }
@@ -19144,7 +19143,7 @@
         thetaStart,
         thetaLength
       };
-      const scope = this;
+      const scope2 = this;
       radialSegments = Math.floor(radialSegments);
       heightSegments = Math.floor(heightSegments);
       const indices = [];
@@ -19200,7 +19199,7 @@
             groupCount += 6;
           }
         }
-        scope.addGroup(groupStart, groupCount, 0);
+        scope2.addGroup(groupStart, groupCount, 0);
         groupStart += groupCount;
       }
       function generateCap(top) {
@@ -19242,7 +19241,7 @@
           }
           groupCount += 3;
         }
-        scope.addGroup(groupStart, groupCount, top === true ? 1 : 2);
+        scope2.addGroup(groupStart, groupCount, top === true ? 1 : 2);
         groupStart += groupCount;
       }
     }
@@ -20231,7 +20230,7 @@
   VectorKeyframeTrack.prototype.ValueTypeName = "vector";
   var LoadingManager = class {
     constructor(onLoad, onProgress, onError) {
-      const scope = this;
+      const scope2 = this;
       let isLoading = false;
       let itemsLoaded = 0;
       let itemsTotal = 0;
@@ -20244,27 +20243,27 @@
       this.itemStart = function(url) {
         itemsTotal++;
         if (isLoading === false) {
-          if (scope.onStart !== void 0) {
-            scope.onStart(url, itemsLoaded, itemsTotal);
+          if (scope2.onStart !== void 0) {
+            scope2.onStart(url, itemsLoaded, itemsTotal);
           }
         }
         isLoading = true;
       };
       this.itemEnd = function(url) {
         itemsLoaded++;
-        if (scope.onProgress !== void 0) {
-          scope.onProgress(url, itemsLoaded, itemsTotal);
+        if (scope2.onProgress !== void 0) {
+          scope2.onProgress(url, itemsLoaded, itemsTotal);
         }
         if (itemsLoaded === itemsTotal) {
           isLoading = false;
-          if (scope.onLoad !== void 0) {
-            scope.onLoad();
+          if (scope2.onLoad !== void 0) {
+            scope2.onLoad();
           }
         }
       };
       this.itemError = function(url) {
-        if (scope.onError !== void 0) {
-          scope.onError(url);
+        if (scope2.onError !== void 0) {
+          scope2.onError(url);
         }
       };
       this.resolveURL = function(url) {
@@ -20314,9 +20313,9 @@
     load() {
     }
     loadAsync(url, onProgress) {
-      const scope = this;
+      const scope2 = this;
       return new Promise(function(resolve, reject) {
-        scope.load(url, resolve, onProgress, reject);
+        scope2.load(url, resolve, onProgress, reject);
       });
     }
     parse() {
@@ -22688,12 +22687,12 @@
       return a2 + (b - a2) * tx + (c + (d - c) * tx - a2 - (b - a2) * tx) * ty;
     };
   }
-  function normalTex(h, S2, strength) {
-    const c = makeCanvas(S2, S2), g = c.getContext("2d"), img = g.createImageData(S2, S2), d = img.data;
-    for (let y = 0; y < S2; y++) {
-      const yu = (y - 1 + S2) % S2 * S2, yd = (y + 1) % S2 * S2, yc = y * S2;
-      for (let x = 0; x < S2; x++) {
-        const xl = (x - 1 + S2) % S2, xr = (x + 1) % S2;
+  function normalTex(h, S3, strength) {
+    const c = makeCanvas(S3, S3), g = c.getContext("2d"), img = g.createImageData(S3, S3), d = img.data;
+    for (let y = 0; y < S3; y++) {
+      const yu = (y - 1 + S3) % S3 * S3, yd = (y + 1) % S3 * S3, yc = y * S3;
+      for (let x = 0; x < S3; x++) {
+        const xl = (x - 1 + S3) % S3, xr = (x + 1) % S3;
         const dx = (h[yc + xr] - h[yc + xl]) * strength, dy = (h[yd + x] - h[yu + x]) * strength;
         const l = 1 / Math.sqrt(dx * dx + dy * dy + 1), i = (yc + x) * 4;
         d[i] = (-dx * l * 0.5 + 0.5) * 255;
@@ -22705,43 +22704,43 @@
     g.putImageData(img, 0, 0);
     return tex(c, false);
   }
-  function hRect(h, S2, x, y, w, hh, v) {
-    const x0 = Math.max(0, Math.round(x)), y0 = Math.max(0, Math.round(y)), x1 = Math.min(S2, Math.round(x + w)), y1 = Math.min(S2, Math.round(y + hh));
-    for (let j = y0; j < y1; j++) h.fill(v, j * S2 + x0, j * S2 + x1);
+  function hRect(h, S3, x, y, w, hh, v) {
+    const x0 = Math.max(0, Math.round(x)), y0 = Math.max(0, Math.round(y)), x1 = Math.min(S3, Math.round(x + w)), y1 = Math.min(S3, Math.round(y + hh));
+    for (let j = y0; j < y1; j++) h.fill(v, j * S3 + x0, j * S3 + x1);
   }
-  function facadeTextures(seed, st, S2 = 1024) {
+  function facadeTextures(seed, st, S3 = 1024) {
     const r = mulberry32(seed);
-    const C = 16, cell = S2 / C, k = S2 / 512;
+    const C = 16, cell = S3 / C, k = S3 / 512;
     const pad = st.pad * k, padTop = st.padTop * k, bot = 6 * k, fr = 1.5 * k;
-    const mc3 = makeCanvas(S2, S2), ec = makeCanvas(S2, S2), oc = makeCanvas(S2, S2);
-    const g = mc3.getContext("2d"), e = ec.getContext("2d"), o = oc.getContext("2d");
-    const h = new Float32Array(S2 * S2).fill(0.6);
+    const mc4 = makeCanvas(S3, S3), ec = makeCanvas(S3, S3), oc = makeCanvas(S3, S3);
+    const g = mc4.getContext("2d"), e = ec.getContext("2d"), o = oc.getContext("2d");
+    const h = new Float32Array(S3 * S3).fill(0.6);
     o.fillStyle = "rgb(255,215,15)";
-    o.fillRect(0, 0, S2, S2);
+    o.fillRect(0, 0, S3, S3);
     g.fillStyle = st.base;
-    g.fillRect(0, 0, S2, S2);
+    g.fillRect(0, 0, S3, S3);
     const nz = makeNoise(seed * 7 + 1, 16), nf = makeNoise(seed * 7 + 2, 128);
     {
-      const img = g.getImageData(0, 0, S2, S2), d = img.data;
-      for (let y = 0; y < S2; y++) for (let x = 0; x < S2; x++) {
-        const u = x / S2, v = y / S2, n = nz(u, v) * 0.7 + nf(u, v) * 0.3, f = 0.86 + n * 0.24 + (Math.random() - 0.5) * 0.05;
-        const i = (y * S2 + x) * 4;
+      const img = g.getImageData(0, 0, S3, S3), d = img.data;
+      for (let y = 0; y < S3; y++) for (let x = 0; x < S3; x++) {
+        const u = x / S3, v = y / S3, n = nz(u, v) * 0.7 + nf(u, v) * 0.3, f = 0.86 + n * 0.24 + (Math.random() - 0.5) * 0.05;
+        const i = (y * S3 + x) * 4;
         d[i] *= f;
         d[i + 1] *= f;
         d[i + 2] *= f;
-        h[y * S2 + x] = 0.58 + nf(u, v) * 0.04;
+        h[y * S3 + x] = 0.58 + nf(u, v) * 0.04;
       }
       g.putImageData(img, 0, 0);
     }
     e.fillStyle = "#000";
-    e.fillRect(0, 0, S2, S2);
+    e.fillRect(0, 0, S3, S3);
     for (let y = 0; y < C; y++) {
       const rowLit = r() < 0.15 ? 0.85 : st.lit;
       for (let x = 0; x < C; x++) {
         const wx = x * cell + pad, wy = y * cell + padTop, ww = cell - pad * 2, wh = cell - padTop - bot;
         g.fillStyle = st.slab;
         g.fillRect(wx - fr, wy - fr, ww + fr * 2, wh + fr * 2);
-        hRect(h, S2, wx - fr, wy - fr, ww + fr * 2, wh + fr * 2, 0.75);
+        hRect(h, S3, wx - fr, wy - fr, ww + fr * 2, wh + fr * 2, 0.75);
         const see = r() < 0.32;
         if (see) {
           g.fillStyle = "#20252b";
@@ -22778,7 +22777,7 @@
         {
           const ax = (r() - 0.5) * 4e-3, ay = (r() - 0.5) * 4e-3;
           const x0 = Math.round(wx), y0 = Math.round(wy), x1 = Math.round(wx + ww), y1 = Math.round(wy + wh);
-          for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) h[j * S2 + i] = 0.15 + (i - x0) * ax + (j - y0) * ay;
+          for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) h[j * S3 + i] = 0.15 + (i - x0) * ax + (j - y0) * ay;
         }
         {
           const gg = g.createLinearGradient(0, wy + wh * 0.7, 0, wy + wh);
@@ -22789,8 +22788,8 @@
         }
         g.fillStyle = st.slab;
         g.fillRect(wx + ww / 2 - k, wy, 2 * k, wh);
-        hRect(h, S2, wx + ww / 2 - k, wy, 2 * k, wh, 0.7);
-        hRect(h, S2, wx - fr * 2, wy + wh + fr, ww + fr * 4, 2 * k, 0.85);
+        hRect(h, S3, wx + ww / 2 - k, wy, 2 * k, wh, 0.7);
+        hRect(h, S3, wx - fr * 2, wy + wh + fr, ww + fr * 4, 2 * k, 0.85);
         g.fillStyle = "rgba(255,255,255,0.12)";
         g.fillRect(wx - fr * 2, wy + wh + fr, ww + fr * 4, k);
         o.fillStyle = see ? `rgb(255,${8 + r() * 14 | 0},${70 + r() * 40 | 0})` : `rgb(255,${6 + r() * 26 | 0},${185 + r() * 50 | 0})`;
@@ -22837,38 +22836,38 @@
         }
       }
       g.fillStyle = st.slab;
-      g.fillRect(0, y * cell + cell - 5 * k, S2, 5 * k);
+      g.fillRect(0, y * cell + cell - 5 * k, S3, 5 * k);
       g.fillStyle = "rgba(255,255,255,0.1)";
-      g.fillRect(0, y * cell + cell - 5 * k, S2, k);
-      hRect(h, S2, 0, y * cell + cell - 5 * k, S2, 5 * k, 0.9);
+      g.fillRect(0, y * cell + cell - 5 * k, S3, k);
+      hRect(h, S3, 0, y * cell + cell - 5 * k, S3, 5 * k, 0.9);
     }
     g.fillStyle = st.slab;
     for (let x = 0; x < C; x += 4) {
-      g.fillRect(x * cell, 0, 3 * k, S2);
-      hRect(h, S2, x * cell, 0, 3 * k, S2, 0.95);
+      g.fillRect(x * cell, 0, 3 * k, S3);
+      hRect(h, S3, x * cell, 0, 3 * k, S3, 0.95);
     }
-    return { map: tex(mc3), emissive: tex(ec), orm: tex(oc, false), normal: normalTex(h, S2, S2 / 64) };
+    return { map: tex(mc4), emissive: tex(ec), orm: tex(oc, false), normal: normalTex(h, S3, S3 / 64) };
   }
-  function roofTexture(S2 = 1024) {
-    const c = makeCanvas(S2, S2), g = c.getContext("2d"), img = g.createImageData(S2, S2), d = img.data;
-    const h = new Float32Array(S2 * S2);
+  function roofTexture(S3 = 1024) {
+    const c = makeCanvas(S3, S3), g = c.getContext("2d"), img = g.createImageData(S3, S3), d = img.data;
+    const h = new Float32Array(S3 * S3);
     const n1 = makeNoise(77, 6), n2 = makeNoise(78, 48), n3 = makeNoise(79, 256);
-    for (let y = 0; y < S2; y++) for (let x = 0; x < S2; x++) {
-      const u = x / S2, v = y / S2;
+    for (let y = 0; y < S3; y++) for (let x = 0; x < S3; x++) {
+      const u = x / S3, v = y / S3;
       const big = n1(u, v), mid = n2(u, v), fine = n3(u, v), grit = Math.random();
       const stone = grit > 0.86 ? (grit - 0.86) * 4 : 0;
       let val = 92 + (big - 0.5) * 34 + (mid - 0.5) * 22 + (fine - 0.5) * 26 + stone * 60 - (grit < 0.08 ? 18 : 0);
-      const i = (y * S2 + x) * 4;
+      const i = (y * S3 + x) * 4;
       d[i] = val * 0.98;
       d[i + 1] = val * 0.98;
       d[i + 2] = val * 1.04;
       d[i + 3] = 255;
-      h[y * S2 + x] = fine * 0.5 + mid * 0.3 + stone * 0.6;
+      h[y * S3 + x] = fine * 0.5 + mid * 0.3 + stone * 0.6;
     }
     g.putImageData(img, 0, 0);
     const r = mulberry32(77);
     for (let i = 0; i < 10; i++) {
-      const x = r() * S2, y = r() * S2, rad = S2 * (0.04 + r() * 0.14);
+      const x = r() * S3, y = r() * S3, rad = S3 * (0.04 + r() * 0.14);
       const gr = g.createRadialGradient(x, y, 0, x, y, rad);
       gr.addColorStop(0, "rgba(25,25,30,.32)");
       gr.addColorStop(0.7, "rgba(25,25,30,.12)");
@@ -22876,77 +22875,77 @@
       g.fillStyle = gr;
       g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
     }
-    const step = S2 / 4, sw = Math.max(2, S2 / 256);
+    const step = S3 / 4, sw = Math.max(2, S3 / 256);
     g.fillStyle = "rgba(30,30,36,.55)";
-    for (let i = 0; i < S2; i += step) {
-      g.fillRect(i, 0, sw, S2);
-      g.fillRect(0, i, S2, sw);
-      for (let j = 0; j < S2; j++) for (let t = -sw; t < sw * 2; t++) {
-        const a2 = (i + t + S2) % S2, fall = 0.35 * (1 - Math.abs(t - sw / 2) / (sw * 1.5));
-        h[j * S2 + a2] += fall;
-        h[a2 * S2 + j] += fall;
+    for (let i = 0; i < S3; i += step) {
+      g.fillRect(i, 0, sw, S3);
+      g.fillRect(0, i, S3, sw);
+      for (let j = 0; j < S3; j++) for (let t = -sw; t < sw * 2; t++) {
+        const a2 = (i + t + S3) % S3, fall = 0.35 * (1 - Math.abs(t - sw / 2) / (sw * 1.5));
+        h[j * S3 + a2] += fall;
+        h[a2 * S3 + j] += fall;
       }
     }
-    return { map: tex(c), normal: normalTex(h, S2, S2 / 160) };
+    return { map: tex(c), normal: normalTex(h, S3, S3 / 160) };
   }
-  function crateTexture(S2 = 256) {
-    const c = makeCanvas(S2, S2), g = c.getContext("2d"), h = new Float32Array(S2 * S2).fill(0.5), r = mulberry32(5);
+  function crateTexture(S3 = 256) {
+    const c = makeCanvas(S3, S3), g = c.getContext("2d"), h = new Float32Array(S3 * S3).fill(0.5), r = mulberry32(5);
     const nz = makeNoise(6, 64);
-    const img = g.createImageData(S2, S2), d = img.data;
-    for (let y = 0; y < S2; y++) for (let x = 0; x < S2; x++) {
-      const grain = nz(x / S2 * 0.25, y / S2 * 4) * 0.6 + nz(x / S2, y / S2) * 0.4, f = 0.8 + grain * 0.35;
-      const i = (y * S2 + x) * 4;
+    const img = g.createImageData(S3, S3), d = img.data;
+    for (let y = 0; y < S3; y++) for (let x = 0; x < S3; x++) {
+      const grain = nz(x / S3 * 0.25, y / S3 * 4) * 0.6 + nz(x / S3, y / S3) * 0.4, f = 0.8 + grain * 0.35;
+      const i = (y * S3 + x) * 4;
       d[i] = 168 * f;
       d[i + 1] = 116 * f;
       d[i + 2] = 63 * f;
       d[i + 3] = 255;
-      h[y * S2 + x] = 0.5 + grain * 0.1;
+      h[y * S3 + x] = 0.5 + grain * 0.1;
     }
     g.putImageData(img, 0, 0);
-    const pl = S2 / 5;
+    const pl = S3 / 5;
     for (let i = 1; i < 5; i++) {
       g.fillStyle = "rgba(40,22,10,.6)";
-      g.fillRect(0, i * pl - 1, S2, 3);
-      hRect(h, S2, 0, i * pl - 1, S2, 3, 0.2);
+      g.fillRect(0, i * pl - 1, S3, 3);
+      hRect(h, S3, 0, i * pl - 1, S3, 3, 0.2);
     }
-    const b = S2 * 0.09;
+    const b = S3 * 0.09;
     g.fillStyle = "rgba(120,78,40,1)";
-    for (const [x, y, w, hh] of [[0, 0, S2, b], [0, S2 - b, S2, b], [0, 0, b, S2], [S2 - b, 0, b, S2]]) {
+    for (const [x, y, w, hh] of [[0, 0, S3, b], [0, S3 - b, S3, b], [0, 0, b, S3], [S3 - b, 0, b, S3]]) {
       g.fillRect(x, y, w, hh);
-      hRect(h, S2, x, y, w, hh, 0.9);
+      hRect(h, S3, x, y, w, hh, 0.9);
     }
     g.strokeStyle = "rgba(40,22,10,.6)";
     g.lineWidth = 3;
-    g.strokeRect(b, b, S2 - b * 2, S2 - b * 2);
+    g.strokeRect(b, b, S3 - b * 2, S3 - b * 2);
     g.fillStyle = "#3a3a3a";
-    for (const [x, y] of [[b / 2, b / 2], [S2 - b / 2, b / 2], [b / 2, S2 - b / 2], [S2 - b / 2, S2 - b / 2]]) {
+    for (const [x, y] of [[b / 2, b / 2], [S3 - b / 2, b / 2], [b / 2, S3 - b / 2], [S3 - b / 2, S3 - b / 2]]) {
       g.beginPath();
       g.arc(x, y, 3, 0, 7);
       g.fill();
     }
     void r;
-    return { map: tex(c), normal: normalTex(h, S2, 6) };
+    return { map: tex(c), normal: normalTex(h, S3, 6) };
   }
-  function metalTexture(S2 = 256) {
-    const c = makeCanvas(S2, S2), g = c.getContext("2d"), h = new Float32Array(S2 * S2), img = g.createImageData(S2, S2), d = img.data;
+  function metalTexture(S3 = 256) {
+    const c = makeCanvas(S3, S3), g = c.getContext("2d"), h = new Float32Array(S3 * S3), img = g.createImageData(S3, S3), d = img.data;
     const nz = makeNoise(11, 32);
-    for (let y = 0; y < S2; y++) for (let x = 0; x < S2; x++) {
-      const brush = nz(x / S2 * 8, y / S2 * 0.25), f = 0.88 + brush * 0.2 + (Math.random() - 0.5) * 0.06;
-      const i = (y * S2 + x) * 4;
+    for (let y = 0; y < S3; y++) for (let x = 0; x < S3; x++) {
+      const brush = nz(x / S3 * 8, y / S3 * 0.25), f = 0.88 + brush * 0.2 + (Math.random() - 0.5) * 0.06;
+      const i = (y * S3 + x) * 4;
       d[i] = d[i + 1] = d[i + 2] = 235 * f;
       d[i + 3] = 255;
-      h[y * S2 + x] = brush * 0.15;
+      h[y * S3 + x] = brush * 0.15;
     }
     g.putImageData(img, 0, 0);
-    for (let y = S2 * 0.2; y < S2 * 0.8; y += S2 / 16) {
+    for (let y = S3 * 0.2; y < S3 * 0.8; y += S3 / 16) {
       g.fillStyle = "rgba(20,22,26,.6)";
-      g.fillRect(S2 * 0.15, y, S2 * 0.7, S2 / 40);
-      hRect(h, S2, S2 * 0.15, y, S2 * 0.7, S2 / 40, -0.4);
+      g.fillRect(S3 * 0.15, y, S3 * 0.7, S3 / 40);
+      hRect(h, S3, S3 * 0.15, y, S3 * 0.7, S3 / 40, -0.4);
     }
     g.strokeStyle = "rgba(30,30,36,.5)";
     g.lineWidth = 3;
-    g.strokeRect(2, 2, S2 - 4, S2 - 4);
-    return { map: tex(c), normal: normalTex(h, S2, 4) };
+    g.strokeRect(2, 2, S3 - 4, S3 - 4);
+    return { map: tex(c), normal: normalTex(h, S3, 4) };
   }
   function billboardTexture(text, sub, hue) {
     const c = makeCanvas(512, 224), g = c.getContext("2d");
@@ -23018,8 +23017,8 @@
     return tex(c);
   }
   function cloudTexture() {
-    const S2 = 256, c = makeCanvas(S2, S2), g = c.getContext("2d");
-    const img = g.createImageData(S2, S2);
+    const S3 = 256, c = makeCanvas(S3, S3), g = c.getContext("2d");
+    const img = g.createImageData(S3, S3);
     const r = mulberry32(9);
     const N = 32, grid = new Float32Array(N * N).map(() => r());
     const smooth2 = (t) => t * t * (3 - 2 * t);
@@ -23029,8 +23028,8 @@
       const a2 = at(x0, y0), b = at(x0 + 1, y0), cc = at(x0, y0 + 1), d = at(x0 + 1, y0 + 1);
       return a2 + (b - a2) * tx + (cc + (d - cc) * tx - (a2 + (b - a2) * tx)) * ty;
     };
-    for (let y = 0; y < S2; y++) for (let x = 0; x < S2; x++) {
-      const u = x / S2, v = y / S2;
+    for (let y = 0; y < S3; y++) for (let x = 0; x < S3; x++) {
+      const u = x / S3, v = y / S3;
       let n = 0, amp = 0.55, f = 4;
       for (let o = 0; o < 4; o++) {
         n += noise(u, v, f) * amp;
@@ -23038,7 +23037,7 @@
         f *= 2;
       }
       n = Math.max(0, (n - 0.42) * 2.4);
-      const i = (y * S2 + x) * 4;
+      const i = (y * S3 + x) * 4;
       img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
       img.data[i + 3] = Math.min(255, n * 255);
     }
@@ -23440,14 +23439,14 @@
         if (A2.tall) continue;
         for (const [di, dj] of [[1, 0], [0, 1]]) {
           if (i + di >= N || j + dj >= N) continue;
-          const B = cells[i + di][j + dj];
-          if (B.tall) continue;
-          const dh = B.top - A2.top;
+          const B2 = cells[i + di][j + dj];
+          if (B2.tall) continue;
+          const dh = B2.top - A2.top;
           if (Math.abs(dh) < 0.01 && r() < 0.45) {
             const bw = 2.4;
             if (di) {
-              const x0 = A2.cx + A2.w / 2, x1 = B.cx - B.w / 2;
-              const zlo = Math.max(A2.cz - A2.d / 2, B.cz - B.d / 2) + 2, zhi = Math.min(A2.cz + A2.d / 2, B.cz + B.d / 2) - 2;
+              const x0 = A2.cx + A2.w / 2, x1 = B2.cx - B2.w / 2;
+              const zlo = Math.max(A2.cz - A2.d / 2, B2.cz - B2.d / 2) + 2, zhi = Math.min(A2.cz + A2.d / 2, B2.cz + B2.d / 2) - 2;
               if (zhi - zlo < bw) continue;
               const z = zlo + r() * (zhi - zlo - bw) + bw / 2, len = x1 - x0 + 0.8;
               add("dark", box3(len, 0.3, bw), (x0 + x1) / 2, A2.top - 0.15, z);
@@ -23457,8 +23456,8 @@
               add("metal", box3(len, 0.08, 0.08), (x0 + x1) / 2, A2.top + 1, z + bw / 2);
               this.addCollider(x0 - 0.4, A2.top - 0.3, z - bw / 2, x1 + 0.4, A2.top, z + bw / 2);
             } else {
-              const z0 = A2.cz + A2.d / 2, z1 = B.cz - B.d / 2;
-              const xlo = Math.max(A2.cx - A2.w / 2, B.cx - B.w / 2) + 2, xhi = Math.min(A2.cx + A2.w / 2, B.cx + B.w / 2) - 2;
+              const z0 = A2.cz + A2.d / 2, z1 = B2.cz - B2.d / 2;
+              const xlo = Math.max(A2.cx - A2.w / 2, B2.cx - B2.w / 2) + 2, xhi = Math.min(A2.cx + A2.w / 2, B2.cx + B2.w / 2) - 2;
               if (xhi - xlo < bw) continue;
               const x = xlo + r() * (xhi - xlo - bw) + bw / 2, len = z1 - z0 + 0.8;
               add("dark", box3(bw, 0.3, len), x, A2.top - 0.15, (z0 + z1) / 2);
@@ -23469,7 +23468,7 @@
               this.addCollider(x - bw / 2, A2.top - 0.3, z0 - 0.4, x + bw / 2, A2.top, z1 + 0.4);
             }
           } else if (Math.abs(dh) > 3) {
-            const L = dh > 0 ? A2 : B, H2 = dh > 0 ? B : A2, s = dh > 0 ? 1 : -1;
+            const L = dh > 0 ? A2 : B2, H2 = dh > 0 ? B2 : A2, s = dh > 0 ? 1 : -1;
             const n = Math.min(8, Math.max(1, Math.ceil((Math.abs(dh) - 3) / 2)));
             const dirS = r() < 0.5 ? 1 : -1;
             let mid, lo, hi2;
@@ -23829,7 +23828,7 @@ void main(){
       best.t = best.dur = dur;
       best.l.intensity = intensity;
     }
-    ring(pos, color, r0, r1, dur, normal) {
+    ring(pos, color, r0, r12, dur, normal) {
       const R = this.rings.find((x) => x.t <= 0) || this.rings[0];
       R.m.position.copy(pos);
       if (normal) R.m.lookAt(pos.x + normal.x, pos.y + normal.y, pos.z + normal.z);
@@ -23837,16 +23836,16 @@ void main(){
       R.m.material.color.set(color).multiplyScalar(3);
       R.t = R.dur = dur;
       R.r0 = r0;
-      R.r1 = r1;
+      R.r1 = r12;
       R.m.visible = true;
     }
-    flash(pos, color, r0, r1, dur) {
+    flash(pos, color, r0, r12, dur) {
       const F = this.flashes.find((x) => x.t <= 0) || this.flashes[0];
       F.m.position.copy(pos);
       F.m.material.color.set(color).multiplyScalar(2.5);
       F.t = F.dur = dur;
       F.r0 = r0;
-      F.r1 = r1;
+      F.r1 = r12;
       F.m.visible = true;
     }
     burst(pos, color, n, speed, size, life, grav = 0, drag = 2) {
@@ -24251,16 +24250,16 @@ void main(){
       }
       this._updateTrails(dt);
       for (let i = this.streaks.length - 1; i >= 0; i--) {
-        const S3 = this.streaks[i];
-        S3.t -= dt;
-        const k = Math.max(0, S3.t / S3.dur);
-        S3.g.children.forEach((c, j) => {
+        const S4 = this.streaks[i];
+        S4.t -= dt;
+        const k = Math.max(0, S4.t / S4.dur);
+        S4.g.children.forEach((c, j) => {
           c.material.opacity = j ? k * 0.6 : k;
-          c.scale.x = c.scale.y = S3.w * (j ? 1 : 0.35) * (0.4 + 0.6 * k);
+          c.scale.x = c.scale.y = S4.w * (j ? 1 : 0.35) * (0.4 + 0.6 * k);
         });
-        if (S3.t <= 0) {
-          this.scene.remove(S3.g);
-          S3.g.children.forEach((c) => c.material.dispose());
+        if (S4.t <= 0) {
+          this.scene.remove(S4.g);
+          S4.g.children.forEach((c) => c.material.dispose());
           this.streaks.splice(i, 1);
         }
       }
@@ -24275,13 +24274,13 @@ void main(){
         if (A2.t <= 0) A2.m.visible = false;
       }
       for (let i = this.bolts.length - 1; i >= 0; i--) {
-        const B = this.bolts[i];
-        B.t -= dt;
-        B.m.material.opacity = Math.max(0, B.t / 0.18);
-        if (B.t <= 0) {
-          this.scene.remove(B.m);
-          B.m.geometry.dispose();
-          B.m.material.dispose();
+        const B2 = this.bolts[i];
+        B2.t -= dt;
+        B2.m.material.opacity = Math.max(0, B2.t / 0.18);
+        if (B2.t <= 0) {
+          this.scene.remove(B2.m);
+          B2.m.geometry.dispose();
+          B2.m.material.dispose();
           this.bolts.splice(i, 1);
         }
       }
@@ -24303,7 +24302,7 @@ void main(){
           this.holes.splice(i, 1);
         }
       }
-      const M3 = new Matrix4(), Q = new Quaternion(), S2 = new Vector3();
+      const M4 = new Matrix4(), Q = new Quaternion(), S3 = new Vector3();
       let n = 0;
       for (let i = this.dl.length - 1; i >= 0; i--) {
         const d = this.dl[i];
@@ -24329,8 +24328,8 @@ void main(){
         d.r.y += d.w.y * dt;
         d.r.z += d.w.z * dt;
         const sc2 = d.s * Math.min(1, d.t * 2);
-        M3.compose(d.p, Q.setFromEuler(d.r), S2.set(sc2, sc2, sc2));
-        this.debris.setMatrixAt(n, M3);
+        M4.compose(d.p, Q.setFromEuler(d.r), S3.set(sc2, sc2, sc2));
+        this.debris.setMatrixAt(n, M4);
         this.debris.setColorAt(n, d.c);
         n++;
       }
@@ -24339,6 +24338,1179 @@ void main(){
       if (this.debris.instanceColor) this.debris.instanceColor.needsUpdate = true;
     }
   };
+
+  // js/upgrades2.js
+  var LIST = `
+Sawed-Off|r|shotgun|shotgun+30|Huge damage up close, 2 shells, quick reload.
+Over-Under|r|shotgun|shotgun+40|Two quick blasts, the kick throws you backwards.
+Street Sweeper|r|shotgun|shotgun+50|Fully automatic with a drum of 14 shells.
+Slug Cannon|r|shotgun|shotgun+45|One huge slug, accurate at long range.
+Frostbiter|e|shotgun|shotgun+55|Freezing pellets slow enemies.
+Dragon's Roar|e|shotgun|shotgun+60|A cone of fire that keeps burning.
+Pinball Blaster|e|shotgun|shotgun+65|Pellets bounce 3 times.
+Stormbreaker|e|shotgun|shotgun+70|Every blast chains lightning to 3 more enemies.
+Flak Cannon|l|shotgun|shotgun+80|Shells explode on impact and at the end of their range.
+Void Mauler|l|shotgun|shotgun+90|Homing pellets that drag enemies toward you.
+Judgement Day|m|shotgun|shotgun+140|Four barrels, 20 pellets, nobody left standing.
+Longwatch|r|sniper|sniper+35|Bolt action, brutal headshots.
+Rapid Marksman|r|sniper|sniper+45|Semi-automatic, 14 rounds.
+Silent Crossbow|r|sniper|sniper+40|Silent: bots do not hear it.
+Cryo Lance|r|sniper|sniper+30|Hits freeze enemies almost solid.
+Phoenix Rifle|e|sniper|sniper+55|Hits set enemies ablaze.
+Trickshot Rifle|e|sniper|sniper+50|Bounces 5 times, +40% damage per bounce.
+Tesla Longbow|e|sniper|sniper+60|Lightning jumps to 5 more enemies.
+Fifty Caliber|e|sniper|sniper+65|Enormous damage and knockback, goes through 2 enemies.
+Seeker Rifle|e|sniper|sniper+70|Bullets chase their target.
+Wraith Rifle|l|sniper|sniper+80|Shoots straight through walls.
+Siegebreaker|l|sniper|sniper+85|Every hit is a big explosion.
+Railspike|l|sniper|sniper+95|Almost instant, goes through everyone in line.
+Starpiercer|m|sniper|sniper+150|Shots burst into 6 shards on hit.
+Birdshot|c|shotgun|shotgun+12|For birds. Big ones.
+Red Shells|c|shotgun|shotgun+8 sgMag+1
+Shell Loop|c|shotgun|shotgun+5 sgMag+2
+Greased Pump|c|shotgun|shotgun+8 sgRate*1.1
+Quick Thumb|c|shotgun|shotgun+8 sgReload*0.85
+Wide Mouth|c|shotgun|shotgun+14 sgSpread*1.2
+Modified Choke|c|shotgun|shotgun+8 sgSpread*0.85
+Longer Barrels|c|shotgun|shotgun+8 sgRange*1.2
+Door Knocker|c|shotgun|shotgun+8 sgKb*1.25|Knock knock.
+Walnut Stock|c|shotgun|shotgun+10 kbRes+0.1
+Rock Salt|c|shotgun|shotgun+6 freeze+0.12
+Hot Shells|c|shotgun|shotgun+6 burn+3
+Porch Defender|c|shotgun|shotgun+8 sgArmor+0.06|Get off my roof.
+Farmhand|c|shotgun|shotgun+8 sgSpd*1.06
+Extra Pellet|c|shotgun|shotgun+4 sgPellets+1
+Duck Season|c|shotgun|shotgun+8 airDmg+0.15
+Shell Bandolier|c|shotgun|shotgun+5 mag+3 sgMag+1
+Snap Barrel|c|shotgun|shotgun+6 sgReload*0.9 sgRate*1.05
+Close Talker|c|shotgun|shotgun+6 nearDmg+0.1|Personal space is overrated.
+Tin Can Practice|c|shotgun|shotgun+7 crit+0.05
+Barn Door|c|shotgun|shotgun+16 sgRange*0.9|You cannot miss it.
+Steel Shot|c|shotgun|shotgun+9 pierce+1
+Rubber Shot|c|shotgun|shotgun+7 bounce+1
+Shoulder Rest|c|shotgun|shotgun+11 sgRate*1.04
+Magnetic Pellets|c|shotgun|shotgun+6 homing+0.8
+Mosquito Shot|c|shotgun|shotgun+7 sgLeech+0.03
+Quick Grab|c|shotgun|shotgun+7 knifeSwap*0.85
+Buck Fever|u|shotgun|shotgun+18 sgRate*1.12
+Double Aught|u|shotgun|shotgun+24
+Triple Aught|u|shotgun|shotgun+16 sgPellets+2
+Hallway Sweeper|u|shotgun|shotgun+15 sgSpread*1.15 sgPellets+3
+Shell Juggler|u|shotgun|shotgun+15 sgReload*0.75
+Tube Extension|u|shotgun|shotgun+15 sgMag+3
+Full Choke|u|shotgun|shotgun+16 sgSpread*0.7
+Flight Control Wads|u|shotgun|shotgun+14 sgSpread*0.8 sgRange*1.25
+Kick Like a Mule|u|shotgun|shotgun+18 sgKb*1.5
+Breaching Shells|u|shotgun|shotgun+16 opener+0.2
+Hot Pursuit|u|shotgun|shotgun+14 sgSpd*1.12
+Bouncer Jacket|u|shotgun|shotgun+15 sgArmor+0.1
+Blood Shells|u|shotgun|shotgun+14 sgLeech+0.06
+Point Blank|u|shotgun|shotgun+14 nearDmg+0.2
+Slam Fire|u|shotgun|shotgun+12 sgRate*1.2
+Incendiary Shells|u|shotgun|shotgun+14 burn+6
+Chilled Buckshot|u|shotgun|shotgun+14 freeze+0.2
+Trick Pellets|u|shotgun|shotgun+13 bounce+2
+Quarter Shells|u|shotgun|shotgun+12 sgMag+2 sgReload*0.9|Loaded with loose change.
+Wallop|u|shotgun|shotgun+28 sgRate*0.92
+Shell Game|u|shotgun|shotgun+14 refund+0.05
+Angry Goose|u|shotgun|shotgun+15 sgSpd*1.06 sgKb*1.2|HONK.
+Garage Gunsmith|u|shotgun|shotgun+15 dmg*1.06
+Boom Box|u|shotgun|shotgun+12 explode+1
+Tag Team|u|shotgun|shotgun+14 swapDmg+0.2
+Clay Pigeon|u|shotgun|shotgun+15 airDmg+0.25 sgRange*1.1
+Splatter Pattern|u|shotgun|shotgun+13 split+1
+Last Shell|u|shotgun|shotgun+15 lastShot+0.5
+First Shell|u|shotgun|shotgun+15 firstShot+0.5
+Crowd Control|u|shotgun|shotgun+13 sgPellets+2 sgKb*1.15
+Homemade Shells|u|shotgun|shotgun+20 sgSpread*1.1 luck+0.04
+Room Service|u|shotgun|shotgun+14 dash+1
+Wrecking Shells|u|shotgun|shotgun+17 sgKb*1.3 kbRes+0.1
+Riot Shells|r|shotgun|shotgun+28 sgKb*1.6 sgArmor+0.1
+Speed Pump|r|shotgun|shotgun+24 sgRate*1.3
+Magnum Shells|r|shotgun|shotgun+42 sgKb*1.2
+Sixteen Pellets|r|shotgun|shotgun+20 sgPellets+5
+Tight Pattern|r|shotgun|shotgun+26 sgSpread*0.55 sgRange*1.2
+Tactical Tube|r|shotgun|shotgun+24 sgMag+5
+Shell Catcher|r|shotgun|shotgun+24 refund+0.08 sgMag+2
+Vampire Shells|r|shotgun|shotgun+24 sgLeech+0.1
+Volcanic Buckshot|r|shotgun|shotgun+24 burn+10
+Cryo Buckshot|r|shotgun|shotgun+24 freeze+0.35
+Shock Shells|r|shotgun|shotgun+22 chain+1
+Grenade Shells|r|shotgun|shotgun+22 explode+1.8
+Rubber Riot|r|shotgun|shotgun+24 bounce+3 sgRange*1.4
+Breach and Clear|r|shotgun|shotgun+25 opener+0.35 dash+1
+Trench Runner|r|shotgun|shotgun+24 sgSpd*1.2
+Nose to Nose|r|shotgun|shotgun+25 nearDmg+0.35
+Bulletproof Barkeep|r|shotgun|shotgun+24 sgArmor+0.2|Last call.
+Double Pump|r|shotgun|shotgun+22 echo+0.1
+Combo Breacher|r|shotgun|shotgun+24 combo+0.03
+Quick Change|r|shotgun|shotgun+22 swapDmg+0.35 knifeSwap*0.7
+Kneecapper|r|shotgun|shotgun+26 vsSlow+0.3 freeze+0.1
+Pepper Grinder|r|shotgun|shotgun+20 sgRate*1.45 dmg*0.93
+Homing Pellets|r|shotgun|shotgun+22 homing+2
+Finish Line|r|shotgun|shotgun+24 execute+0.08
+Iron Curtain|r|shotgun|shotgun+22 shield+25 sgArmor+0.08
+Critical Buck|r|shotgun|shotgun+24 crit+0.15
+Overloaded Shells|r|shotgun|shotgun+55 sgMag+-1 sgReload*1.1|Do not try this at home.
+Lead Wall|r|shotgun|shotgun+20 sgPellets+4 sgSpread*1.2
+Shell Shocker|r|shotgun|shotgun+24 reloadNova+10
+Meat Tenderizer|e|shotgun|shotgun+60 sgKb*1.4
+Hurricane Shells|e|shotgun|shotgun+40 sgPellets+8 sgSpread*1.2
+Machine Shotgun|e|shotgun|shotgun+36 sgRate*1.7 sgMag+4
+Bottomless Tube|e|shotgun|shotgun+38 sgMag+12
+Lava Shells|e|shotgun|shotgun+40 burn+18
+Avalanche Shells|e|shotgun|shotgun+40 freeze+0.5 vsSlow+0.2
+Thunder Shells|e|shotgun|shotgun+38 chain+2 crit+0.1
+Mortar Shells|e|shotgun|shotgun+38 explode+3
+Phantom Shells|e|shotgun|shotgun+40 ghost+1
+Bloodbath|e|shotgun|shotgun+42 sgLeech+0.18
+Walking Bunker|e|shotgun|shotgun+42 sgArmor+0.3 kbRes+0.3
+Face to Face|e|shotgun|shotgun+44 nearDmg+0.5 sgSpd*1.15
+Instant Reload Glove|e|shotgun|shotgun+38 sgReload*0.4
+Sniper Shotgun|e|shotgun|shotgun+42 sgSpread*0.3 sgRange*2|Best of both worlds.
+Echoing Boom|e|shotgun|shotgun+38 echo+0.2
+Rampage Shells|e|shotgun|shotgun+38 killRage+0.4 killReload+1
+Two for One|e|shotgun|shotgun+38 refund+0.15 sgMag+3
+Pellet Storm|e|shotgun|shotgun+36 sgPellets+6 bounce+2
+Sledgehammer Shells|e|shotgun|shotgun+70 sgKb*2 sgRate*0.85
+Splitshot|e|shotgun|shotgun+36 split+3 sgRange*1.2
+Demolisher|l|shotgun|shotgun+85 explode+4 sgKb*1.5
+Buckshot Blizzard|l|shotgun|shotgun+70 freeze+0.6 sgPellets+8
+Hell's Doorbell|l|shotgun|shotgun+75 burn+25 opener+0.4|Ding dong.
+Full Auto Buckshot|l|shotgun|shotgun+65 sgRate*2.2 sgMag+10
+Zero Distance|l|shotgun|shotgun+75 nearDmg+0.9
+Immortal Bouncer|l|shotgun|shotgun+70 sgArmor+0.35 sgLeech+0.15
+Thunderclap Shells|l|shotgun|shotgun+70 chain+4 thunder+40
+Shell Factory|l|shotgun|shotgun+70 refund+0.3 sgMag+15
+Titan Slugs|l|shotgun|shotgun+130 sgRate*0.8 size*1.5
+Wall of Lead|l|shotgun|shotgun+60 sgPellets+14 sgSpread*1.3
+End of Discussion|m|shotgun|shotgun+220 sgKb*2.5
+Shotgun Singularity|m|shotgun|shotgun+130 hole+1 sgPellets+6
+Ragnarok Shells|m|shotgun|shotgun+140 explode+5 burn+25 chain+3
+Lord of the Pump|m|shotgun|shotgun+150 sgRate*2 sgReload*0.4 sgLeech+0.15
+Hunting Season|c|sniper|sniper+12
+Wind Reader|c|sniper|sniper+8 snSpeed*1.2
+Hip Shooter|c|sniper|sniper+8 snSteady*0.7
+Steady Breath|c|sniper|sniper+8 snCharge+0.1
+Bolt Oil|c|sniper|sniper+8 snRate*1.1
+Stripper Clip|c|sniper|sniper+8 snReload*0.85
+Two More Rounds|c|sniper|sniper+7 snMag+2
+Clean Lens|c|sniper|sniper+7 crit+0.05
+Forehead Magnet|c|sniper|sniper+8 snHead*1.1
+Sling Strap|c|sniper|sniper+8 snSpd*1.08
+Deer Stand|c|sniper|sniper+8 stillDmg+0.15
+Boat Tail Rounds|c|sniper|sniper+10 snSpeed*1.1
+Field Dressing|c|sniper|sniper+7 regen+1
+Whisper Quiet|c|sniper|sniper+7 cloak+0.2
+Fence Post|c|sniper|sniper+9 kb*1.2
+Cold Fingers|c|sniper|sniper+6 freeze+0.12
+Tracer Load|c|sniper|sniper+6 burn+3
+Long Arms|c|sniper|sniper+7 farDmg+0.1
+Skewer|c|sniper|sniper+7 snPierce+1
+Bird Watcher|c|sniper|sniper+8 airDmg+0.15
+Camp Stool|c|sniper|sniper+7 stillDmg+0.1 regen+0.5
+Match Grade|c|sniper|sniper+14 snRate*0.95
+Side Holster|c|sniper|sniper+7 swapDmg+0.1
+Rubber Butt Pad|c|sniper|sniper+9 kbRes+0.1
+Soft Steps|c|sniper|sniper+8 move*1.03
+Copper Solids|c|sniper|sniper+11 pierceDmg+0.1
+Lucky Bullet|c|sniper|sniper+7 luck+0.04
+Marksman's Coin|c|sniper|sniper+7 snCrit+0.06
+Overwatch|u|sniper|sniper+18 stillDmg+0.2
+Hollow Point Match|u|sniper|sniper+26
+Quick Scope|u|sniper|sniper+16 snSteady*0.4 snRate*1.05
+No Scope|u|sniper|sniper+18 snSteady*0.15|Montage not included.
+Speed Bolt|u|sniper|sniper+15 snRate*1.2
+Box Magazine|u|sniper|sniper+15 snMag+4
+One in the Chamber|u|sniper|sniper+16 firstShot+0.4
+Held Breath|u|sniper|sniper+15 snCharge+0.2
+Brainstorm|u|sniper|sniper+15 snHead*1.2
+Long Distance Call|u|sniper|sniper+15 farDmg+0.2
+Kebab|u|sniper|sniper+15 snPierce+2|With extra sauce.
+Kebab Deluxe|u|sniper|sniper+14 snPierce+1 pierceDmg+0.2
+Freeze Frame|u|sniper|sniper+14 freeze+0.25
+Hot Barrel Match|u|sniper|sniper+14 burn+7
+Runaway Sniper|u|sniper|sniper+15 snSpd*1.15
+Glint|u|sniper|sniper+15 snCrit+0.1
+Medic Marksman|u|sniper|sniper+14 snLeech+0.06
+Dead Calm|u|sniper|sniper+14 calmFast+1
+Curved Shot|u|sniper|sniper+14 homing+1.5
+Bank Robber|u|sniper|sniper+14 bounce+2
+Fast Hands Sniper|u|sniper|sniper+15 snReload*0.7
+Hypervelocity|u|sniper|sniper+15 snSpeed*1.6
+Fragile Target|u|sniper|sniper+15 opener+0.25
+Sidearm Drill|u|sniper|sniper+14 swapDmg+0.25
+Popping Balloons|u|sniper|sniper+15 airDmg+0.3
+Rooftop Ghost|u|sniper|sniper+14 cloak+0.4
+Paper Target|u|sniper|sniper+17 critMult+0.2
+Nerves of Steel|u|sniper|sniper+16 kbRes+0.2
+High Ground|u|sniper|sniper+15 jump*1.1 farDmg+0.1
+Thumper|u|sniper|sniper+18 kb*1.6
+Cherry Picker|u|sniper|sniper+14 execute+0.05
+Split Decision|u|sniper|sniper+14 split+2
+Copper Rain|u|sniper|sniper+12 luck+0.1
+Third Eye|r|sniper|sniper+26 snHead*1.35
+Rapid Bolt|r|sniper|sniper+24 snRate*1.35
+Perfect Patience|r|sniper|sniper+25 snCharge+0.4
+From Another Postcode|r|sniper|sniper+25 farDmg+0.4
+Shish Kebab King|r|sniper|sniper+24 snPierce+4 pierceDmg+0.25
+Extended Overwatch|r|sniper|sniper+24 snMag+6 snReload*0.85
+Glass Eye|r|sniper|sniper+24 snCrit+0.2
+Explosive Tips|r|sniper|sniper+24 explode+2.2
+Icebreaker|r|sniper|sniper+25 freeze+0.35 vsSlow+0.25
+Burning Question|r|sniper|sniper+25 burn+11 vsBurn+0.15
+Arc Rounds|r|sniper|sniper+23 chain+2
+Ambusher|r|sniper|sniper+24 cloak+0.6 opener+0.25
+Sprinting Sniper|r|sniper|sniper+24 snSpd*1.3
+Double Zero|r|sniper|sniper+22 pellets+1
+Soul Scope|r|sniper|sniper+24 snLeech+0.12
+Cascade Shot|r|sniper|sniper+22 split+3 pierce+1
+Bounty Hunter|r|sniper|sniper+24 killShield+30
+Hit List|r|sniper|sniper+24 killRage+0.3
+Whirlwind Reload|r|sniper|sniper+24 snReload*0.5
+Anti-Air Rifle|r|sniper|sniper+24 airDmg+0.5 snSpeed*1.3
+Heavy Caliber|r|sniper|sniper+48 snRate*0.9 kb*1.4
+Quickdraw Scope|r|sniper|sniper+24 snSteady*0.25 swapDmg+0.3
+Guided Reticle|r|sniper|sniper+22 homing+3.5
+Two Birds|r|sniper|sniper+22 echo+0.12|One stone.
+Mirror Shot|r|sniper|sniper+22 bounce+3 bounceDmg+0.2
+Spotter Drone|r|sniper|sniper+22 orbit+1 snCrit+0.08
+Longer Longwatch|r|sniper|sniper+28 life*1.5 farDmg+0.2
+Executioner's Scope|r|sniper|sniper+24 execute+0.1
+Mind Reader|e|sniper|sniper+42 snHead*1.6
+Sniper Swarm|e|sniper|sniper+36 pellets+2 spread+0.01
+Full Moon Shot|e|sniper|sniper+42 snCharge+0.7
+Horizon Hunter|e|sniper|sniper+42 farDmg+0.7 snSpeed*1.4
+Gatling Sniper|e|sniper|sniper+36 snRate*1.8 snMag+8|Who approved this?
+Everything Skewer|e|sniper|sniper+40 snPierce+10 pierceDmg+0.3
+Ice Tomb|e|sniper|sniper+42 freeze+0.6 opener+0.2
+Dragon Eye|e|sniper|sniper+42 burn+20 snCrit+0.1
+Lightning Scope|e|sniper|sniper+40 chain+3 thunder+20
+Blackout Round|e|sniper|sniper+40 hole+0.5
+Rocket Scope|e|sniper|sniper+40 explode+3.5 kb*1.3
+Wallbanger|e|sniper|sniper+40 ghost+1 farDmg+0.15
+Phantom Marksman|e|sniper|sniper+42 cloak+1 snCharge+0.2
+Blood Contract|e|sniper|sniper+42 snLeech+0.22
+Loaded Dice Scope|e|sniper|sniper+42 snCrit+0.35
+Trophy Wall|e|sniper|sniper+40 killShield+40 killSpeed+0.2
+Echo Shot|e|sniper|sniper+38 echo+0.22
+Gravity Rifle|e|sniper|sniper+42 kb*-2 vsSlow+0.2|Come here.
+Trigger Discipline|e|sniper|sniper+65 snRate*0.85 snHead*1.3
+Swift Falcon|e|sniper|sniper+42 snSpd*1.4 snSteady*0.3
+Moonshot|l|sniper|sniper+75 farDmg+1.1
+Skull Collector|l|sniper|sniper+75 snHead*2
+Belt-Fed Sniper|l|sniper|sniper+65 snRate*2.2 snMag+20
+Winter's Verdict|l|sniper|sniper+75 freeze+0.7 vsSlow+0.6
+Sunfire Scope|l|sniper|sniper+75 burn+30 explode+2
+Thunderbolt Rifle|l|sniper|sniper+70 chain+5 thunder+50
+Reaper's Appointment|l|sniper|sniper+75 execute+0.2 cloak+0.5
+Trinity Shot|l|sniper|sniper+62 pellets+2 homing+2
+Center of the Universe|l|sniper|sniper+75 snCharge+1.2 snSteady*0.2
+Bullet With Your Name|l|sniper|sniper+75 homing+9 snHead*1.25
+Orbital Sniper|m|sniper|sniper+130 strike+90 farDmg+0.5
+Continental Drift|m|sniper|sniper+230 kb*3 snPierce+5
+Eye of Eternity|m|sniper|sniper+140 snHead*2.2 snCrit+0.3 snCharge+0.5
+The Last Word|m|sniper|sniper+150 execute+0.3 hpDmg+0.1
+`.trim().split("\n");
+  var MORE = `
+Combo Meter|c|fist|combo+0.015|Keep it going.
+Jab Jab Hook|c|fist|combo+0.012 rate*1.05
+Drum Solo|c|gun|combo+0.01 mag+3
+Rubber Physics|c|bounce|bounce+1 bounceDmg+0.1
+Billiard Chalk|c|bounce|bounceDmg+0.2 bounce+1|Corner pocket.
+Tile Sliders|c|bounce|bounce+1 speed*1.1
+Toothpick|c|saw|pierce+1 pierceDmg+0.1
+Needle Rounds|c|saw|pierce+1 size*0.8 dmg*1.06
+Knitting Needles|c|saw|pierceDmg+0.15 pierce+1 rate*1.04
+Marshmallow Roast|c|fire|burn+3 vsBurn+0.06
+Bug Zapper|c|bolt|chain+1 dmg*0.95
+Lighter Fluid|c|fire|vsBurn+0.12 burn+2
+Snow Day|c|ice|freeze+0.1 vsSlow+0.08
+Ice Skates|c|ice|vsSlow+0.1 freeze+0.08 move*1.02
+Brain Freeze Bite|c|ice|freeze+0.12 hpOnHit+0.5
+Friendly Handshake|c|fist|nearDmg+0.12
+Arm's Length|c|target|farDmg+0.12
+Loud Hello|c|boom|opener+0.12
+Good Morning|c|star|opener+0.1 firstShot+0.2
+Rude Awakening|c|fist|opener+0.08 dmg*1.05
+Running Low|c|gun|lowAmmo+0.15
+Empty Pockets|c|gun|lowAmmo+0.2 mag+-1
+Bottom of the Barrel|c|gun|lowAmmo+0.12 reload*0.92
+Costume Change|c|clock|swapDmg+0.12 knifeSwap*0.9
+Weapon Rack|c|gun|swapDmg+0.15
+Heavy Boots|c|boot|kbRes+0.15
+Suction Cups|c|boot|kbRes+0.12 jump*1.03
+Magnet Soles|c|magnet|kbRes+0.2 move*0.98
+Sandbags|c|shield|kbRes+0.1 maxHp+8
+Meditation App|c|heart|calmFast+0.5
+Green Tea|c|heart|calmFast+0.4 regen+0.6
+Power Nap|c|moon|calmFast+0.6 stamRegen*1.1
+Happy Landing|c|feather|airRate+0.12
+Air Guitar|c|feather|airRate+0.1 airDmg+0.06
+Jump Rope Champ|c|spring|airRate+0.08 jump*1.06
+Penny Saved|c|gun|refund+0.04
+Boomerang Ammo Bag|c|gun|refund+0.03 mag+3
+Recycling Bin|c|gun|refund+0.05 mag+1|Reduce, reuse, reload.
+Stutter Step|c|clock|echo+0.03
+Hiccups|c|bullets|echo+0.025 rate*1.03
+Copy Paste|c|bullets|echo+0.035 spread+0.004
+Little Victory|c|star|killSpeed+0.1
+Zoomies|c|boot|killSpeed+0.12 stam+10
+Fist Pump|c|fist|killRage+0.1
+Hype Playlist|c|star|killRage+0.12 move*1.02
+Trophy Shield|c|shield|killShield+10
+Pat on the Back|c|heart|killShield+8 regen+0.5
+Paper Tiger|c|skull|hpDmg+0.008
+Termite Rounds|c|skull|hpDmg+0.006 rate*1.05
+Corn Flakes|c|heart|maxHp+12
+Banana|c|heart|maxHp+6 stam+15|Potassium!
+Blueberry Muffin|c|heart|maxHp+8 move*1.02
+Pancake Stack|c|heart|maxHp+16 move*0.99
+Bubble Tea|c|heart|regen+0.8 jump*1.04
+Oven Mitts|c|shield|armor+0.03 burn+1
+Cardboard Cutout|c|shield|dodge+0.03
+Slippery Fish|c|shield|dodge+0.025 move*1.02
+Tin Bucket|c|shield|armor+0.05 move*0.98|Fits like a helmet.
+Toy Shield|c|shield|shield+8
+Soap Bubble|c|shield|shield+6 jump*1.03
+Pinecone|c|saw|thorns+0.08
+Sea Urchin|c|saw|thorns+0.06 maxHp+6
+Hand Mirror|c|shield|reflect+0.05
+Velcro Shoes|c|boot|move*1.04 kbRes+0.05
+Roller Skates|c|boot|move*1.06 kbRes+-0.05
+Shoe Polish|c|boot|move*1.05
+Paper Route|c|boot|move*1.03 stam+12
+Morning Stretch|c|spring|jump*1.05 stam+8
+Balloon Shoes|c|feather|grav*0.94 jump*1.03
+Tail Wind|c|boot|sprintMult*1.05
+Easy Breathing|c|drop|sprintCost*0.9
+Side Quest|c|star|stamOnHit+2
+Snack Rounds|c|heart|hpOnHit+0.8
+Lunch Money|c|heart|hpOnHit+0.6 mag+2
+Garden Hose|c|gun|mag+5 spread+0.003
+Coin Pouch|c|gun|mag+4 crit+0.02
+Zip Tie|c|gun|mag+4 reload*0.95
+Tape Roll|c|clock|reload*0.9 mag+2
+Fresh Batteries|c|battery|rate*1.08 reload*0.95
+Wind-Up Toy|c|battery|rate*1.1 life*0.95
+Metronome|c|clock|rate*1.09
+Paperweight|c|bullet|dmg*1.12 speed*0.92
+Ball Bearings|c|bullet|dmg*1.07 bounce+1
+Pocket Change|c|dice|dmg*1.05 luck+0.03
+Shiny Pebble|c|star|dmg*1.06 crit+0.03
+Snapping Twigs|c|bullet|dmg*1.09 life*0.92
+Straw Blower|c|bullet|speed*1.15 size*0.85 rate*1.05
+Slip Stream|c|bullet|speed*1.12 dmg*1.04
+Telescope Toy|c|eye|life*1.2 spread*0.9
+Paper Towel Tube|c|eye|spread*0.75
+Reading Glasses|c|eye|spread*0.85 headMult+0.08
+Snow Cone Maker|c|ice|freeze+0.1 size*1.08
+Tennis Balls|c|bounce|bounce+1 size*1.15
+Ping Pong|c|bounce|bounce+2 dmg*0.93
+Hot Glue|c|fire|burn+2 dmg*1.05
+Toaster Pop|c|fire|burn+4 rate*0.98
+Sunscreen|c|fire|burn+3 armor+0.02
+Match Head|c|fire|burn+4 life*0.95
+Fridge Magnet|c|magnet|homing+0.8
+Compass Needle|c|magnet|homing+0.6 speed*1.05
+Dog Whistle|c|homing|homing+0.7 life*1.05
+Door Bell|c|bolt|crit+0.04 firstShot+0.15
+Wishbone|c|clover|crit+0.05 critMult+0.05
+Lucky Ticket|c|clover|luck+0.05 crit+0.02
+Penny Whistle|c|clover|luck+0.06
+Birthday Candle|c|star|critMult+0.15
+Bullseye Sticker|c|target|headMult+0.12
+Dart Board|c|target|headMult+0.1 spread*0.95
+Cannon Confetti|c|confetti|confetti+1 dmg*1.05
+Crayon Box|c|confetti|rainbow+1 rate*1.05|64 colours.
+Finger Guns|c|confetti|confetti+1 rate*1.04 luck+0.02
+Bubble Wand|c|bullet|size*1.2 bgrav+-2
+Kazoo|c|star|kb*1.15 confetti+1
+Leaf Pile|c|feather|kb*1.1 grav*0.97
+Cold Pizza|c|heart|maxHp+9 killShield+5
+Sock Puppet|c|ghost|dodge+0.02 cloak+0.15
+Bed Sheet Ghost|c|ghost|cloak+0.25 move*1.01
+Couch Cushion|c|shield|armor+0.02 kbRes+0.08
+Garlic Bread|c|heart|lifesteal+0.02 maxHp+5
+Mosquito Net|c|heart|lifesteal+0.02 armor+0.02
+Slide Whistle|c|spring|jump*1.04 airDmg+0.08
+Ant Farm|c|bullets|size*0.7 rate*1.12
+Snooze Button|c|clock|stillDmg+0.12 calmFast+0.3
+Park Bench|c|target|stillDmg+0.18
+Ice Breaker Joke|c|ice|opener+0.08 freeze+0.08
+Track Baton|c|boot|sprintDmg+0.08 stam+15
+Bad Mood|c|fist|berserk+0.08 rate*1.04
+Stubborn Goat|c|fist|berserk+0.1 kbRes+0.1
+Paint Can|c|knife|knife+15 confetti+1
+Letter Opener|c|knife|knife+18
+Pizza Cutter|c|knife|knife+12 knifeCd*0.92
+Garden Shears|c|knife|knife+14 knifeCrit+0.04
+Can Opener|c|knife|knife+12 opener+0.08
+Box Cutter|c|knife|knife+10 knifeSwap*0.8
+Fish Knife|c|knife|knife+13 knifeLeech+0.04
+Hockey Stick|c|knife|knife+12 knifeKb*1.2
+Jogger's Blade|c|knife|knife+10 knifeSpd*1.08
+Steak Knife|c|knife|knife+16 hpOnHit+0.5
+Bread Knife|c|knife|knife+14 maxHp+5
+Rolling Pin|c|knife|knife+20 knifeCd*1.05
+Pot Lid|c|knife|knife+10 knifeArmor+0.05
+Tuning Fork|c|knife|knife+11 waveSpeed*1.15
+Pocket Comb|c|knife|knife+9 knifeCd*0.95 move*1.02
+Icicle Pick|c|knife|knife+11 freeze+0.1
+Hot Spatula|c|knife|knife+11 burn+3
+Swiss Army Tool|c|knife|knife+10 shotgun+6 sniper+6|Something for everyone.
+Prom Night|u|confetti|confetti+1 rainbow+1 dmg*1.14
+Streak Keeper|u|fist|combo+0.025
+Speed Bag|u|fist|combo+0.02 rate*1.1
+Piano Hands|u|fist|combo+0.018 reload*0.85
+Rhythm Game|u|star|combo+0.02 crit+0.05|Perfect! Perfect! Good.
+Rally Points|u|star|combo+0.018 stamOnHit+3
+Geometry Homework|u|bounce|bounce+2 bounceDmg+0.2
+Pinball Tilt|u|bounce|bounceDmg+0.35 bounce+1
+Squash Court|u|bounce|bounce+3 bounceDmg+0.1 speed*1.1
+Skipping Stone|u|bounce|bounce+2 bounceDmg+0.15 bgrav+4 dmg*1.1
+Skewer Set|u|saw|pierce+2 pierceDmg+0.2
+Sewing Machine|u|saw|pierce+1 rate*1.2
+Hole Puncher|u|saw|pierceDmg+0.35 pierce+1
+Domino Effect|u|saw|pierce+3 dmg*0.97
+Barbecue|u|fire|burn+5 vsBurn+0.15
+Gasoline Puddle|u|fire|vsBurn+0.25 burn+3
+Slow Cooker|u|fire|burn+7 rate*0.95
+Heat Wave|u|fire|burn+4 size*1.25
+Ice Rink|u|ice|vsSlow+0.25 freeze+0.12
+Shatter|u|ice|freeze+0.18 vsSlow+0.18
+Cold Snap|u|ice|freeze+0.22 crit+0.05
+Penguin March|u|ice|freeze+0.15 armor+0.05
+Close Encounter|u|fist|nearDmg+0.25
+Phone Booth Fight|u|fist|nearDmg+0.2 armor+0.05
+Elevator Manners|u|fist|nearDmg+0.18 kb*1.3
+Hot Breath|u|fire|nearDmg+0.15 burn+4
+Pen Pal|u|target|farDmg+0.25
+Long Division|u|target|farDmg+0.2 split+1
+Bird's Eye|u|eye|farDmg+0.18 headMult+0.15
+Postage Stamp|u|target|farDmg+0.15 speed*1.3
+Surprise Party|u|confetti|opener+0.25 confetti+1
+Alarm Clock|u|clock|opener+0.2 rate*1.08
+Big Entrance|u|boom|opener+0.18 explode+1
+Appetizer|u|heart|opener+0.18 hpOnHit+1
+Last Dollar|u|gun|lowAmmo+0.35
+Countdown Clock|u|clock|lowAmmo+0.3 rate*1.06
+Desperate Measures|u|gun|lowAmmo+0.25 berserk+0.15
+Cliffhanger|u|gun|lowAmmo+0.25 lastShot+0.6
+Swiss Watch|u|clock|swapDmg+0.25 knifeSwap*0.75
+Quick Study|u|star|swapDmg+0.2 crit+0.06
+Jack of All Trades|u|star|swapDmg+0.15 shotgun+10 sniper+10
+Baton Pass|u|boot|swapDmg+0.2 move*1.05
+Rooted|u|shield|kbRes+0.3
+Sumo Stance|u|shield|kbRes+0.25 maxHp+18
+Lighthouse|u|shield|kbRes+0.2 stillDmg+0.2
+Anchored|u|shield|kbRes+0.35 jump*0.96
+Quiet Place|u|moon|calmFast+1
+Spa Day|u|heart|calmFast+0.8 maxHp+12
+Deep Sleep|u|moon|calmFast+0.7 regen+1.5
+Cloud Nine|u|feather|airRate+0.25
+Sky Writer|u|feather|airRate+0.2 jumps+1
+Bungee Cord|u|spring|airRate+0.18 jump*1.12
+Thrift Shop|u|gun|refund+0.08
+Change Jar|u|gun|refund+0.06 crit+0.05
+Spare Me|u|gun|refund+0.06 mag+5
+Boomerang Budget|u|gun|refund+0.07 reload*0.9
+Stereo Sound|u|bullets|echo+0.07
+Deja Vu|u|bullets|echo+0.06 dmg*1.06|Deja vu.
+Parrot|u|bullets|echo+0.05 rate*1.08
+Kick Drum|u|bullets|echo+0.06 kb*1.25
+Victory Lap|u|boot|killSpeed+0.25
+Track Medal|u|boot|killSpeed+0.2 move*1.04
+Bloodrush|u|fist|killRage+0.22
+Encore Performance|u|star|killRage+0.18 killSpeed+0.12
+Spoils of War|u|shield|killShield+20
+Fan Mail|u|heart|killShield+15 killSpeed+0.1
+Acid Drops|u|drop|hpDmg+0.015
+Woodpecker|u|skull|hpDmg+0.012 rate*1.1
+Tax Collector|u|skull|hpDmg+0.013 luck+0.05|He always comes back.
+Sunday Roast|u|heart|maxHp+25
+Garlic Knots|u|heart|maxHp+16 lifesteal+0.03
+Stew Pot|u|heart|maxHp+18 regen+1
+Beef Jerky|u|heart|maxHp+15 stam+25
+Energy Bar|u|battery|stam+30 rate*1.07
+Honey Jar|u|heart|regen+1.6 maxHp+8
+Fruit Salad|u|heart|regen+1.2 move*1.04
+Chain Mail Socks|u|shield|armor+0.06 kbRes+0.1
+Wok Shield|u|shield|armor+0.08 move*0.98
+Hoplite Drill|u|shield|armor+0.05 thorns+0.1
+Bubble Bath|u|shield|shield+12 regen+0.8
+Snow Fort|u|shield|shield+10 freeze+0.12
+Side Shuffle|u|boot|dodge+0.06
+Matador Cape|u|boot|dodge+0.05 killSpeed+0.1
+Banana Peel|u|boot|dodge+0.045 jump*1.08
+Barbed Wire|u|saw|thorns+0.18
+Rose Bush|u|saw|thorns+0.14 regen+0.8
+Angry Mirror|u|shield|reflect+0.08 thorns+0.08
+Rollerblades|u|boot|move*1.1 sprintMult*1.04
+Windbreaker|u|boot|move*1.08 dodge+0.02
+Hop Scotch|u|spring|jumps+1 jump*1.05
+Pole Vault|u|spring|jump*1.18
+Moon Landing|u|moon|grav*0.85 airDmg+0.12
+Soap Box Racer|u|boot|sprintMult*1.12
+Bike Pump|u|drop|sprintCost*0.75 stam+15
+Marching Band|u|boot|sprintDmg+0.2 stamRegen*1.15
+Drive-Thru|u|boot|sprintDmg+0.18 hpOnHit+0.8
+Bench Warmer|u|target|stillDmg+0.3
+Garden Gnome|u|target|stillDmg+0.25 armor+0.04|Do not blink.
+Cornered Badger|u|fist|berserk+0.2 lifesteal+0.03
+Bee Keeper|u|homing|homing+2 rate*1.06
+Lost and Found|u|homing|homing+1.5 life*1.3
+Homing Pigeon|u|homing|homing+2.2 speed*0.92 dmg*1.08
+Gift Wrap|u|bomb|explode+2 confetti+1
+Soda Shake|u|boom|explode+1.8 kb*1.2
+Baking Soda|u|boom|explode+1.6 rate*1.06
+Whoopee Cushion|u|boom|explode+1.4 kb*1.4|Classy.
+Sparkler|u|fire|explode+1.2 burn+4
+Christmas Lights|u|bolt|chain+1 rainbow+1 dmg*1.05
+Loose Wiring|u|bolt|chain+1 echo+0.03
+Doorknob Shock|u|bolt|chain+1 nearDmg+0.1
+Balloon Static|u|bolt|chain+1 grav*0.93
+Twin Straws|u|bullets|pellets+1 spread+0.006
+Three for Two|u|bullets|pellets+1 mag+4 dmg*0.97
+Handful|u|bullets|pellets+2 dmg*0.8
+Paper Shredder|u|split|split+2 rate*1.05
+Peanut Brittle|u|split|split+3 dmg*0.95
+Seed Pod|u|split|cluster+3 life*0.9
+Corn Popper|u|confetti|cluster+4 burn+2
+Peppermill|u|gun|rate*1.25 dmg*0.94
+Sewing Kit|u|gun|rate*1.15 pierce+1 size*0.85
+Electric Toothbrush|u|battery|rate*1.18
+Turbo Fan|u|battery|rate*1.16 kb*1.15
+Leaf Spring|u|spring|kb*1.3 dmg*1.1
+Bowling Shoes|u|boot|kb*1.2 kbRes+0.15 move*1.03
+Frying Pan|u|fist|dmg*1.2 kb*1.2 rate*0.96|Bonk.
+Paint Roller|u|bullet|size*1.5 dmg*1.08
+Cinder Block|u|bullet|dmg*1.28 speed*0.88
+Anvil Rounds|u|bullet|dmg*1.35 bgrav+6
+Wrench|u|gun|dmg*1.15 reload*0.88
+Power Drill|u|saw|dmg*1.12 pierce+1
+Sharpening Wheel|u|bullet|dmg*1.18 spread*0.85
+Garage Sale|u|dice|dmg*1.1 mag+4 luck+0.04
+Slip and Slide|u|bullet|speed*1.3 dmg*1.08
+Kite Tail|u|bullet|life*1.4 speed*1.1
+Magnifying Glass|u|eye|crit+0.1
+Loaded Coin|u|clover|crit+0.08 critMult+0.15
+Four Aces|u|clover|luck+0.12
+Magic Eight Ball|u|dice|luck+0.08 crit+0.05|Outlook good.
+Diamond Dust|u|star|critMult+0.35
+Papercut Special|u|star|critMult+0.25 rate*1.05
+Apple on a Head|u|target|headMult+0.3
+Barber Shop|u|target|headMult+0.22 rate*1.06
+Hat Trick|u|target|headMult+0.2 killRage+0.12
+Tiptoe|u|ghost|cloak+0.35 opener+0.12
+Tick Season|u|heart|lifesteal+0.045 rate*1.06
+Tip Jar|u|heart|hpOnHit+1.4 luck+0.05
+Bandolier Snacks|u|gun|mag+8 hpOnHit+0.8
+Clown Pockets|u|gun|mag+12 move*0.98
+Zipper Pouch|u|clock|reload*0.75
+Magician's Sleeve|u|clock|reload*0.8 echo+0.03
+Second Magazine|u|clock|reload*0.82 mag+5
+Popcorn Reload|u|vortex|reloadNova+8 cluster+1
+Smoke Break|u|vortex|reloadNova+6 calmFast+0.4
+Leftover Mines|u|bomb|mine+1 kbRes+0.1
+Tin Mines|u|bomb|mine+1 maxHp+10
+Firefly|u|orbit|orbit+1 burn+3
+Pet Rock|u|orbit|orbit+1 armor+0.04|Loyal.
+Ladybug|u|orbit|orbit+1 luck+0.05
+Trampoline Park|u|spring|jumpBoom+14 jump*1.06
+Double Bounce|u|spring|jumpBoom+16 bounce+1
+Curb Stomp|u|boot|stomp+45 grav*1.05
+Grape Crusher|u|boot|stomp+40 hpOnHit+0.8
+Snowplow|u|boot|dashHit+25 dash+1 freeze+0.1
+Paper Rocket|u|rocket|dash+1 airRate+0.1
+Wing Suit|u|wing|glide+1 airDmg+0.12
+Umbrella Drop|u|wing|glide+1 airRate+0.12
+Hard Landing|u|boot|slam+1 armor+0.03
+Cannonball Splash|u|boot|slam+1 kb*1.15
+Desk Toss|u|gun|throwN+8 throwCd*0.9
+Hot Coals|u|fire|fireTrail+5 move*1.04
+Snail Trail|u|fire|fireTrail+7
+Cold Feet|u|ice|coldAura+0.15 move*1.03
+Fifth Element|u|star|bigShot+0.6 rate*1.05
+Five Alarm|u|star|bigShot+0.8 burn+3
+Snowman Army|u|fist|momentum+0.02 freeze+0.12
+Coffee Rush|u|battery|adrenaline+0.12 rate*1.05
+Recycle Kill|u|skull|execute+0.04 refund+0.04
+Kill Reload Lite|u|skull|killReload+1 mag+-2 dmg*1.06
+Tiny Cape|u|wing|scale*0.92 move*1.05
+Big Coat|u|heart|scale*1.08 maxHp+30
+Drawing Compass|u|knife|knife+20 knifeRange*1.12
+Fillet Knife|u|knife|knife+22 knifeLeech+0.08
+Barber Razor|u|knife|knife+20 knifeCrit+0.1
+Sushi Chef|u|knife|knife+20 knifeCd*0.85
+Hatchet|u|knife|knife+35 knifeCd*1.05
+Paper Crane|u|knife|knife+18 knifeWave+1 waveDmg*0.85
+Boat Oar|u|knife|knife+22 knifeKb*1.4 knifeRange*1.08
+Scalpel|u|knife|knife+20 opener+0.2
+Ice Skate Blade|u|knife|knife+20 freeze+0.2
+Torch Blade|u|knife|knife+20 burn+7
+Bodyguard|u|knife|knife+20 knifeArmor+0.1
+Courier|u|knife|knife+18 knifeSpd*1.18
+Quick Fold|u|knife|knife+20 knifeSwap*0.6 swapDmg+0.15
+Sickle|u|knife|knife+20 combo+0.02
+Harvest Moon|u|knife|knife+18 waveSize*1.3
+Whistle Cut|u|knife|knife+18 waveSpeed*1.3 waveDmg*1.1
+Bone Saw|u|knife|knife+22 hpDmg+0.01
+Meat Hook|u|knife|knife+26 knifeKb*0.4|Stay.
+Kitchen Nightmare|u|knife|knife+20 berserk+0.18
+Spin Class|u|knife|knife+18 knifeCd*0.92 stamRegen*1.2
+Triple Threat Kit|u|star|knife+14 shotgun+14 sniper+14
+Beat Streak|r|fist|combo+0.04
+Tap Tap Boom|r|fist|combo+0.03 explode+1.5
+Rising Tempo|r|clock|combo+0.03 rate*1.2
+Tunnel Vision|r|eye|combo+0.03 spread*0.4
+Snooker Champion|r|bounce|bounce+4 bounceDmg+0.3
+Angle Grinder|r|bounce|bounceDmg+0.6 bounce+2
+Echo Chamber|r|bounce|bounce+3 echo+0.08
+Rubber Bandit|r|bounce|bounce+4 homing+1.5
+Conga Line|r|saw|pierce+4 pierceDmg+0.3
+Laser Printer|r|saw|pierce+2 rate*1.3 size*0.8
+Javelin|r|saw|pierceDmg+0.5 pierce+2 speed*1.3
+Volcano Vent|r|fire|burn+9 vsBurn+0.25
+Pyromaniac|r|fire|vsBurn+0.45 burn+5
+Dragon Sneeze|r|fire|burn+8 nearDmg+0.25
+Wildfire Season|r|fire|burn+7 fireTrail+7
+Ice Sculptor|r|ice|vsSlow+0.45 freeze+0.2
+Frost Giant Toe|r|ice|freeze+0.35 kb*1.4
+Winter Olympics|r|ice|freeze+0.25 move*1.1
+Snow Leopard|r|ice|freeze+0.25 dodge+0.06 killSpeed+0.15
+Bear Hug|r|fist|nearDmg+0.4 maxHp+20
+Knuckle Sandwich|r|fist|nearDmg+0.35 kb*1.6
+Headbutt|r|fist|nearDmg+0.3 stomp+40|Not recommended.
+Satellite Dish|r|target|farDmg+0.4 homing+1
+Longitude|r|target|farDmg+0.45 life*1.4
+Message in a Bottle|r|target|farDmg+0.35 pierce+2
+Ambush Predator|r|skull|opener+0.45
+First Strike|r|skull|opener+0.35 crit+0.1
+Handshake Grenade|r|bomb|opener+0.3 explode+2
+Down to the Wire|r|gun|lowAmmo+0.6
+Final Act|r|gun|lowAmmo+0.45 lastShot+1.2
+Panic Button|r|gun|lowAmmo+0.4 berserk+0.3
+Weapon Master|r|star|swapDmg+0.45
+Arsenal Dance|r|star|swapDmg+0.35 knifeSwap*0.5
+Trick Holster|r|clock|swapDmg+0.3 echo+0.08
+Mountain Roots|r|shield|kbRes+0.5
+Immovable Object|r|shield|kbRes+0.4 armor+0.1|Meets no force it dislikes.
+Stone Garden|r|shield|kbRes+0.3 maxHp+30
+Monk Mode|r|moon|calmFast+1.8
+Inner Peace|r|moon|calmFast+1.4 armor+0.06
+Hidden Spring|r|heart|calmFast+1.2 regen+2.5
+Dogfight|r|wing|airRate+0.45
+Aerial Ballet|r|wing|airRate+0.3 jumps+1 airDmg+0.15
+Sky Barrage|r|wing|airRate+0.3 pellets+1
+Coupon Book|r|gun|refund+0.15
+Investment Banker|r|gun|refund+0.1 mag+12
+Loop Pedal|r|gun|refund+0.1 echo+0.06
+Xerox|r|bullets|echo+0.14|PC LOAD LETTER.
+Doppelganger|r|bullets|echo+0.1 cloak+0.4
+Double Feature|r|bullets|echo+0.1 pellets+1 dmg*0.92
+Afterparty|r|confetti|killSpeed+0.35 confetti+1 dmg*1.12
+Predator Sprint|r|boot|killSpeed+0.4 sprintMult*1.06
+Killing Spree|r|fist|killRage+0.4
+Chain Reaction|r|fist|killRage+0.3 explode+1.8
+War Drums|r|fist|killRage+0.25 momentum+0.03
+War Bonds|r|shield|killShield+35
+Bounty Vest|r|shield|killShield+25 armor+0.06
+Giant's Bane|r|skull|hpDmg+0.03
+Corrosion|r|drop|hpDmg+0.02 burn+7
+Piranha Rounds|r|skull|hpDmg+0.02 lifesteal+0.05
+Prime Rib|r|heart|maxHp+45
+Mammoth Steak|r|heart|maxHp+38 kbRes+0.2
+Royal Jelly|r|heart|maxHp+25 regen+3
+Field Hospital|r|heart|regen+4
+Backup Heart|r|heart|extraLife+1 dmg*0.85
+Tank Treads|r|shield|armor+0.14 move*0.97
+Dragon Scales|r|shield|armor+0.1 burn+5
+Knight's Oath|r|shield|armor+0.09 knife+25
+Static Shield|r|shield|shield+22 chain+1
+Mirror Bubble|r|shield|shield+20 reflect+0.12
+Shadow Boxing|r|boot|dodge+0.08 rate*1.12
+Drunken Master|r|boot|dodge+0.1 wave+0.5 dmg*1.12|Wobbly but effective.
+Porcupine Parade|r|saw|thorns+0.35
+Iron Maiden|r|saw|thorns+0.28 armor+0.06
+Karma|r|shield|reflect+0.15 opener+0.2
+Hermes Sandals|r|boot|move*1.18 jump*1.08
+Cheetah Print|r|boot|sprintMult*1.2 killSpeed+0.12
+Bullet Dodger|r|boot|move*1.12 dodge+0.05
+Pogo Champion|r|spring|jump*1.3 stomp+35
+Moon Resident|r|moon|grav*0.7 airRate+0.2
+Sprint Tackle|r|boot|sprintDmg+0.35 kb*1.3
+Running Gun Show|r|boot|sprintDmg+0.3 rate*1.15
+Statue Garden|r|target|stillDmg+0.5 kbRes+0.2
+Zen Archer|r|target|stillDmg+0.45 crit+0.1
+Blood Fury|r|fist|berserk+0.35 lifesteal+0.06
+Bee Tornado|r|homing|homing+3 pellets+2 size*0.6 dmg*0.85
+Radar Lock|r|homing|homing+4 speed*1.1
+Fireflies|r|homing|homing+3 burn+6
+Dynamite Lunch|r|bomb|explode+3
+Bubblegum Bombs|r|bomb|explode+2.4 sticky+1 kb*1.3
+Bath Bomb|r|bomb|explode+2.5 freeze+0.15
+Sparky Bombs|r|bomb|explode+2.2 chain+1
+Ball Lightning|r|bolt|chain+2 size*1.5
+Power Outage|r|bolt|chain+2 freeze+0.15
+Electric Eel|r|bolt|chain+2 lifesteal+0.04
+Lightning Bug|r|bolt|chain+1 orbit+1 crit+0.05
+Trident|r|bullets|pellets+2 pierce+1 dmg*0.88
+Bouquet|r|bullets|pellets+3 fan+1 dmg*0.85
+Two-Faced|r|bullets|back+1 dmg*1.2
+Octopus Arms|r|bullets|pellets+3 homing+1 dmg*0.8
+Fractal Seeds|r|split|split+4 homing+1
+Matryoshka|r|split|split+3 cluster+3|There is always a smaller one.
+Pomegranate|r|split|cluster+6 burn+4
+Woodchipper|r|gun|rate*1.45 dmg*0.92
+Jet Engine|r|gun|rate*1.35 speed*1.2
+Knitting Circle|r|gun|rate*1.3 homing+1.5
+Hydraulic Press|r|bullet|dmg*1.5 rate*0.9
+Tungsten Cube|r|bullet|dmg*1.45 speed*0.9 kb*1.3|It is so heavy.
+Obsidian Core|r|bullet|dmg*1.35 burn+4
+Gemstone Rounds|r|star|dmg*1.3 crit+0.08
+Bank Vault|r|gun|mag+25 armor+0.05
+Ammo Fairy|r|gun|mag+18 refund+0.05
+Speed Rack|r|clock|reload*0.5 mag+6
+Sleight of Hand|r|clock|reload*0.55 swapDmg+0.2
+Fireworks Reload|r|vortex|reloadNova+14 burn+3
+Reload Minefield|r|bomb|mine+2 reload*0.85
+Mine Craftsman|r|bomb|mine+2 explode+1.2
+Lucky Streak|r|clover|luck+0.18 killRage+0.12
+Casino Night|r|dice|luck+0.2 critMult+0.2
+Rabbit's Revenge|r|clover|luck+0.15 jump*1.12
+Surgeon|r|star|crit+0.2
+Heartbreaker|r|star|critMult+0.7
+Shattered Diamond|r|star|critMult+0.5 split+2
+Dentist Appointment|r|target|headMult+0.55|Open wide.
+Crown Remover|r|target|headMult+0.45 opener+0.15
+Mirage|r|ghost|cloak+0.8 dodge+0.04
+Smoke and Mirrors|r|ghost|cloak+0.6 reflect+0.1
+Transfusion|r|heart|lifesteal+0.12
+Leech Farm|r|heart|lifesteal+0.08 maxHp+20
+Vending Machine|r|heart|hpOnHit+3 mag+5
+Comet Dash|r|rocket|dash+1 dashHit+45 fireTrail+4
+Bull Rush|r|rocket|dashHit+60 dash+1 kbRes+0.2
+Crater Kick|r|boot|slam+1 stomp+60
+Shockwave Hop|r|spring|jumpBoom+30 jumps+1
+Bubble Pop Hop|r|spring|jumpBoom+26 freeze+0.12
+Moon and Star|r|orbit|orbit+2 crit+0.08
+Hula Hoop|r|orbit|orbit+2 move*1.06
+Magma Trail|r|fire|fireTrail+12
+Permafrost Boots|r|ice|coldAura+0.25 kbRes+0.15
+Walk-In Freezer|r|ice|coldAura+0.3 vsSlow+0.15
+Drumroll|r|star|bigShot+1.4 rate*1.08
+Fifth Avenue|r|star|bigShot+1.2 luck+0.1
+Snowball Fight|r|fist|momentum+0.06
+Undefeated|r|fist|momentum+0.045 killShield+15
+Overdose of Coffee|r|battery|adrenaline+0.3 rate*1.1|Decaf is for quitters.
+Zoom Call|r|battery|adrenaline+0.22 sprintDmg+0.15
+Mercy Killing|r|skull|execute+0.12
+Bouncer's List|r|skull|execute+0.08 kb*1.4
+Magic Reload|r|skull|killReload+1 dmg*1.12
+Storm Finger|r|bolt|thunder+30 crit+0.08
+Weather Report|r|bolt|thunder+22 chain+1
+Eject Button|r|rocket|recoil+8 dmg*1.3
+Yard Sale|r|gun|throwN+18 throwCd*0.8
+Boomerang Throw|r|gun|throwN+14 throwCd*0.6
+Tiny Titan|r|feather|scale*0.8 dodge+0.05
+Big Friendly Giant|r|heart|scale*1.18 maxHp*1.35
+Will-O-Wisp|r|ghost|ghost+1 dmg*0.9
+Loose Gravity|r|vortex|kb*-0.8 dmg*1.15
+Growth Mindset|r|bullet|grow+1 dmg*1.12
+Snowballing|r|bullet|accel+2 grow+0.5
+Wind Tunnel|r|bullet|accel+2.5 speed*0.8 dmg*1.2
+Butcher's Apprentice|r|knife|knife+55 combo+0.02
+Cold Steel|r|knife|knife+38 vsSlow+0.25 freeze+0.15
+Flaming Skewer|r|knife|knife+38 vsBurn+0.2 burn+8
+Assassin's Handbook|r|knife|knife+36 opener+0.4
+Quick Fingers|r|knife|knife+34 knifeCd*0.72
+Bamboo Pole|r|knife|knife+34 knifeRange*1.3 knifeKb*1.3
+Dancing Blades|r|knife|knife+30 orbit+2
+Backflip Slash|r|knife|knife+34 airDmg+0.35 jumps+1
+Thief's Blade|r|knife|knife+34 cloak+0.6 knifeSpd*1.1
+Barbarian|r|knife|knife+45 berserk+0.3
+Shield Bearer|r|knife|knife+32 shield+25 knifeArmor+0.08
+Vampire's Letter|r|knife|knife+34 knifeLeech+0.18
+Quadruple Crescent|r|knife|knife+28 knifeWave+2 waveSize*0.85
+Boomer Wave|r|knife|knife+30 waveDmg*1.3 waveSize*1.2
+Cartwheel|r|knife|knife+32 dash+1 dashHit+25
+Gravity Slash|r|knife|knife+40 knifeKb*-1 knifeCrit+0.08
+Holster Trick|r|knife|knife+32 swapDmg+0.4
+Triathlon|r|star|knife+22 shotgun+22 sniper+22
+Infinite Combo|e|fist|combo+0.07
+Fighting Game Boss|e|fist|combo+0.05 killRage+0.3
+Crescendo|e|star|combo+0.05 critMult+0.4
+Pool Shark|e|bounce|bounce+6 bounceDmg+0.5
+Impossible Angle|e|bounce|bounce+5 homing+3 bounceDmg+0.2
+Geometry Lord|e|bounce|bounceDmg+1 bounce+3
+Long Skewer|e|saw|pierce+8 pierceDmg+0.4
+Drill Sergeant|e|saw|pierceDmg+0.8 pierce+3
+Forest Fire|e|fire|burn+16 vsBurn+0.4
+Hell's Kitchen|e|fire|burn+14 nearDmg+0.35|It is RAW!
+Ash Wednesday|e|fire|vsBurn+0.8 burn+8
+Glacial Epoch|e|ice|freeze+0.45 vsSlow+0.4
+Shatterpoint|e|ice|vsSlow+0.8 freeze+0.25
+Yeti|e|ice|freeze+0.35 maxHp+40 coldAura+0.2
+Cage Match|e|fist|nearDmg+0.65
+Mosh Pit|e|fist|nearDmg+0.45 thorns+0.3
+Telescope Array|e|target|farDmg+0.7
+Intercontinental|e|target|farDmg+0.5 explode+3
+Assassin's Creedless|e|skull|opener+0.8
+Grand Slam Opening|e|skull|opener+0.55 kb*1.8
+Last Bullet Hero|e|gun|lowAmmo+1
+Broke but Dangerous|e|gun|lowAmmo+0.7 crit+0.15
+Quartermaster|e|star|swapDmg+0.7
+Four Gun Shuffle|e|star|swapDmg+0.5 rate*1.25
+Tectonic Plate|e|shield|kbRes+0.6 armor+0.15
+Eye of the Storm|e|moon|calmFast+2.5 stillDmg+0.3
+Sanctuary|e|moon|calmFast+2 shield+30
+Attack Helicopter|e|wing|airRate+0.7 glide+1
+Angel of Death|e|wing|airRate+0.5 airDmg+0.5
+Perpetual Motion|e|gun|refund+0.25
+Money Printer|e|gun|refund+0.2 rate*1.25|Brrrr.
+Hall of Echoes|e|bullets|echo+0.25
+Parallel Universe|e|bullets|echo+0.18 ghost+1 dmg*0.95
+Time Loop|e|clock|echo+0.18 reload*0.6
+Unleashed|e|boot|killSpeed+0.6 killRage+0.3
+Serial Winner|e|fist|killRage+0.7
+Feeding Frenzy|e|fist|killRage+0.45 lifesteal+0.12
+Warlord's Tribute|e|shield|killShield+60
+Conqueror|e|shield|killShield+45 momentum+0.05
+Titan Slayer|e|skull|hpDmg+0.05
+Necrosis|e|skull|hpDmg+0.04 freeze+0.25
+World Eater Larva|e|skull|hpDmg+0.035 lifesteal+0.1
+Mammoth Heart|e|heart|maxHp+80
+Hydra Heart|e|heart|maxHp+50 regen+5
+Tree of Life|e|heart|regen+8
+Diamond Skin|e|shield|armor+0.22
+Living Armor|e|shield|armor+0.16 regen+3
+Overshield Engine|e|shield|shield+45 rate*1.15
+Probability Cloud|e|boot|dodge+0.18
+Afterimage|e|boot|dodge+0.14 move*1.12
+Hedgehog Supreme|e|saw|thorns+0.7
+Perfect Reflection|e|shield|reflect+0.4
+Rocket Sprinter|e|boot|sprintMult*1.35 sprintCost*0.6
+Zero G|e|moon|grav*0.5 airDmg+0.3
+Infinite Staircase|e|spring|jumps+5 jump*1.1
+Charge of the Rhino|e|boot|sprintDmg+0.6 dashHit+50 dash+1
+Sentinel|e|target|stillDmg+0.9
+Death's Door|e|fist|berserk+0.8
+Phoenix Rage|e|fist|berserk+0.55 burn+12
+Locust Swarm|e|homing|homing+4 pellets+4 size*0.6 dmg*0.7
+Predator Missiles|e|homing|homing+5 explode+3
+Mind Control Rounds|e|homing|homing+8 speed*0.85 dmg*1.25
+Carpet of Fire|e|bomb|explode+4 burn+10
+Bunker Buster|e|bomb|explode+5 opener+0.25
+Mini Nuke|e|bomb|explode+6 rate*0.85 dmg*1.2
+Superconductor|e|bolt|chain+3 rate*1.2
+Storm in a Bottle|e|bolt|chain+3 vsSlow+0.3 freeze+0.15
+Machine Gun Nest|e|gun|rate*1.8 stillDmg+0.2
+Vulcan Cannon|e|gun|rate*2 spread+0.015 dmg*0.88
+Hydra Volley|e|bullets|pellets+4 dmg*0.85
+Pentagram|e|bullets|pellets+4 fan+1 burn+8 dmg*0.8
+Janus|e|bullets|back+2 pellets+1|Looks both ways.
+Neutron Star Core|e|bullet|dmg*1.8 speed*0.9
+Meteorite Rounds|e|bullet|dmg*1.6 burn+8 bgrav+4
+Heavyweight Title|e|fist|dmg*1.65 kb*1.6 rate*0.92
+Russian Doll Rounds|e|split|split+8 dmg*0.95
+Supernova Seeds|e|split|cluster+10 explode+1.5
+Ammo Dump|e|gun|mag+60
+Weapons Depot|e|gun|mag+35 refund+0.08
+Hyperspeed Reload|e|clock|reload*0.25
+Dragon's Hoard|e|dice|luck+0.35
+House Always Wins|e|dice|luck+0.25 crit+0.15
+Guaranteed Pain|e|star|crit+0.35
+Obliterate|e|star|critMult+1.2
+Brain Surgeon|e|target|headMult+1
+Puppet Master|e|vortex|kb*-2.5 nearDmg+0.3|Dance.
+Vanish|e|ghost|cloak+1.5
+Phase Shift|e|ghost|ghost+1 dodge+0.1
+Crimson Tide|e|heart|lifesteal+0.22
+Bottomless Appetite|e|heart|hpOnHit+6
+Warp Drive|e|rocket|dash+3 dashHit+30
+Tsar Mines|e|bomb|mine+3 explode+2.5
+Extinction Hop|e|spring|jumpBoom+60
+Dinosaur Stomp|e|boot|slam+2 stomp+90
+Ring of Fire|e|orbit|orbit+4 burn+10
+Scorched Earth|e|fire|fireTrail+22
+Arctic Aura|e|ice|coldAura+0.45
+Fifth Symphony|e|star|bigShot+3
+Avalanche of Wins|e|fist|momentum+0.1
+Final Mercy|e|skull|execute+0.2
+Heavenly Wrath|e|bolt|thunder+70 crit+0.12
+Laser Pointer of Doom|e|star|strike+70|The cat will love it.
+Hoverboard|e|wing|glide+1 move*1.15 airRate+0.2
+Gun Rain|e|gun|throwN+40 throwCd*0.6
+Whirlpool Gun|e|vortex|hole+0.6 dmg*1.1
+Ogre Mode|e|heart|scale*1.35 maxHp*1.7 dmg*1.2
+Fairy Mode|e|feather|scale*0.65 grav*0.75 dodge+0.08
+Kraken Knife|e|knife|knife+90 knifeRange*1.3
+Blender|e|knife|knife+60 knifeCd*0.6
+Cutlass Captain|e|knife|knife+65 combo+0.04 knifeCrit+0.1
+Shadow Assassin|e|knife|knife+65 opener+0.7 cloak+0.6
+Blood Knight|e|knife|knife+65 knifeLeech+0.25 knifeArmor+0.1
+Glacier Splitter|e|knife|knife+65 freeze+0.5 vsSlow+0.3
+Forge Master|e|knife|knife+65 burn+18 vsBurn+0.25
+Hurricane Blade|e|knife|knife+55 knifeWave+3 waveSpeed*1.3
+Titan Cleaver|e|knife|knife+130 knifeCd*1.15 knifeKb*1.5
+Ambidextrous|e|star|knife+45 shotgun+45 sniper+45
+Endless Combo|l|fist|combo+0.12
+Symphony of Destruction|l|star|combo+0.08 rate*1.5 explode+2
+Omnidirectional|l|bounce|bounce+12 bounceDmg+0.4
+Quantum Billiards|l|bounce|bounceDmg+1.5 bounce+5 homing+2
+Spear of Destiny|l|saw|pierce+12 pierceDmg+0.6 speed*1.5
+Inferno Emperor|l|fire|burn+28 vsBurn+0.8
+Surface of the Sun|l|fire|burn+24 explode+3 fireTrail+10
+Eternal Winter|l|ice|freeze+0.7 vsSlow+0.9
+Frozen Throne|l|ice|coldAura+0.5 armor+0.2 freeze+0.3
+Gladiator King|l|fist|nearDmg+1.1 maxHp+50
+God's Telescope|l|target|farDmg+1.2 headMult+0.5
+One Punch|l|skull|opener+1.5
+Ambush of the Century|l|skull|opener+1 cloak+1
+All In|l|gun|lowAmmo+1.8|Push the chips forward.
+Master of Arms|l|star|swapDmg+1.2 knifeSwap*0.4
+World Tree|l|shield|kbRes+0.8 maxHp+80 regen+4
+Nirvana|l|moon|calmFast+3.5 regen+5
+Valkyrie|l|wing|airRate+1 airDmg+0.6 jumps+2
+Infinite Money|l|gun|refund+0.45
+Ouroboros|l|gun|refund+0.3 echo+0.2|It feeds itself.
+Broken Record|l|bullets|echo+0.45
+Multiverse|l|bullets|echo+0.3 pellets+3 dmg*0.9
+Bloodlust|l|fist|killRage+1.2 killSpeed+0.5
+Emperor's Guard|l|shield|killShield+100 armor+0.12
+Kingslayer|l|skull|hpDmg+0.09
+Plague Bearer|l|skull|hpDmg+0.06 burn+18 freeze+0.3
+Leviathan Heart|l|heart|maxHp*2.2
+Fountain of Youth|l|heart|regen+14 maxHp+30
+Celestial Barrier|l|shield|shield+110
+Bullet Time|l|boot|dodge+0.3 rate*1.2
+Vengeance Incarnate|l|saw|thorns+1 reflect+0.4
+Mach Five|l|boot|move*1.5 sprintDmg+0.4
+Escape Velocity|l|rocket|jump*1.5 jumps+4 grav*0.6
+Living Statue|l|target|stillDmg+1.6 armor+0.1
+Undying Rage|l|fist|berserk+1.4 extraLife+1
+Hornet Queen|l|homing|homing+6 pellets+7 size*0.6 dmg*0.6
+Cruise Missiles|l|homing|homing+7 explode+5 speed*0.8 dmg*1.2
+World War Won|l|bomb|explode+8 dmg*1.2
+Chain of Command|l|bolt|chain+7
+Lightning Emperor|l|bolt|chain+4 thunder+80 crit+0.15
+Bullet Printer 3000|l|gun|rate*2.6 mag+30 dmg*0.8
+Collapsed Star|l|bullet|dmg*2.4 speed*0.85
+Sledge of Creation|l|fist|dmg*2.1 kb*2.2
+Thousand Needles|l|bullets|pellets+10 size*0.5 dmg*0.6
+Cambrian Explosion|l|split|split+14 homing+2
+Ammo Dimension|l|gun|mag+500 reload*0.8
+Loaded Universe|l|dice|luck+0.55 critMult+0.5
+Certain Death|l|star|crit+0.5 critMult+0.8
+Decapitator|l|target|headMult+1.8
+Nosferatu's Heir|l|heart|lifesteal+0.35 maxHp+30
+Ghost Protocol|l|ghost|cloak+2 opener+0.6 move*1.15
+Ninth Planet|l|orbit|orbit+8
+Fifth Horseman|l|star|bigShot+5.5
+Snowball Avalanche|l|fist|momentum+0.18
+Merciless|l|skull|execute+0.3 crit+0.1
+Big Laser in the Sky|l|star|strike+140
+Black Friday|l|vortex|hole+0.9 kb*1.5|Everyone, one door.
+Minefield Mogul|l|bomb|mine+5 explode+3 reload*0.7
+Legend of the Blade|l|knife|knife+140 knifeCd*0.75 combo+0.05
+Tsunami Edge|l|knife|knife+90 knifeWave+4 waveSize*1.4
+Heartless|l|knife|knife+120 hpDmg+0.06
+Midnight Duel|l|knife|knife+110 opener+1 knifeCrit+0.2
+Complete Arsenal|l|star|knife+80 shotgun+80 sniper+80
+Perfect Run|m|fist|combo+0.2 crit+0.2
+Ricochet Singularity|m|bounce|bounce+15 bounceDmg+1 hole+0.6
+Heat Death|m|fire|burn+45 vsBurn+1.5 fireTrail+15
+Entropy|m|ice|freeze+0.8 vsSlow+1.5 coldAura+0.5
+Beyond the Horizon|m|target|farDmg+2 speed*1.8 pierce+5
+Fists of the Titan|m|fist|nearDmg+2 kb*2 armor+0.15
+The First Shot|m|skull|opener+2.5
+Master of All Weapons|m|star|swapDmg+2 knife+90 shotgun+90 sniper+90
+Eternal Magazine|m|gun|refund+0.7 rate*1.8|Reload? Never heard of it.
+Endless Echo|m|bullets|echo+0.8
+Warbringer|m|fist|killRage+2 killSpeed+0.8 killShield+80
+God Eater|m|skull|hpDmg+0.15 lifesteal+0.15
+Soul Fortress|m|heart|extraLife+3 armor+0.15
+Heart of the Mountain|m|heart|maxHp*2.8 kbRes+0.8 regen+8
+Invisible King|m|ghost|cloak+3 opener+1.2 move*1.3
+Seraph|m|wing|airRate+1.6 airDmg+1.2 jumps+6 glide+1
+Trillion Volts|m|bolt|chain+10 thunder+120 crit+0.25
+Weight of the World|m|bullet|dmg*3.4 rate*0.9
+Milky Way|m|orbit|orbit+12 regen+6
+Rain From Heaven|m|star|strike+220 thunder+60
+Total Collapse|m|vortex|hole+1.6 killHole+1
+Big Crunch|m|bomb|explode+12 hole+0.4 dmg*1.4
+Army of One|m|gun|pellets+8 rate*1.6 dmg*0.85
+Unbroken|m|shield|armor+0.4 shield+120 kbRes+0.5
+Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
+`.trim().split("\n");
+  var pct = (v) => Math.round(Math.abs(v) * 100) + "%";
+  var r1 = (v) => +(+v).toFixed(1);
+  var S = (n, w) => n + " " + w + (Math.abs(n) === 1 ? "" : "s");
+  var MUL = (t) => (op, v) => (op === "*" ? v < 1 ? "-" + pct(1 - v) : "+" + pct(v - 1) : (v < 0 ? "-" : "+") + pct(v)) + " " + t;
+  var ADD = (t) => (op, v) => op === "*" ? MUL(t)(op, v) : (v < 0 ? "-" : "+") + r1(Math.abs(v)) + " " + t;
+  var LEV = (levels) => (op, v) => {
+    let s = levels[0][1];
+    for (const [m, t] of levels) if (v >= m) s = t;
+    return s;
+  };
+  var TEXT = {
+    dmg: MUL("damage"),
+    rate: MUL("fire rate"),
+    speed: MUL("bullet speed"),
+    size: MUL("bullet size"),
+    life: MUL("range"),
+    spread: (op, v) => op === "*" ? "-" + pct(1 - v) + " spread" : "a bit more spread",
+    pellets: (op, v) => "+" + S(v, "bullet") + " per shot",
+    mag: ADD("magazine"),
+    reload: (op, v) => v < 1 ? pct(1 - v) + " faster reload" : pct(v - 1) + " slower reload",
+    kb: (op, v) => v < 0 ? "bullets pull enemies toward you" : MUL("knockback")(op, v),
+    bounce: (op, v) => "+" + S(v, "bounce"),
+    pierce: (op, v) => "bullets go through " + (v === 1 ? "1 more enemy" : v + " more enemies"),
+    homing: LEV([[0, "slight homing"], [1.2, "light homing"], [2, "homing bullets"], [3.5, "strong homing"], [6, "extreme homing"]]),
+    explode: LEV([[0, "small explosions on hit"], [2, "explosions on hit"], [3, "big explosions on hit"], [5, "huge explosions on hit"], [8, "gigantic explosions on hit"]]),
+    split: (op, v) => "bullets split into " + v + " on hit",
+    cluster: (op, v) => "bullets burst into " + v + " minis at the end of their range",
+    chain: (op, v) => "hits chain lightning to " + (v === 1 ? "1 enemy" : v + " enemies"),
+    burn: (op, v) => "burns for " + v + " damage per second",
+    freeze: (op, v) => "hits slow by " + pct(v),
+    lifesteal: (op, v) => "heal " + pct(v) + " of the damage you deal",
+    crit: MUL("crit chance"),
+    critMult: MUL("crit damage"),
+    headMult: MUL("headshot damage"),
+    bgrav: (op, v) => v > 0 ? "bullets drop" : "bullets float upward",
+    wave: () => "wobbly bullets",
+    accel: () => "bullets speed up in flight",
+    grow: () => "bullets grow in flight",
+    hole: (op, v) => v < 0.7 ? "small black holes on hit" : v < 1.2 ? "black holes on hit" : "giant black holes on hit",
+    recoil: () => "every shot pushes you back",
+    sticky: () => "bullets stick, then explode",
+    move: MUL("move speed"),
+    jump: MUL("jump height"),
+    jumps: (op, v) => "+" + S(v, "air jump"),
+    maxHp: ADD("max HP"),
+    regen: (op, v) => "regenerate " + v + " HP per second",
+    stam: ADD("stamina"),
+    stamRegen: MUL("stamina recovery"),
+    sprintCost: (op, v) => v < 1 ? "running costs " + pct(1 - v) + " less stamina" : "running costs " + pct(v - 1) + " more stamina",
+    sprintMult: MUL("running speed"),
+    grav: (op, v) => pct(Math.abs(1 - v)) + (v < 1 ? " lower" : " higher") + " gravity",
+    dash: (op, v) => v === 1 ? "dash (E)" : "dash (E) with a much shorter cooldown",
+    throwN: (op, v) => "throw your gun (Q): it bursts into " + v + " bullets",
+    throwCd: (op, v) => pct(1 - v) + " shorter throw cooldown",
+    armor: (op, v) => v < 0 ? "take " + pct(v) + " more damage" : "take " + pct(v) + " less damage",
+    thorns: (op, v) => "attackers take " + pct(v) + " of the damage",
+    reflect: (op, v) => "reflect " + pct(v) + " of incoming damage",
+    scale: (op, v) => "you are " + pct(Math.abs(1 - v)) + (v < 1 ? " smaller" : " bigger"),
+    orbit: (op, v) => "+" + S(v, "orb") + " circling you",
+    luck: (op, v) => pct(v) + " chance to fire 4 bonus bullets",
+    rainbow: () => "rainbow bullets",
+    confetti: () => "confetti on hit",
+    ghost: () => "bullets pass through walls",
+    back: (op, v) => "also fires " + S(v, "bullet") + " backwards",
+    fan: () => "bullets fly in a fan",
+    glide: () => "glide (hold Space)",
+    slam: (op, v) => "ground pound (C)" + (v > 1 ? ", extra strong" : ""),
+    airDmg: MUL("damage in the air"),
+    berserk: MUL("damage below 40% HP"),
+    sprintDmg: MUL("damage while running"),
+    stillDmg: MUL("damage while standing still"),
+    lastShot: MUL("damage on the last bullet of the magazine"),
+    firstShot: MUL("damage on the first bullet of the magazine"),
+    stamOnHit: (op, v) => "hits give " + v + " stamina",
+    hpOnHit: (op, v) => "hits heal " + v + " HP",
+    reloadNova: (op, v) => "reloading fires a ring of " + v + " bullets",
+    mine: (op, v) => "reloading drops " + S(v, "mine"),
+    shield: (op, v) => "+" + v + " shield that recharges",
+    dodge: (op, v) => pct(v) + " chance to dodge a hit",
+    momentum: MUL("damage per kill this life"),
+    adrenaline: (op, v) => "hits make you " + pct(v) + " faster",
+    stomp: (op, v) => "jumping on heads deals " + v + " damage",
+    jumpBoom: (op, v) => "air jumps send out a " + v + " damage shockwave",
+    dashHit: (op, v) => "dashing into enemies deals " + v + " damage",
+    coldAura: (op, v) => "enemies near you are " + pct(v) + " slower",
+    fireTrail: (op, v) => "leave a burning trail (" + v + " damage per second)",
+    bigShot: (op, v) => "every 5th shot is huge and deals +" + pct(v) + " damage",
+    execute: (op, v) => "hits finish off enemies below " + pct(v) + " HP",
+    thunder: (op, v) => "crits call down lightning for " + v + " damage",
+    cloak: (op, v) => "stand still" + (v >= 1 ? " briefly" : "") + " to turn invisible",
+    killReload: () => "kills reload your gun",
+    killHole: () => "kills open a black hole",
+    strike: (op, v) => "an orbital laser hits the nearest enemy for " + v + " every 6 s",
+    extraLife: (op, v) => "+" + (v === 1 ? "1 extra life" : v + " extra lives"),
+    // knife
+    knife: (op, v) => "knife +" + v + " damage",
+    knifeKb: (op, v) => v < 0 ? "knife hits pull enemies in" : MUL("knife knockback")(op, v),
+    knifeCd: (op, v) => "knife swings " + pct(1 - v) + (v < 1 ? " faster" : " slower"),
+    knifeRange: MUL("knife reach"),
+    knifeSwap: (op, v) => "switch weapons " + pct(1 - v) + " faster",
+    knifeSpd: MUL("speed with the knife out"),
+    knifeWave: (op, v) => "+" + S(v, "slash wave") + " per swing",
+    knifeCrit: MUL("knife crit chance"),
+    knifeLeech: (op, v) => "knife hits heal " + pct(v) + " of the damage",
+    knifeArmor: (op, v) => "take " + pct(v) + " less damage with the knife out",
+    waveDmg: MUL("slash wave damage"),
+    waveSize: MUL("slash wave size"),
+    waveSpeed: MUL("slash wave speed"),
+    // shotgun
+    shotgun: (op, v) => "shotgun +" + v + " damage",
+    sgRate: MUL("shotgun fire rate"),
+    sgReload: (op, v) => (v < 1 ? pct(1 - v) + " faster" : pct(v - 1) + " slower") + " shotgun reload",
+    sgMag: (op, v) => (v < 0 ? "-" : "+") + S(Math.abs(v), "shell"),
+    sgPellets: (op, v) => "+" + S(v, "pellet") + " per blast",
+    sgSpread: (op, v) => (v < 1 ? pct(1 - v) + " tighter" : pct(v - 1) + " wider") + " blast",
+    sgKb: MUL("shotgun knockback"),
+    sgRange: MUL("shotgun range"),
+    sgSpd: MUL("speed with the shotgun out"),
+    sgArmor: (op, v) => "take " + pct(v) + " less damage with the shotgun out",
+    sgLeech: (op, v) => "shotgun hits heal " + pct(v) + " of the damage",
+    // sniper
+    sniper: (op, v) => "sniper +" + v + " damage",
+    snRate: MUL("sniper fire rate"),
+    snReload: (op, v) => pct(1 - v) + " faster sniper reload",
+    snMag: (op, v) => "+" + S(v, "sniper round"),
+    snHead: MUL("sniper headshot damage"),
+    snPierce: (op, v) => "sniper shots go through " + (v === 1 ? "1 more enemy" : v + " more enemies"),
+    snSpeed: MUL("sniper bullet speed"),
+    snCrit: MUL("sniper crit chance"),
+    snSpd: MUL("speed with the sniper out"),
+    snLeech: (op, v) => "sniper hits heal " + pct(v) + " of the damage",
+    snSteady: (op, v) => pct(1 - v) + " steadier sniper shots without zoom",
+    snCharge: MUL("sniper damage while zoomed in"),
+    // new mechanics
+    combo: (op, v) => "+" + r1(v * 100) + "% damage per hit in a row (up to 10 hits)",
+    bounceDmg: MUL("damage per bounce"),
+    pierceDmg: MUL("damage per enemy gone through"),
+    vsBurn: MUL("damage to burning enemies"),
+    vsSlow: MUL("damage to slowed enemies"),
+    hpDmg: (op, v) => "hits also deal " + r1(v * 100) + "% of the enemy's current HP",
+    nearDmg: MUL("damage within 10 m"),
+    farDmg: MUL("damage beyond 35 m"),
+    killSpeed: (op, v) => "+" + pct(v) + " speed for 5 s after a kill",
+    killRage: (op, v) => "+" + pct(v) + " fire rate for 5 s after a kill",
+    killShield: (op, v) => "kills give " + v + " shield",
+    echo: (op, v) => r1(v * 100) + "% chance to fire a shot twice",
+    refund: (op, v) => pct(v) + " chance that a hit gives the bullet back",
+    opener: MUL("damage to enemies at full health"),
+    lowAmmo: (op, v) => "up to +" + pct(v) + " damage as the magazine runs out",
+    swapDmg: (op, v) => "+" + pct(v) + " damage for 3 s after switching weapons",
+    kbRes: (op, v) => (v < 0 ? pct(v) + " more" : pct(v) + " less") + " knockback on you",
+    calmFast: (op, v) => "heal back to full " + v + " s sooner",
+    airRate: MUL("fire rate in the air"),
+    expireBoom: () => "bullets explode at the end of their range"
+  };
+  function describe(mods) {
+    const parts = mods.map(([k, op, v]) => {
+      if (!TEXT[k]) throw new Error("no text for " + k);
+      return TEXT[k](op, v);
+    });
+    const s = parts.join(", ");
+    return s[0].toUpperCase() + s.slice(1);
+  }
+  var ROWS2 = [...LIST, ...MORE].map((l) => {
+    const [n, r, i, m, f] = l.split("|");
+    return [n, r, i, f || "", m];
+  });
 
   // js/upgrades.js
   var RARITY = {
@@ -24454,7 +25626,51 @@ void main(){
     killReload: 0,
     killHole: 0,
     strike: 0,
-    extraLife: 0
+    extraLife: 0,
+    // pack 10: shotguns and snipers (0 = you don't have one), see guns.js
+    shotgun: 0,
+    sgRate: 1,
+    sgReload: 1,
+    sgMag: 0,
+    sgPellets: 0,
+    sgSpread: 1,
+    sgKb: 1,
+    sgRange: 1,
+    sgSpd: 1,
+    sgArmor: 0,
+    sgLeech: 0,
+    sniper: 0,
+    snRate: 1,
+    snReload: 1,
+    snMag: 0,
+    snHead: 1,
+    snPierce: 0,
+    snSpeed: 1,
+    snCrit: 0,
+    snSpd: 1,
+    snLeech: 0,
+    snSteady: 1,
+    snCharge: 0,
+    // pack 10 mechanics
+    combo: 0,
+    bounceDmg: 0,
+    pierceDmg: 0,
+    vsBurn: 0,
+    vsSlow: 0,
+    hpDmg: 0,
+    nearDmg: 0,
+    farDmg: 0,
+    killSpeed: 0,
+    killRage: 0,
+    killShield: 0,
+    echo: 0,
+    refund: 0,
+    opener: 0,
+    lowAmmo: 0,
+    swapDmg: 0,
+    kbRes: 0,
+    calmFast: 0,
+    airRate: 0
   };
   var RAW = [
     // ---------- raw damage ----------
@@ -25743,6 +26959,10 @@ void main(){
     desc: r[3],
     mods: parseMods(r[4])
   }));
+  for (const r of ROWS2) {
+    const mods = parseMods(r[4]);
+    UPGRADES.push({ id: UPGRADES.length, name: r[0], rarity: r[1], icon: r[2], desc: describe(mods) + (r[3] ? ". " + r[3] : ""), mods });
+  }
   function computeStats(ids) {
     const s = { ...BASE };
     for (const id of ids) {
@@ -25791,25 +27011,42 @@ void main(){
     s.knifeLeech = Math.min(s.knifeLeech, 0.8);
     s.waveSize = Math.min(s.waveSize, 3);
     s.waveSpeed = Math.min(s.waveSpeed, 3);
+    s.sgArmor = Math.min(s.sgArmor, 0.6);
+    s.kbRes = Math.min(Math.max(s.kbRes, -1), 0.9);
+    s.calmFast = Math.min(s.calmFast, 4);
+    s.echo = Math.min(s.echo, 0.9);
+    s.refund = Math.min(s.refund, 0.9);
+    s.hpDmg = Math.min(s.hpDmg, 0.25);
+    s.lowAmmo = Math.min(s.lowAmmo, 4);
     return s;
   }
   var BY_RARITY = {};
   var _a;
   for (const u of UPGRADES) (BY_RARITY[_a = u.rarity] || (BY_RARITY[_a] = [])).push(u);
   var isKnifeUpgrade = (u) => u.icon === "knife" || u.mods.some((m) => m[0].startsWith("knife"));
-  var KNIFE_BY_RARITY = {};
-  var _a2;
-  for (const u of UPGRADES) if (isKnifeUpgrade(u)) (KNIFE_BY_RARITY[_a2 = u.rarity] || (KNIFE_BY_RARITY[_a2] = [])).push(u);
-  var KNIFE_CHANCE = 0.25;
+  var isShotgunUpgrade = (u) => u.mods.some((m) => m[0] === "shotgun");
+  var isSniperUpgrade = (u) => u.mods.some((m) => m[0] === "sniper");
+  var group = (test) => {
+    var _a2;
+    const o = {};
+    for (const u of UPGRADES) if (test(u)) (o[_a2 = u.rarity] || (o[_a2] = [])).push(u);
+    return o;
+  };
+  var KNIFE_BY_RARITY = group(isKnifeUpgrade);
+  var SHOTGUN_BY_RARITY = group(isShotgunUpgrade);
+  var SNIPER_BY_RARITY = group(isSniperUpgrade);
+  var KNIFE_CHANCE = 0.22;
+  var SHOTGUN_CHANCE = 0.12;
+  var SNIPER_CHANCE = 0.12;
   function rollChoices(n = 3, boost = 1) {
     const picks = [];
     let guard2 = 0;
     while (picks.length < n && guard2++ < 100) {
       let total = 0;
       const ws = RARITY_ORDER.map((k, i) => {
-        const w = RARITY[k].w * Math.pow(boost, i);
-        total += w;
-        return w;
+        const w2 = RARITY[k].w * Math.pow(boost, i);
+        total += w2;
+        return w2;
       });
       let x = Math.random() * total, ri = 0;
       while (x > ws[ri]) {
@@ -25817,8 +27054,8 @@ void main(){
         ri++;
       }
       const rk = RARITY_ORDER[Math.min(ri, 5)];
-      const kp = KNIFE_BY_RARITY[rk];
-      const pool = kp && Math.random() < KNIFE_CHANCE ? kp : BY_RARITY[rk];
+      const w = Math.random(), a2 = KNIFE_CHANCE, b = a2 + SHOTGUN_CHANCE, c = b + SNIPER_CHANCE;
+      const pool = (w < a2 ? KNIFE_BY_RARITY : w < b ? SHOTGUN_BY_RARITY : w < c ? SNIPER_BY_RARITY : BY_RARITY)[rk] || BY_RARITY[rk];
       const u = pool[Math.random() * pool.length | 0];
       if (!picks.includes(u.id)) picks.push(u.id);
     }
@@ -25832,10 +27069,10 @@ void main(){
 
   // js/icons.js
   var cache = /* @__PURE__ */ new Map();
-  function star(g, cx, cy, spikes, r0, r1, rot = -Math.PI / 2) {
+  function star(g, cx, cy, spikes, r0, r12, rot = -Math.PI / 2) {
     g.beginPath();
     for (let i = 0; i < spikes * 2; i++) {
-      const r = i % 2 ? r1 : r0;
+      const r = i % 2 ? r12 : r0;
       const a2 = rot + i * Math.PI / spikes;
       g.lineTo(cx + Math.cos(a2) * r, cy + Math.sin(a2) * r);
     }
@@ -26938,6 +28175,48 @@ void main(){
       this.tone("square", 900 * p / heavy, 120, 0.09 * heavy, 0.12 * v);
       this.tone("sine", 160 / heavy, 40, 0.12 * heavy, 0.35 * v);
     }
+    // shotgun: a wide thump with a tail, then the pump (not on automatic ones)
+    shotgun(v = 1, heavy = 1, auto = false) {
+      const p = 0.9 + Math.random() * 0.2;
+      this.noise(0.28 * heavy, 0.85 * v, 2600 * p, "lowpass", 160, 0.6);
+      this.noise(0.5, 0.25 * v, 700, "lowpass", 90, 0.8, 0.04);
+      this.tone("sine", 120 * p, 32, 0.24 * heavy, 0.6 * v);
+      this.tone("square", 420 * p, 70, 0.08, 0.12 * v);
+      if (!auto) {
+        this.noise(0.05, 0.14 * v, 2600, "bandpass", 1800, 3, 0.24);
+        this.noise(0.06, 0.16 * v, 1700, "bandpass", 2600, 3, 0.36);
+      }
+    }
+    // sniper: a hard crack, a deep body and an echo off the buildings
+    sniper(v = 1, heavy = 1) {
+      const p = 0.92 + Math.random() * 0.16;
+      this.noise(0.07, 0.9 * v, 7e3 * p, "highpass", null, 0.7);
+      this.noise(0.35 * heavy, 0.6 * v, 3200 * p, "lowpass", 200, 0.7);
+      this.tone("sine", 150, 30, 0.3 * heavy, 0.55 * v);
+      this.tone("sawtooth", 1400 * p, 160, 0.09, 0.12 * v);
+      this.noise(0.5, 0.16 * v, 1500, "bandpass", 500, 1, 0.2);
+      this.noise(0.5, 0.07 * v, 1100, "bandpass", 400, 1, 0.42);
+    }
+    bow(v = 1) {
+      this.noise(0.12, 0.18 * v, 1800, "bandpass", 500, 2);
+      this.tone("triangle", 260, 110, 0.14, 0.14 * v);
+    }
+    // another gun in the hands: cloth, then a rack (shotgun), a bolt (sniper) or a click (rifle)
+    gunSwap(gun, half = 0.25, v = 1) {
+      if (v <= 0.01) return;
+      this.noise(0.14, 0.14 * v, 700, "bandpass", 300, 1.5);
+      if (gun === 1) {
+        this.noise(0.06, 0.24 * v, 2400, "bandpass", 1500, 3, half);
+        this.noise(0.07, 0.26 * v, 1500, "bandpass", 2600, 3, half + 0.11);
+      } else if (gun === 2) {
+        this.tone("square", 700, 660, 0.03, 0.06 * v, half);
+        this.noise(0.05, 0.18 * v, 3600, "bandpass", 2600, 4, half + 0.05);
+        this.tone("square", 420, 400, 0.04, 0.07 * v, half + 0.14);
+      } else {
+        this.tone("square", 320, 300, 0.04, 0.07 * v, half);
+        this.tone("square", 520, 500, 0.04, 0.07 * v, half + 0.09);
+      }
+    }
     boom(v = 1, size = 1) {
       this.noise(0.6 + size * 0.1, 0.9 * v, 1800, "lowpass", 60, 0.8);
       this.tone("sine", 90, 25, 0.6, 0.8 * v);
@@ -27141,11 +28420,11 @@ void main(){
   var GOLD = () => M("#d9a441", { metalness: 1, roughness: 0.28 });
   var STEEL = () => M("#9aa3ad", { metalness: 0.9, roughness: 0.3 });
   var X = Math.PI / 2;
-  var P = (geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
-    const m = new Mesh(geo, mat);
+  var P = (geo, mat2, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
+    const m = new Mesh(geo, mat2);
     m.position.set(x, y, z);
     m.rotation.set(rx, ry, rz);
-    m.castShadow = !(mat instanceof MeshBasicMaterial);
+    m.castShadow = !(mat2 instanceof MeshBasicMaterial);
     return m;
   };
   var on = (p, ...ms) => {
@@ -27162,7 +28441,7 @@ void main(){
   };
   var sph = (r, k = "sph") => G(k + r, () => new SphereGeometry(r, 18, 12));
   var dome = (r) => G("dome" + r, () => new SphereGeometry(r, 22, 10, 0, Math.PI * 2, 0, Math.PI / 2));
-  var cyl = (r0, r1, h, s = 20) => G(`cyl${r0}_${r1}_${h}_${s}`, () => new CylinderGeometry(r0, r1, h, s));
+  var cyl = (r0, r12, h, s = 20) => G(`cyl${r0}_${r12}_${h}_${s}`, () => new CylinderGeometry(r0, r12, h, s));
   var cone = (r, h, s = 18) => G(`cone${r}_${h}_${s}`, () => new ConeGeometry(r, h, s));
   var box = (w, h, d) => G(`box${w}_${h}_${d}`, () => new BoxGeometry(w, h, d));
   var rbox = (w, h, d, r = 0.03) => G(`rb${w}_${h}_${d}_${r}`, () => new RoundedBoxGeometry(w, h, d, 2, r));
@@ -27238,7 +28517,7 @@ void main(){
     })) }
   ];
   var shirtBox = () => rbox(0.99, 0.64, 0.7, 0.07);
-  var shirt = (mat, extra = () => []) => () => on("torso", P(shirtBox(), mat, 0, 0.12, 0), ...extra());
+  var shirt = (mat2, extra = () => []) => () => on("torso", P(shirtBox(), mat2, 0, 0.12, 0), ...extra());
   var SHIRTS = [
     { n: "White Tee", c: "#e8e8ea", b: shirt(M("#f1f1f3", { roughness: 0.9 })) },
     { n: "Hoodie", c: "#5d6470", b: shirt(M("#6b7280", { roughness: 0.95 }), () => [
@@ -27562,26 +28841,26 @@ void main(){
   var rbox2 = (w, h, d, r = 0.015) => G2(`rb${w}_${h}_${d}_${r}`, () => new RoundedBoxGeometry(w, h, d, 2, r));
   var cyl2 = (a2, b, h, s = 12) => G2(`c${a2}_${b}_${h}_${s}`, () => new CylinderGeometry(a2, b, h, s));
   var cone2 = (r, h, s = 4) => G2(`k${r}_${h}_${s}`, () => new ConeGeometry(r, h, s));
-  var P2 = (geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
-    const m = new Mesh(geo, mat);
+  var P2 = (geo, mat2, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
+    const m = new Mesh(geo, mat2);
     m.position.set(x, y, z);
     m.rotation.set(rx, ry, rz);
-    m.castShadow = !(mat instanceof MeshBasicMaterial);
+    m.castShadow = !(mat2 instanceof MeshBasicMaterial);
     return m;
   };
   var tag = (m, anim2, extra = {}) => {
     Object.assign(m.userData, { anim: anim2 }, extra);
     return m;
   };
-  function blade(g, z0, len, w, mat, edge, h = 0.07) {
-    g.add(P2(box2(w, h, len), mat, 0, 0, z0 - len / 2));
-    const tip = P2(cone2(h / 2, h * 1.7, 4), mat, 0, 0, z0 - len - h * 0.85, -X2, 0, 0);
+  function blade(g, z0, len, w, mat2, edge, h = 0.07) {
+    g.add(P2(box2(w, h, len), mat2, 0, 0, z0 - len / 2));
+    const tip = P2(cone2(h / 2, h * 1.7, 4), mat2, 0, 0, z0 - len - h * 0.85, -X2, 0, 0);
     tip.scale.set(w / h * 2.2, 1, 1);
     g.add(tip);
     if (edge) g.add(P2(box2(w + 4e-3, 0.01, len), edge, 0, -h / 2 + 4e-3, z0 - len / 2));
   }
-  var handle = (g, mat = GRIP(), len = 0.26, z0 = 0.02) => g.add(P2(rbox2(0.05, 0.06, len), mat, 0, 0, z0 - len / 2));
-  var guard = (g, mat = STEEL2(), w = 0.15) => g.add(P2(box2(w, 0.03, 0.03), mat, 0, 0, -0.26));
+  var handle = (g, mat2 = GRIP(), len = 0.26, z0 = 0.02) => g.add(P2(rbox2(0.05, 0.06, len), mat2, 0, 0, z0 - len / 2));
+  var guard = (g, mat2 = STEEL2(), w = 0.15) => g.add(P2(box2(w, 0.03, 0.03), mat2, 0, 0, -0.26));
   var BUILD = {
     combat(g) {
       handle(g);
@@ -27884,6 +29163,582 @@ void main(){
     }
   }
 
+  // js/guns.js
+  var RIFLE = 0;
+  var SHOTGUN = 1;
+  var SNIPER = 2;
+  var SHOTGUNS = [
+    { key: "pump", n: "Pump Shotgun", c: "#ffcf7a", up: null },
+    { key: "sawed", n: "Sawed-Off", c: "#ffb066", up: "Sawed-Off", dmg: 1.35, pellets: 10, spread: 0.095, rate: 2, mag: 2, reload: 1.1, life: 0.13 },
+    { key: "double", n: "Over-Under", c: "#e0a35c", up: "Over-Under", dmg: 1.25, pellets: 9, spread: 0.04, rate: 3.2, mag: 2, reload: 1.35, fx: { recoil: 9 } },
+    { key: "auto", n: "Street Sweeper", c: "#9aa7ff", up: "Street Sweeper", dmg: 0.55, pellets: 7, spread: 0.06, rate: 3.4, mag: 14, reload: 2.4 },
+    { key: "slug", n: "Slug Cannon", c: "#ff8a5c", up: "Slug Cannon", dmg: 1.05, pellets: 1, spread: 4e-3, rate: 1.2, mag: 5, life: 0.7, size: 2.4, kb: 3.4 },
+    { key: "frost", n: "Frostbiter", c: "#8fe3ff", up: "Frostbiter", fx: { freeze: 0.45 } },
+    { key: "dragon", n: "Dragon's Roar", c: "#ff6a1a", up: "Dragon's Roar", life: 0.17, fx: { burn: 14 } },
+    { key: "bouncer", n: "Pinball Blaster", c: "#ff7ae0", up: "Pinball Blaster", pellets: 9, life: 0.45, fx: { bounce: 3 } },
+    { key: "storm", n: "Stormbreaker", c: "#6fc3ff", up: "Stormbreaker", dmg: 0.95, fx: { chain: 3 } },
+    { key: "flak", n: "Flak Cannon", c: "#ffd23f", up: "Flak Cannon", dmg: 0.85, pellets: 6, rate: 1, mag: 4, life: 0.26, fx: { explode: 2.4, expireBoom: 1 } },
+    { key: "void", n: "Void Mauler", c: "#b04dff", up: "Void Mauler", dmg: 1.1, life: 0.3, kb: -2.2, fx: { homing: 3 } },
+    { key: "judge", n: "Judgement Day", c: "#ff4d6d", up: "Judgement Day", dmg: 1.7, pellets: 20, spread: 0.075, rate: 1.05, mag: 4, reload: 2, fx: { recoil: 5 } }
+  ];
+  var SNIPERS = [
+    { key: "hunter", n: "Hunting Rifle", c: "#cfe0b0", up: null },
+    { key: "bolt", n: "Longwatch", c: "#a9c7a0", up: "Longwatch", dmg: 1.35, rate: 0.85, head: 1.3 },
+    { key: "dmr", n: "Rapid Marksman", c: "#ffe08a", up: "Rapid Marksman", dmg: 0.55, rate: 3, mag: 14, reload: 1.9 },
+    { key: "crossbow", n: "Silent Crossbow", c: "#c9a26a", up: "Silent Crossbow", dmg: 1.4, rate: 1.4, mag: 1, reload: 0.95, speed: 0.4, size: 1.3, silent: 1, fx: { bgrav: 6 } },
+    { key: "cryo", n: "Cryo Lance", c: "#8fe3ff", up: "Cryo Lance", fx: { freeze: 0.7 } },
+    { key: "phoenix", n: "Phoenix Rifle", c: "#ff7a2a", up: "Phoenix Rifle", fx: { burn: 20 } },
+    { key: "ricochet", n: "Trickshot Rifle", c: "#ff8cf0", up: "Trickshot Rifle", fx: { bounce: 5, bounceDmg: 0.4 } },
+    { key: "tesla", n: "Tesla Longbow", c: "#6fc3ff", up: "Tesla Longbow", fx: { chain: 5 } },
+    { key: "fifty", n: "Fifty Caliber", c: "#d9a441", up: "Fifty Caliber", dmg: 1.9, rate: 0.65, mag: 4, reload: 2.8, kb: 3, size: 1.8, fx: { pierce: 2 } },
+    { key: "seeker", n: "Seeker Rifle", c: "#7dffb0", up: "Seeker Rifle", dmg: 0.95, speed: 0.45, fx: { homing: 7 } },
+    { key: "ghost", n: "Wraith Rifle", c: "#c9a2ff", up: "Wraith Rifle", fx: { ghost: 1, pierce: 1 } },
+    { key: "siege", n: "Siegebreaker", c: "#ffb81f", up: "Siegebreaker", dmg: 1.1, rate: 0.8, fx: { explode: 5 } },
+    { key: "rail", n: "Railspike", c: "#3ff7ff", up: "Railspike", dmg: 1.6, speed: 2.3, rate: 0.9, fx: { pierce: 12 } },
+    { key: "star", n: "Starpiercer", c: "#fff27a", up: "Starpiercer", dmg: 1.7, speed: 1.6, mag: 7, fx: { split: 6, pierce: 1 } }
+  ];
+  var LISTS = [null, SHOTGUNS, SNIPERS];
+  var gunInfo = (g, kind) => g ? LISTS[g][kind] || LISTS[g][0] : { key: "rifle", n: "Rifle", c: "#ffffff" };
+  var BY_NAME2 = [null, {}, {}];
+  for (const g of [SHOTGUN, SNIPER]) LISTS[g].forEach((k, i) => {
+    if (k.up) BY_NAME2[g][k.up] = i;
+  });
+  function gunKind(g, names) {
+    let best = 0;
+    for (const n of names) if (BY_NAME2[g][n] > best) best = BY_NAME2[g][n];
+    return best;
+  }
+  var clamp2 = (v, a2, b) => Math.max(a2, Math.min(b, v));
+  function gunStats(st, g, kind) {
+    const K = gunInfo(g, kind), F = K.fx || {}, o = { ...st, gun: g, kind };
+    for (const k in F) o[k] = k === "freeze" ? Math.max(o[k], F[k]) : (o[k] || 0) + F[k];
+    const rate = st.rate / BASE.rate, mag = st.mag > 900 ? 999 : Math.max(0, st.mag / BASE.mag - 1), dmg = st.dmg / BASE.dmg;
+    const acc = 0.65 + 0.35 * Math.min(1, st.spread / BASE.spread), loose = Math.max(0, st.spread - BASE.spread) * 0.5;
+    o.size = Math.min(7, st.size * (K.size || (g === SHOTGUN ? 0.8 : 1.15)));
+    if (g === SHOTGUN) {
+      const base = K.pellets || 8;
+      o.pellets = Math.min(40, base + Math.round(st.sgPellets) + st.pellets - 1);
+      o.dmg = (62 + st.shotgun) * (K.dmg || 1) * dmg / base;
+      o.spread = clamp2((K.spread || 0.055) * st.sgSpread * acc + loose, 0, 0.4);
+      o.rate = clamp2((K.rate || 1.25) * rate * st.sgRate, 0.2, 10);
+      o.mag = Math.round((K.mag || 6) * (1 + mag) + st.sgMag);
+      o.reload = Math.max(0.25, (K.reload || 1.8) * (st.reload / BASE.reload) * st.sgReload);
+      o.life = clamp2((K.life || 0.22) * (st.life / BASE.life) * st.sgRange, 0.08, 4);
+      o.speed = Math.min(1400, st.speed * 0.75);
+      o.kb = st.kb / BASE.kb * 3 * (K.kb || 1) * st.sgKb;
+      o.lift = 0.15;
+      o.lifesteal = st.lifesteal + st.sgLeech;
+      o.fan = 0;
+    } else {
+      o.pellets = st.pellets;
+      o.dmg = (62 + st.sniper) * (K.dmg || 1) * dmg;
+      o.spread = clamp2(st.spread * 0.15 + loose, 0, 0.4);
+      o.rate = clamp2((K.rate || 1.1) * rate * st.snRate, 0.2, 10);
+      o.mag = Math.round((K.mag || 5) * (1 + mag) + st.snMag);
+      o.reload = Math.max(0.25, (K.reload || 2) * (st.reload / BASE.reload) * st.snReload);
+      o.life = Math.min(6, 1.2 * (st.life / BASE.life));
+      o.speed = Math.min(1600, 620 * (st.speed / BASE.speed) * (K.speed || 1) * st.snSpeed);
+      o.kb = st.kb * 1.6 * (K.kb || 1);
+      o.headMult = st.headMult * 1.35 * (K.head || 1) * st.snHead;
+      o.crit = Math.min(1, st.crit + st.snCrit);
+      o.pierce = Math.round(o.pierce + st.snPierce);
+      o.lifesteal = st.lifesteal + st.snLeech;
+    }
+    if (st.mag > 900) o.mag = 999;
+    o.mag = Math.max(1, Math.min(999, o.mag));
+    o.silent = K.silent || 0;
+    return o;
+  }
+  var X3 = Math.PI / 2;
+  var std = (color, metalness, roughness, o = {}) => new MeshStandardMaterial({ color, metalness, roughness, ...o });
+  var mc3 = {};
+  var mat = (k, f) => mc3[k] || (mc3[k] = f());
+  var HOT2 = (c, k = 2.4) => mat("h" + c + k, () => new MeshBasicMaterial({ color: new Color(c).multiplyScalar(k), toneMapped: false }));
+  var M3 = {
+    metal: () => mat("metal", () => std(2764082, 0.7, 0.42)),
+    steel: () => mat("steel", () => std(5922921, 0.95, 0.28)),
+    poly: () => mat("poly", () => std(1776671, 0.05, 0.78)),
+    grip: () => mat("grip", () => std(921361, 0.1, 0.9)),
+    gold: () => mat("gold", () => std(14263361, 1, 0.28)),
+    glass: () => mat("glass", () => std(7317759, 0.9, 0.05, { transparent: true, opacity: 0.45 })),
+    color: (c, m = 0.1, r = 0.6) => mat("c" + c + m + r, () => std(c, m, r))
+  };
+  var B = (w, h, d) => new BoxGeometry(w, h, d);
+  var RB = (w, h, d, r = 0.02) => new RoundedBoxGeometry(w, h, d, 2, r);
+  var CY = (a2, b, l, s = 14) => new CylinderGeometry(a2, b, l, s);
+  var BALL = (r) => new SphereGeometry(r, 12, 10);
+  var RING = (r, t) => new TorusGeometry(r, t, 6, 20);
+  function builder() {
+    const fixed = /* @__PURE__ */ new Map(), moving = /* @__PURE__ */ new Map();
+    const add = (map, mt, geo, x, y, z, rx = 0, ry = 0, rz = 0) => {
+      geo = geo.index ? geo.toNonIndexed() : geo;
+      for (const a2 of Object.keys(geo.attributes)) if (!["position", "normal", "uv"].includes(a2)) geo.deleteAttribute(a2);
+      geo.applyMatrix4(new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromEuler(new Euler(rx, ry, rz)), new Vector3(1, 1, 1)));
+      if (!map.has(mt)) map.set(mt, []);
+      map.get(mt).push(geo);
+    };
+    return { muzzleZ: -1, scopeY: 0, put: (...a2) => add(fixed, ...a2), pump: (...a2) => add(moving, ...a2), fixed, moving };
+  }
+  var gripAndTrigger = (b, m) => {
+    b.put(m, RB(0.08, 0.21, 0.11, 0.025), 0, -0.13, 0.06, 0.28);
+    b.put(M3.metal(), B(0.02, 0.014, 0.15), 0, -0.09, -0.05);
+    b.put(M3.steel(), B(0.012, 0.05, 0.014), 0, -0.06, -0.05, 0.2);
+  };
+  var stock = (b, m, len = 0.36, h = 0.15) => {
+    b.put(m, RB(0.085, h * 0.7, 0.16, 0.02), 0, 0.02, 0.17, 0.12);
+    b.put(m, RB(0.09, h, len - 0.1, 0.03), 0, -0.01, 0.2 + len / 2, 0.1);
+    b.put(M3.grip(), B(0.095, h + 0.02, 0.03), 0, -0.03, 0.2 + len - 0.01, 0.1);
+  };
+  var skeletonStock = (b, m) => {
+    b.put(m, B(0.03, 0.03, 0.34), 0, 0.07, 0.3);
+    b.put(m, B(0.03, 0.03, 0.32), 0, -0.05, 0.3, 0.2);
+    b.put(M3.grip(), B(0.07, 0.2, 0.03), 0, 0.01, 0.47);
+  };
+  var barrel = (b, m, z0, z1, r, x = 0, y = 0.06) => b.put(m, CY(r, r, z0 - z1), x, y, (z0 + z1) / 2, X3);
+  var ribs = (b, m, z0, n, step, w, h, y) => {
+    for (let i = 0; i < n; i++) b.put(m, B(w, h, 0.014), 0, y, z0 - i * step);
+  };
+  var SG = {
+    pump(b) {
+      const wood = M3.color("#6b4226");
+      b.put(M3.metal(), RB(0.13, 0.17, 0.4), 0, 0.04, -0.12);
+      gripAndTrigger(b, wood);
+      stock(b, wood);
+      barrel(b, M3.steel(), -0.3, -1.06, 0.032, 0, 0.08);
+      barrel(b, M3.metal(), -0.3, -0.92, 0.027, 0, 0.01);
+      b.put(M3.gold(), BALL(0.012), 0, 0.12, -1.04);
+      b.pump(wood, RB(0.1, 0.1, 0.24, 0.03), 0, 0.01, -0.56);
+      for (let i = 0; i < 5; i++) b.pump(M3.grip(), B(0.105, 0.06, 0.012), 0, 0.01, -0.48 - i * 0.04);
+      for (let i = 0; i < 4; i++) b.put(M3.color("#c0392b"), CY(0.018, 0.018, 0.07), 0.075, 0.05, -0.24 + i * 0.05);
+      b.muzzleZ = -1.08;
+    },
+    sawed(b) {
+      const wood = M3.color("#7a4a26");
+      b.put(M3.steel(), RB(0.14, 0.13, 0.26), 0, 0.03, -0.05);
+      gripAndTrigger(b, wood);
+      b.put(wood, RB(0.07, 0.12, 0.12, 0.03), 0, -0.02, 0.14, 0.5);
+      for (const x of [-0.036, 0.036]) {
+        barrel(b, M3.metal(), -0.16, -0.66, 0.037, x, 0.07);
+        b.put(M3.grip(), CY(0.03, 0.03, 0.01), x, 0.07, -0.662, X3);
+        b.put(M3.steel(), B(0.02, 0.05, 0.03), x, 0.12, 0.07, -0.5);
+      }
+      b.pump(wood, RB(0.13, 0.08, 0.26, 0.03), 0, 0.01, -0.4);
+      b.put(M3.color("#3a2a1c", 0, 0.9), B(0.15, 0.13, 0.05), 0, 0.05, -0.2);
+      b.muzzleZ = -0.68;
+    },
+    double(b) {
+      const wood = M3.color("#8a5a30", 0.05, 0.4);
+      b.put(M3.gold(), RB(0.12, 0.16, 0.26), 0, 0.03, -0.06);
+      gripAndTrigger(b, wood);
+      stock(b, wood, 0.4, 0.17);
+      barrel(b, M3.steel(), -0.18, -1.16, 0.033, 0, 0.1);
+      barrel(b, M3.steel(), -0.18, -1.16, 0.033, 0, 0.034);
+      b.put(M3.metal(), B(0.02, 0.016, 0.98), 0, 0.138, -0.67);
+      b.put(M3.color("#ff5030"), BALL(0.012), 0, 0.153, -1.14);
+      b.pump(wood, RB(0.1, 0.09, 0.34, 0.03), 0, 0, -0.46);
+      b.put(M3.gold(), RING(0.045, 5e-3), 0, 0.034, -1.1);
+      b.put(M3.gold(), RING(0.045, 5e-3), 0, 0.1, -1.1);
+      b.muzzleZ = -1.18;
+    },
+    auto(b) {
+      const blue = M3.color("#46508f", 0.5, 0.4);
+      b.put(blue, RB(0.15, 0.18, 0.5), 0, 0.05, -0.16);
+      gripAndTrigger(b, M3.poly());
+      skeletonStock(b, M3.steel());
+      b.put(M3.metal(), CY(0.17, 0.17, 0.12, 24), 0, -0.17, -0.24, 0, 0, X3);
+      b.put(M3.steel(), CY(0.07, 0.07, 0.135, 12), 0, -0.17, -0.24, 0, 0, X3);
+      for (let i = 0; i < 8; i++) {
+        const a2 = i / 8 * X3 * 4;
+        b.put(HOT2("#9aa7ff", 1.6), CY(0.014, 0.014, 0.125, 8), 0, -0.17 + Math.sin(a2) * 0.12, -0.24 + Math.cos(a2) * 0.12, 0, 0, X3);
+      }
+      b.pump(M3.poly(), RB(0.12, 0.12, 0.3, 0.03), 0, 0.05, -0.56);
+      barrel(b, M3.steel(), -0.4, -0.98, 0.034, 0, 0.07);
+      b.put(M3.metal(), CY(0.055, 0.055, 0.12, 10), 0, 0.07, -0.96, X3);
+      ribs(b, M3.metal(), 0.02, 9, 0.045, 0.08, 0.018, 0.15);
+      b.muzzleZ = -1.03;
+    },
+    slug(b) {
+      const red = M3.color("#7a2c1c", 0.4, 0.45);
+      b.put(red, RB(0.17, 0.2, 0.44), 0, 0.05, -0.12);
+      gripAndTrigger(b, M3.poly());
+      stock(b, M3.poly());
+      barrel(b, M3.metal(), -0.3, -1, 0.06, 0, 0.07);
+      b.put(M3.steel(), CY(0.085, 0.07, 0.14, 8), 0, 0.07, -1.02, X3);
+      b.put(M3.grip(), CY(0.045, 0.045, 0.01), 0, 0.07, -1.092, X3);
+      for (const z of [-0.46, -0.62, -0.78]) b.put(HOT2("#ff8a5c", 1.8), CY(0.064, 0.064, 0.015, 18), 0, 0.07, z, X3);
+      b.pump(M3.poly(), RB(0.12, 0.1, 0.24, 0.03), 0, -0.02, -0.52);
+      b.put(M3.steel(), B(0.03, 0.05, 0.03), 0, 0.17, 0.02);
+      b.muzzleZ = -1.1;
+    },
+    frost(b) {
+      const ice = mat("ice", () => std("#bfe8ff", 0.1, 0.06, { transparent: true, opacity: 0.8, emissive: "#3a90c8", emissiveIntensity: 0.6 })), white = M3.color("#dcecf5", 0.3, 0.35);
+      b.put(white, RB(0.14, 0.17, 0.42), 0, 0.04, -0.12);
+      gripAndTrigger(b, M3.color("#7fb2cc"));
+      stock(b, white);
+      barrel(b, M3.steel(), -0.3, -1.02, 0.04, 0, 0.07);
+      b.pump(M3.color("#7fb2cc"), RB(0.11, 0.11, 0.24, 0.03), 0, 0.02, -0.54);
+      for (const [x, y, z, r] of [[0.05, 0.13, -0.5, 0.5], [-0.05, 0.14, -0.66, -0.4], [0.04, 0.12, -0.8, 0.9], [-0.04, 0.13, -0.92, -0.8], [0, 0.17, -0.2, 0.2]]) b.put(ice, new ConeGeometry(0.03, 0.14, 5), x, y, z, 0.3, 0, -r);
+      b.put(HOT2("#8fe3ff", 2), B(0.145, 0.02, 0.3), 0, 0.05, -0.14);
+      b.put(ice, CY(0.07, 0.045, 0.12, 6), 0, 0.07, -1.04, X3);
+      b.muzzleZ = -1.1;
+    },
+    dragon(b) {
+      const scale = M3.color("#5a120c", 0.5, 0.4);
+      b.put(scale, RB(0.15, 0.18, 0.42), 0, 0.04, -0.12);
+      gripAndTrigger(b, M3.color("#2a0f0c"));
+      stock(b, scale);
+      barrel(b, M3.metal(), -0.3, -0.98, 0.042, 0, 0.07);
+      b.put(M3.gold(), CY(0.085, 0.045, 0.16, 10), 0, 0.07, -1, X3);
+      b.put(HOT2("#ff6a1a", 2.6), CY(0.06, 0.06, 0.012), 0, 0.07, -1.078, X3);
+      for (const s of [-1, 1]) {
+        b.put(M3.gold(), new ConeGeometry(0.02, 0.16, 6), 0.06 * s, 0.16, -0.94, 0.9, 0, -0.4 * s);
+        b.put(HOT2("#ffd23f", 2.4), BALL(0.014), 0.07 * s, 0.1, -1);
+      }
+      for (let i = 0; i < 6; i++) b.put(M3.gold(), new ConeGeometry(0.022, 0.07, 4), 0, 0.15, -0.08 - i * 0.12, 0.5);
+      b.pump(M3.color("#2a0f0c"), RB(0.12, 0.1, 0.24, 0.03), 0, 0, -0.54);
+      b.put(HOT2("#ff6a1a", 2.2), B(0.155, 0.02, 0.28), 0, 0.04, -0.14);
+      b.muzzleZ = -1.1;
+    },
+    bouncer(b) {
+      const pink = M3.color("#e052b8", 0.2, 0.35), teal = M3.color("#1fc7c7", 0.2, 0.35);
+      b.put(pink, RB(0.17, 0.2, 0.42, 0.06), 0, 0.05, -0.1);
+      gripAndTrigger(b, teal);
+      stock(b, teal, 0.34, 0.17);
+      barrel(b, teal, -0.28, -0.94, 0.05, 0, 0.07);
+      b.put(pink, CY(0.09, 0.055, 0.12, 18), 0, 0.07, -0.95, X3);
+      for (const [x, z, c] of [[0.095, -0.2, "#ffe600"], [-0.095, -0.2, "#4dff88"], [0.095, -0.04, "#5fd4ff"], [-0.095, -0.04, "#ff8a3a"]]) b.put(HOT2(c, 1.7), BALL(0.032), x, 0.08, z);
+      b.pump(pink, RB(0.13, 0.12, 0.24, 0.05), 0, 0.02, -0.54);
+      for (const z of [-0.74, -0.8, -0.86]) b.put(M3.steel(), RING(0.062, 0.01), 0, 0.07, z);
+      b.muzzleZ = -1.02;
+    },
+    storm(b) {
+      const navy = M3.color("#22345c", 0.6, 0.35), zap = HOT2("#6fc3ff", 2.6);
+      b.put(navy, RB(0.15, 0.18, 0.44), 0, 0.04, -0.12);
+      gripAndTrigger(b, M3.poly());
+      stock(b, navy);
+      for (const x of [-0.05, 0.05]) {
+        barrel(b, M3.steel(), -0.3, -1, 0.022, x, 0.07);
+        b.put(M3.gold(), BALL(0.034), x, 0.07, -1.02);
+      }
+      for (const z of [-0.5, -0.62, -0.74, -0.86]) b.put(zap, RING(0.05, 8e-3), 0, 0.07, z);
+      b.put(zap, CY(0.012, 0.012, 0.68, 8), 0, 0.07, -0.66, X3);
+      b.pump(M3.poly(), RB(0.13, 0.09, 0.24, 0.03), 0, -0.01, -0.54);
+      b.put(M3.gold(), CY(0.05, 0.05, 0.1), 0, 0.17, -0.1);
+      b.put(zap, BALL(0.036), 0, 0.24, -0.1);
+      b.muzzleZ = -1.06;
+    },
+    flak(b) {
+      const green = M3.color("#4a5530", 0.2, 0.6), yel = M3.color("#e0b020", 0.2, 0.5);
+      b.put(green, RB(0.18, 0.2, 0.46), 0, 0.04, -0.12);
+      gripAndTrigger(b, M3.poly());
+      stock(b, green);
+      b.put(M3.metal(), CY(0.12, 0.12, 0.2, 6), 0, 0.02, -0.42, X3);
+      for (let i = 0; i < 6; i++) {
+        const a2 = i / 6 * X3 * 4;
+        b.put(yel, CY(0.03, 0.03, 0.21, 10), Math.cos(a2) * 0.075, 0.02 + Math.sin(a2) * 0.075, -0.42, X3);
+      }
+      barrel(b, M3.metal(), -0.5, -0.98, 0.065, 0, 0.06);
+      b.put(M3.steel(), CY(0.085, 0.085, 0.08, 18), 0, 0.06, -0.98, X3);
+      b.put(M3.grip(), CY(0.055, 0.055, 0.01), 0, 0.06, -1.022, X3);
+      for (let i = 0; i < 3; i++) b.put(yel, B(0.184, 0.03, 0.03), 0, 0.1, -0.02 - i * 0.09, 0, 0, 0);
+      b.pump(M3.poly(), RB(0.09, 0.12, 0.1, 0.03), 0, -0.07, -0.6);
+      b.muzzleZ = -1.03;
+    },
+    void(b) {
+      const dk = M3.color("#130b1f", 0.6, 0.25), glow = HOT2("#b04dff", 2.8);
+      b.put(dk, RB(0.15, 0.18, 0.42), 0, 0.04, -0.12);
+      gripAndTrigger(b, dk);
+      stock(b, dk);
+      for (const s of [-1, 1]) {
+        b.put(dk, B(0.04, 0.14, 0.62), 0.065 * s, 0.06, -0.66);
+        b.put(glow, B(8e-3, 0.02, 0.6), 0.09 * s, 0.06, -0.66);
+        b.put(dk, new ConeGeometry(0.05, 0.22, 4), 0.065 * s, 0.06, -1.06, -X3, 0, 0);
+      }
+      b.put(glow, CY(0.02, 0.02, 0.6, 10), 0, 0.06, -0.62, X3);
+      b.put(glow, BALL(0.05), 0, 0.06, -0.98);
+      b.put(M3.steel(), RING(0.075, 8e-3), 0, 0.06, -0.98);
+      b.pump(M3.poly(), RB(0.12, 0.08, 0.22, 0.03), 0, -0.04, -0.52);
+      b.muzzleZ = -1.12;
+    },
+    judge(b) {
+      const blk = M3.color("#1a0d10", 0.7, 0.3), red = HOT2("#ff4d6d", 2.2);
+      b.put(blk, RB(0.18, 0.2, 0.42), 0, 0.05, -0.1);
+      gripAndTrigger(b, M3.color("#5a1220"));
+      stock(b, M3.color("#5a1220"), 0.36, 0.17);
+      for (const [x, y] of [[-0.042, 0.03], [0.042, 0.03], [-0.042, 0.112], [0.042, 0.112]]) {
+        barrel(b, M3.gold(), -0.28, -1.06, 0.038, x, y);
+        b.put(M3.grip(), CY(0.03, 0.03, 0.01), x, y, -1.062, X3);
+      }
+      for (const z of [-0.4, -0.72, -1]) b.put(blk, RB(0.18, 0.18, 0.05, 0.02), 0, 0.071, z);
+      b.put(red, B(0.186, 0.02, 0.3), 0, 0.06, -0.1);
+      b.put(red, B(0.01, 0.08, 0.01), 0, 0.17, -0.2);
+      b.put(red, B(0.05, 0.01, 0.01), 0, 0.18, -0.2);
+      b.pump(M3.color("#5a1220"), RB(0.17, 0.08, 0.24, 0.03), 0, -0.05, -0.55);
+      b.muzzleZ = -1.1;
+    }
+  };
+  function scope(b, m = M3.metal(), len = 0.42, r = 0.045, lens = null, y = 0.24) {
+    b.put(m, CY(r * 0.75, r * 0.75, len), 0, y, -0.12, X3);
+    b.put(m, CY(r * 1.25, r * 0.8, 0.12), 0, y, -0.12 - len / 2, X3);
+    b.put(m, CY(r * 0.8, r * 1.1, 0.09), 0, y, -0.12 + len / 2, X3);
+    b.put(M3.steel(), CY(0.018, 0.018, 0.05, 10), 0, y + r, -0.12);
+    b.put(M3.steel(), CY(0.018, 0.018, 0.05, 10), r, y, -0.12, 0, 0, X3);
+    for (const z of [-0.24, 0]) b.put(M3.metal(), B(0.03, y - 0.1, 0.03), 0, (y + 0.1) / 2, z);
+    b.put(lens || M3.glass(), new CircleGeometry(r * 1.1, 18), 0, y, -0.12 - len / 2 - 0.062, 0, Math.PI);
+    b.scopeY = y;
+  }
+  var bipod = (b, z = -0.86) => {
+    for (const s of [-1, 1]) b.put(M3.metal(), CY(0.01, 0.01, 0.3, 8), 0.05 * s, -0.04, z + 0.12, 1.1, 0, 0.18 * s);
+  };
+  var boltHandle = (b) => {
+    b.pump(M3.steel(), CY(0.012, 0.012, 0.1, 8), 0.1, 0.06, 0.02, 0, 0, X3);
+    b.pump(M3.metal(), BALL(0.022), 0.15, 0.055, 0.02);
+  };
+  var SN = {
+    hunter(b) {
+      const wood = M3.color("#5e3b20");
+      b.put(M3.metal(), RB(0.1, 0.11, 0.42), 0, 0.07, -0.12);
+      gripAndTrigger(b, wood);
+      stock(b, wood, 0.42, 0.16);
+      b.put(wood, RB(0.1, 0.09, 0.62, 0.03), 0, 0, -0.5);
+      barrel(b, M3.steel(), -0.3, -1.32, 0.022, 0, 0.07);
+      scope(b);
+      boltHandle(b);
+      b.muzzleZ = -1.34;
+    },
+    bolt(b) {
+      const gr = M3.color("#4c5a3c", 0.05, 0.75);
+      b.put(M3.metal(), RB(0.1, 0.12, 0.46), 0, 0.07, -0.14);
+      gripAndTrigger(b, gr);
+      stock(b, gr, 0.46, 0.19);
+      b.put(gr, RB(0.12, 0.1, 0.6, 0.03), 0, 0, -0.5);
+      b.put(gr, RB(0.07, 0.05, 0.18, 0.02), 0, 0.09, 0.4);
+      barrel(b, M3.metal(), -0.3, -1.38, 0.028, 0, 0.07);
+      b.put(M3.steel(), CY(0.045, 0.045, 0.14, 8), 0, 0.07, -1.4, X3);
+      scope(b, M3.metal(), 0.5, 0.052);
+      bipod(b);
+      boltHandle(b);
+      b.put(M3.metal(), B(0.06, 0.12, 0.12), 0, -0.08, -0.2);
+      b.muzzleZ = -1.48;
+    },
+    dmr(b) {
+      const tan = M3.color("#b39a6a", 0.1, 0.65);
+      b.put(tan, RB(0.13, 0.15, 0.5), 0, 0.04, -0.14);
+      gripAndTrigger(b, M3.poly());
+      skeletonStock(b, M3.metal());
+      b.put(tan, RB(0.11, 0.11, 0.46, 0.02), 0, 0.06, -0.6);
+      for (let i = 0; i < 6; i++) b.put(M3.grip(), B(0.116, 0.03, 0.03), 0, 0.06, -0.44 - i * 0.065);
+      barrel(b, M3.steel(), -0.8, -1.2, 0.024, 0, 0.06);
+      b.put(M3.metal(), CY(0.04, 0.04, 0.12, 8), 0, 0.06, -1.2, X3);
+      b.put(M3.metal(), B(0.07, 0.26, 0.11), 0, -0.16, -0.2, -0.12);
+      ribs(b, M3.metal(), 0.06, 16, 0.045, 0.07, 0.018, 0.13);
+      scope(b, M3.metal(), 0.32, 0.045);
+      b.pump(M3.steel(), B(0.03, 0.02, 0.06), 0.08, 0.09, -0.02);
+      b.muzzleZ = -1.27;
+    },
+    crossbow(b) {
+      const wood = M3.color("#6e4a28"), dark = M3.color("#2f2015");
+      b.put(wood, RB(0.09, 0.1, 0.9, 0.03), 0, 0.02, -0.34);
+      gripAndTrigger(b, dark);
+      stock(b, wood, 0.36, 0.15);
+      for (const s of [-1, 1]) {
+        b.put(dark, RB(0.3, 0.05, 0.05, 0.02), 0.16 * s, 0.05, -0.76, 0, 0.35 * s, 0);
+        b.put(dark, RB(0.22, 0.04, 0.04, 0.015), 0.39 * s, 0.05, -0.62, 0, 0.75 * s, 0);
+        b.put(M3.color("#e8e0cc"), CY(5e-3, 5e-3, 0.5, 6), 0.23 * s, 0.075, -0.41, X3, 0, 1.12 * s);
+        b.put(M3.gold(), CY(0.025, 0.025, 0.05), 0.46 * s, 0.05, -0.54);
+      }
+      b.pump(M3.steel(), CY(0.012, 0.012, 0.62, 8), 0, 0.085, -0.62, X3);
+      b.pump(M3.steel(), new ConeGeometry(0.025, 0.09, 4), 0, 0.085, -0.97, -X3);
+      for (const r of [0, X3]) b.pump(M3.color("#c0392b"), B(0.05, 4e-3, 0.09), 0, 0.085, -0.34, 0, 0, r + 0.78);
+      scope(b, M3.metal(), 0.3, 0.04, null, 0.2);
+      b.muzzleZ = -1;
+    },
+    cryo(b) {
+      const ice = mat("ice", () => std("#bfe8ff", 0.1, 0.06, { transparent: true, opacity: 0.8, emissive: "#3a90c8", emissiveIntensity: 0.6 })), white = M3.color("#dcecf5", 0.3, 0.35), g = HOT2("#8fe3ff", 2.4);
+      b.put(white, RB(0.12, 0.15, 0.5), 0, 0.05, -0.14);
+      gripAndTrigger(b, M3.color("#7fb2cc"));
+      stock(b, white, 0.4);
+      b.put(white, RB(0.1, 0.08, 0.5, 0.02), 0, 0, -0.58);
+      b.put(ice, CY(0.045, 0.045, 0.34, 6), 0, 0.09, -0.58, X3);
+      b.put(g, CY(0.016, 0.016, 0.36), 0, 0.09, -0.58, X3);
+      barrel(b, M3.steel(), -0.7, -1.34, 0.022, 0, 0.07);
+      for (const [z, r] of [[-0.95, 0], [-1.08, 1], [-1.2, 2], [-1.3, 3]]) {
+        b.put(ice, new ConeGeometry(0.025, 0.13, 5), Math.sin(r * 2) * 0.05, 0.07 + Math.cos(r * 2) * 0.05, z, 0.5, 0, -r * 2);
+      }
+      b.put(ice, new OctahedronGeometry(0.06, 0), 0, 0.07, -1.36);
+      scope(b, white, 0.42, 0.045, g);
+      boltHandle(b);
+      b.muzzleZ = -1.44;
+    },
+    phoenix(b) {
+      const cr = M3.color("#7a1d10", 0.5, 0.35), f = HOT2("#ff7a2a", 2.6);
+      b.put(cr, RB(0.12, 0.15, 0.48), 0, 0.05, -0.14);
+      gripAndTrigger(b, M3.gold());
+      stock(b, cr, 0.42, 0.18);
+      b.put(M3.gold(), RB(0.11, 0.08, 0.5, 0.02), 0, 0, -0.56);
+      barrel(b, M3.metal(), -0.3, -1.3, 0.026, 0, 0.07);
+      for (let i = 0; i < 7; i++) b.put(f, CY(0.031, 0.031, 0.02), 0, 0.07, -0.86 - i * 0.065, X3);
+      for (const s of [-1, 1]) for (let i = 0; i < 4; i++) b.put(i % 2 ? M3.gold() : f, B(0.012, 0.045, 0.26 - i * 0.04), (0.07 + i * 0.022) * s, 0.09 + i * 0.022, -0.26 + i * 0.05, 0.22, -0.3 * s, 0);
+      b.put(M3.gold(), new ConeGeometry(0.05, 0.14, 6), 0, 0.07, -1.34, X3);
+      scope(b, M3.gold(), 0.42, 0.045, f);
+      boltHandle(b);
+      b.muzzleZ = -1.42;
+    },
+    ricochet(b) {
+      const p = M3.color("#d857b6", 0.25, 0.35), y = M3.color("#ffd23f", 0.2, 0.4);
+      b.put(p, RB(0.13, 0.16, 0.48, 0.05), 0, 0.05, -0.14);
+      gripAndTrigger(b, y);
+      stock(b, y, 0.4, 0.16);
+      b.put(y, RB(0.11, 0.09, 0.46, 0.03), 0, 0, -0.56);
+      barrel(b, M3.steel(), -0.3, -1.26, 0.026, 0, 0.07);
+      for (let i = 0; i < 10; i++) b.put(i % 2 ? p : y, RING(0.038, 0.01), 0, 0.07, -0.84 - i * 0.04);
+      for (const s of [-1, 1]) b.put(HOT2("#ff8cf0", 2), BALL(0.028), 0.075 * s, 0.07, -0.06);
+      scope(b, p, 0.38, 0.05);
+      boltHandle(b);
+      b.muzzleZ = -1.3;
+    },
+    tesla(b) {
+      const n = M3.color("#22345c", 0.6, 0.35), z = HOT2("#6fc3ff", 2.8);
+      b.put(n, RB(0.12, 0.15, 0.48), 0, 0.05, -0.14);
+      gripAndTrigger(b, M3.poly());
+      stock(b, n, 0.4);
+      b.put(M3.poly(), RB(0.11, 0.08, 0.46, 0.02), 0, 0, -0.56);
+      barrel(b, M3.gold(), -0.3, -1.3, 0.018, 0, 0.07);
+      for (let i = 0; i < 6; i++) b.put(z, RING(0.065 - i * 6e-3, 8e-3), 0, 0.07, -0.78 - i * 0.085);
+      for (const s of [-1, 1]) {
+        b.put(M3.gold(), CY(0.01, 0.01, 0.34, 6), 0.1 * s, 0.11, -0.66, X3, 0, 0.5 * s);
+        b.put(z, BALL(0.024), 0.16 * s, 0.11, -0.82);
+      }
+      b.put(z, BALL(0.034), 0, 0.07, -1.32);
+      scope(b, n, 0.42, 0.045, z);
+      boltHandle(b);
+      b.muzzleZ = -1.36;
+    },
+    fifty(b) {
+      const sand = M3.color("#8f8260", 0.2, 0.6);
+      b.put(sand, RB(0.17, 0.18, 0.62), 0, 0.05, -0.18);
+      gripAndTrigger(b, M3.poly());
+      stock(b, sand, 0.42, 0.22);
+      b.put(M3.metal(), RB(0.15, 0.13, 0.36, 0.02), 0, 0.05, -0.62);
+      barrel(b, M3.metal(), -0.7, -1.5, 0.036, 0, 0.07);
+      b.put(M3.steel(), B(0.16, 0.08, 0.12), 0, 0.07, -1.54);
+      for (const z of [-1.5, -1.55]) b.put(M3.grip(), B(0.165, 0.05, 0.02), 0, 0.07, z);
+      b.put(M3.metal(), B(0.1, 0.2, 0.2), 0, -0.13, -0.26);
+      for (let i = 0; i < 4; i++) b.put(M3.gold(), CY(0.016, 0.016, 0.13, 8), 0.1, 0.02, -0.34 + i * 0.045);
+      scope(b, M3.metal(), 0.56, 0.06, null, 0.27);
+      bipod(b, -0.96);
+      boltHandle(b);
+      b.muzzleZ = -1.62;
+    },
+    seeker(b) {
+      const w = M3.color("#e4ece6", 0.2, 0.35), g = HOT2("#7dffb0", 2.4);
+      b.put(w, RB(0.13, 0.16, 0.52, 0.04), 0, 0.05, -0.16);
+      gripAndTrigger(b, M3.poly());
+      stock(b, w, 0.38, 0.16);
+      b.put(M3.poly(), RB(0.12, 0.09, 0.46, 0.03), 0, 0, -0.58);
+      barrel(b, M3.steel(), -0.4, -1.16, 0.03, 0, 0.07);
+      b.put(w, CY(0.055, 0.055, 0.2, 16), 0, 0.07, -1.12, X3);
+      b.put(g, CY(0.057, 0.057, 0.02, 16), 0, 0.07, -1.1, X3);
+      b.put(M3.steel(), CY(8e-3, 8e-3, 0.2, 6), 0.05, 0.32, 0.04);
+      b.put(M3.steel(), new SphereGeometry(0.07, 14, 6, 0, X3 * 4, 0, 1.1), 0.05, 0.42, 0.04, -X3);
+      b.put(g, BALL(0.018), 0.05, 0.42, -0.02);
+      b.put(g, B(0.135, 0.015, 0.36), 0, 0.08, -0.16);
+      scope(b, w, 0.36, 0.05, g);
+      boltHandle(b);
+      b.muzzleZ = -1.24;
+    },
+    ghost(b) {
+      const gh = mat("ghostM", () => std("#cbb8ff", 0.2, 0.2, { transparent: true, opacity: 0.62, emissive: "#7a4dff", emissiveIntensity: 0.6 })), g = HOT2("#c9a2ff", 2.4), dk = M3.color("#1c1530", 0.6, 0.3);
+      b.put(gh, RB(0.12, 0.15, 0.48), 0, 0.05, -0.14);
+      gripAndTrigger(b, dk);
+      stock(b, gh, 0.42, 0.17);
+      b.put(dk, RB(0.09, 0.07, 0.5, 0.02), 0, 0, -0.56);
+      barrel(b, gh, -0.3, -1.4, 0.03, 0, 0.07);
+      barrel(b, g, -0.3, -1.38, 0.01, 0, 0.07);
+      for (const [y, z] of [[0.13, -0.7], [0.14, -0.9], [0.13, -1.1]]) b.put(gh, new ConeGeometry(0.03, 0.16, 5), 0, y, z, 1.1);
+      scope(b, dk, 0.44, 0.045, g);
+      boltHandle(b);
+      b.muzzleZ = -1.42;
+    },
+    siege(b) {
+      const o = M3.color("#a8701a", 0.4, 0.45), h = HOT2("#ffb81f", 2.2);
+      b.put(M3.metal(), RB(0.16, 0.18, 0.56), 0, 0.05, -0.16);
+      gripAndTrigger(b, M3.poly());
+      stock(b, o, 0.4, 0.2);
+      b.put(o, RB(0.15, 0.12, 0.44, 0.03), 0, 0.02, -0.6);
+      barrel(b, M3.metal(), -0.6, -1.24, 0.05, 0, 0.07);
+      b.put(o, CY(0.08, 0.06, 0.18, 12), 0, 0.07, -1.24, X3);
+      b.put(M3.grip(), CY(0.05, 0.05, 0.01), 0, 0.07, -1.332, X3);
+      for (const z of [-0.86, -0.96, -1.06]) b.put(h, CY(0.054, 0.054, 0.016, 18), 0, 0.07, z, X3);
+      b.put(M3.color("#c0392b"), CY(0.045, 0.045, 0.22, 12), 0, -0.13, -0.26, 0.15);
+      b.put(h, BALL(0.035), 0, -0.24, -0.27);
+      scope(b, o, 0.4, 0.052, h, 0.25);
+      boltHandle(b);
+      b.muzzleZ = -1.34;
+    },
+    rail(b) {
+      const w = M3.color("#d4dbe2", 0.7, 0.25), g = HOT2("#3ff7ff", 3);
+      b.put(w, RB(0.14, 0.17, 0.5), 0, 0.05, -0.14);
+      gripAndTrigger(b, M3.poly());
+      stock(b, w, 0.38, 0.17);
+      for (const s of [-1, 1]) {
+        b.put(w, B(0.03, 0.1, 1.02), 0.05 * s, 0.07, -0.88);
+        b.put(g, B(6e-3, 0.02, 1), 0.033 * s, 0.07, -0.88);
+      }
+      for (let i = 0; i < 6; i++) b.put(M3.metal(), B(0.15, 0.13, 0.03), 0, 0.07, -0.46 - i * 0.17);
+      b.pump(g, CY(0.012, 0.012, 0.9, 8), 0, 0.07, -0.86, X3);
+      b.put(M3.poly(), RB(0.1, 0.07, 0.3, 0.02), 0, -0.03, -0.52);
+      b.put(g, CY(0.045, 0.045, 0.16, 14), 0, -0.1, -0.24, 0, 0, X3);
+      scope(b, w, 0.4, 0.05, g, 0.25);
+      b.muzzleZ = -1.42;
+    },
+    star(b) {
+      const nv = M3.color("#1b1b4a", 0.6, 0.25), g = HOT2("#fff27a", 2.6);
+      b.put(nv, RB(0.13, 0.16, 0.5), 0, 0.05, -0.14);
+      gripAndTrigger(b, M3.gold());
+      stock(b, nv, 0.42, 0.18);
+      b.put(M3.gold(), RB(0.11, 0.07, 0.48, 0.02), 0, 0, -0.56);
+      barrel(b, M3.gold(), -0.3, -1.36, 0.024, 0, 0.07);
+      for (const [z, r] of [[-0.86, 0.09], [-1.06, 0.075], [-1.26, 0.06]]) {
+        b.put(g, RING(r, 6e-3), 0, 0.07, z);
+        for (let i = 0; i < 4; i++) {
+          const a2 = i * X3;
+          b.put(M3.gold(), new OctahedronGeometry(0.02, 0), Math.cos(a2) * r, 0.07 + Math.sin(a2) * r, z);
+        }
+      }
+      for (let i = 0; i < 8; i++) b.put(g, BALL(7e-3), 0.067 * (i % 2 ? 1 : -1), 0.02 + i * 37 % 10 * 0.01, -0.34 + i * 0.05);
+      b.put(g, new OctahedronGeometry(0.05, 0), 0, 0.07, -1.4);
+      scope(b, nv, 0.44, 0.05, g);
+      boltHandle(b);
+      b.muzzleZ = -1.46;
+    }
+  };
+  var built = {};
+  function makeGunModel(g, kind) {
+    const K = gunInfo(g, kind), id = g + K.key;
+    if (!built[id]) {
+      const b = builder();
+      (g === SHOTGUN ? SG : SN)[K.key](b);
+      const flat = (map) => [...map].map(([m, geos]) => [mergeGeometries(geos, false), m]);
+      built[id] = { fixed: flat(b.fixed), moving: flat(b.moving), muzzleZ: b.muzzleZ, scopeY: b.scopeY };
+    }
+    const D = built[id], group2 = new Group(), pump = new Group();
+    const add = (to, list) => {
+      for (const [geo, m] of list) {
+        const o = new Mesh(geo, m);
+        o.castShadow = !(m instanceof MeshBasicMaterial);
+        to.add(o);
+      }
+    };
+    add(group2, D.fixed);
+    add(pump, D.moving);
+    group2.add(pump);
+    const muzzle = new Object3D();
+    muzzle.position.set(0, 0.06, D.muzzleZ);
+    group2.add(muzzle);
+    return { group: group2, pump, muzzle, scopeY: D.scopeY, extras: {}, look: 0, gun: g, kind };
+  }
+
   // js/emotes.js
   var EMOTES = [
     { key: "wave", name: "Wave", dur: 2.6 },
@@ -27901,7 +29756,7 @@ void main(){
   ];
   var EMOTE_KEYS = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "Digit0", "Minus", "Equal"];
   var EMOTE_LABELS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="];
-  var S = Math.sin;
+  var S2 = Math.sin;
   var A = Math.abs;
   var ease = (t) => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
   function hand(av, i, x, y, z, k) {
@@ -27929,8 +29784,8 @@ void main(){
     const rest0 = [0.55, -0.6, 0.05], rest1 = [-0.55, -0.6, 0.05];
     switch (e.key) {
       case "wave": {
-        body(av, { hz: S(t * 3) * 0.08 * w, rz: -0.04 * w });
-        hand(av, 0, 0.62 + S(t * 11) * 0.18, 0.78, -0.12, w);
+        body(av, { hz: S2(t * 3) * 0.08 * w, rz: -0.04 * w });
+        hand(av, 0, 0.62 + S2(t * 11) * 0.18, 0.78, -0.12, w);
         hand(av, 1, ...rest1, w);
         break;
       }
@@ -27942,19 +29797,19 @@ void main(){
       }
       case "point": {
         body(av, { ry: -0.15 * w, hy: -0.1 * w });
-        hand(av, 0, 0.32, 0.12 + S(t * 4) * 0.03, -0.92, w);
+        hand(av, 0, 0.32, 0.12 + S2(t * 4) * 0.03, -0.92, w);
         hand(av, 1, -0.72, -0.3, 0.05, w);
         break;
       }
       case "clap": {
-        const c = 0.06 + 0.2 * (0.5 + 0.5 * S(t * 15));
-        body(av, { ty: A(S(t * 7.5)) * 0.03 * w, hx: 0.06 * w });
+        const c = 0.06 + 0.2 * (0.5 + 0.5 * S2(t * 15));
+        body(av, { ty: A(S2(t * 7.5)) * 0.03 * w, hx: 0.06 * w });
         hand(av, 0, c, -0.02, -0.5, w);
         hand(av, 1, -c, -0.02, -0.5, w);
         break;
       }
       case "cheer": {
-        const b = A(S(t * 7));
+        const b = A(S2(t * 7));
         body(av, { ty: b * 0.08 * w, hx: -0.25 * w, l0: -b * 0.3 * w, l1: -b * 0.3 * w });
         hand(av, 0, 0.42, 0.82 + b * 0.18, -0.05, w);
         hand(av, 1, -0.42, 0.82 + b * 0.18, -0.05, w);
@@ -27968,21 +29823,21 @@ void main(){
         break;
       }
       case "facepalm": {
-        body(av, { rx: 0.16 * w, hx: 0.42 * w, hz: S(t * 2.5) * 0.08 * w });
+        body(av, { rx: 0.16 * w, hx: 0.42 * w, hz: S2(t * 2.5) * 0.08 * w });
         hand(av, 0, 0.06, 0.48, -0.4, w);
         hand(av, 1, -0.5, -0.5, -0.05, w);
         break;
       }
       case "laugh": {
-        const b = S(t * 18);
+        const b = S2(t * 18);
         body(av, { rx: (-0.18 + b * 0.05) * w, hx: (-0.45 + b * 0.06) * w, ty: A(b) * 0.03 * w });
         hand(av, 0, 0.26, -0.38 + b * 0.03, -0.46, w);
         hand(av, 1, -0.26, -0.38 + b * 0.03, -0.46, w);
         break;
       }
       case "disco": {
-        const beat = t * 2.2, up = S(beat * Math.PI) > 0;
-        const sway = S(beat * Math.PI);
+        const beat = t * 2.2, up = S2(beat * Math.PI) > 0;
+        const sway = S2(beat * Math.PI);
         body(av, { rz: sway * 0.12 * k, ty: A(sway) * 0.05 * k, hz: -sway * 0.1 * k, l0: Math.max(0, sway) * 0.35 * k, l1: Math.max(0, -sway) * 0.35 * k });
         if (up) hand(av, 0, 0.78, 0.88, -0.2, Math.min(1, k * 0.6 + 0.4));
         else hand(av, 0, -0.25, -0.5, -0.45, Math.min(1, k * 0.6 + 0.4));
@@ -28003,15 +29858,15 @@ void main(){
         break;
       }
       case "chicken": {
-        const f = A(S(t * 12));
-        const step = S(t * 6);
-        body(av, { rx: 0.25 * k, hpz: (-0.12 + S(t * 12) * 0.1) * k, hx: 0.15 * k, ty: A(step) * 0.05 * k, l0: Math.max(0, step) * 0.6 * k, l1: Math.max(0, -step) * 0.6 * k });
+        const f = A(S2(t * 12));
+        const step = S2(t * 6);
+        body(av, { rx: 0.25 * k, hpz: (-0.12 + S2(t * 12) * 0.1) * k, hx: 0.15 * k, ty: A(step) * 0.05 * k, l0: Math.max(0, step) * 0.6 * k, l1: Math.max(0, -step) * 0.6 * k });
         hand(av, 0, 0.32 + f * 0.32, -0.05 + f * 0.12, 0.12, k);
         hand(av, 1, -0.32 - f * 0.32, -0.05 + f * 0.12, 0.12, k);
         break;
       }
       case "twirl": {
-        const b = S(t * 10);
+        const b = S2(t * 10);
         body(av, { spin: t * 7, ty: A(b) * 0.05 * k, hx: -0.2 * k, l0: b * 0.25 * k, l1: -b * 0.25 * k });
         hand(av, 0, 0.95, 0.12 + b * 0.08, 0, k);
         hand(av, 1, -0.95, 0.12 - b * 0.08, 0, k);
@@ -28037,42 +29892,42 @@ void main(){
         geo.applyMatrix4(new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromEuler(new Euler(rx, ry, rz)), new Vector3(1, 1, 1)));
         parts[key].push(geo);
       };
-      const RB = (w, h, d, r) => new RoundedBoxGeometry(w, h, d, 2, r);
-      const B = (w, h, d) => new BoxGeometry(w, h, d);
-      const CY = (r0, r1, l, s = 14) => new CylinderGeometry(r0, r1, l, s);
-      const X4 = Math.PI / 2;
-      put("metal", RB(0.15, 0.13, 0.44, 0.02), 0, 0, -0.12);
-      put("metal", RB(0.14, 0.1, 0.52, 0.015), 0, 0.11, -0.16);
-      put("grip", B(0.012, 0.045, 0.11), 0.071, 0.11, -0.1);
-      put("steel", B(0.04, 0.02, 0.05), 0, 0.17, 0.08);
-      put("steel", B(0.02, 0.02, 0.03), 0.075, 0.12, 0);
-      put("metal", B(0.075, 0.022, 0.52), 0, 0.17, -0.16);
-      for (let z = 0.08; z > -0.42; z -= 0.04) put("metal", B(0.088, 0.016, 0.018), 0, 0.186, z);
-      put("poly", RB(0.125, 0.125, 0.44, 0.03), 0, 0.09, -0.62);
-      for (let z = -0.47; z > -0.8; z -= 0.065) put("grip", B(0.13, 0.022, 0.035), 0, 0.09, z);
-      put("poly", B(0.07, 0.014, 0.4), 0, 0.158, -0.62);
-      put("steel", CY(0.022, 0.022, 0.3), 0, 0.06, -0.93, X4);
-      put("steel", B(0.06, 0.06, 0.05), 0, 0.07, -0.86);
-      put("metal", B(0.014, 0.06, 0.014), 0, 0.125, -0.86);
-      put("metal", CY(0.036, 0.036, 0.1, 8), 0, 0.06, -1.03, X4);
-      put("grip", B(0.08, 0.012, 0.05), 0, 0.06, -1.03);
-      put("metal", B(0.095, 0.06, 0.13), 0, -0.07, -0.19);
-      put("steel", B(0.075, 0.17, 0.11), 0, -0.16, -0.2, -0.12);
-      put("steel", B(0.075, 0.12, 0.1), 0, -0.29, -0.245, -0.32);
-      put("poly", B(0.085, 0.025, 0.115), 0, -0.355, -0.27, -0.32);
-      put("poly", RB(0.08, 0.21, 0.11, 0.025), 0, -0.14, 0.05, 0.28);
-      put("metal", B(0.02, 0.014, 0.14), 0, -0.1, -0.05);
-      put("steel", B(0.012, 0.05, 0.014), 0, -0.07, -0.05, 0.2);
-      put("metal", CY(0.028, 0.028, 0.22), 0, 0.08, 0.2, X4);
-      put("poly", RB(0.09, 0.15, 0.22, 0.025), 0, 0.05, 0.34);
-      put("grip", B(0.095, 0.17, 0.03), 0, 0.05, 0.46);
-      put("metal", B(0.055, 0.035, 0.08), 0, 0.205, -0.12);
+      const RB2 = (w, h, d, r) => new RoundedBoxGeometry(w, h, d, 2, r);
+      const B2 = (w, h, d) => new BoxGeometry(w, h, d);
+      const CY2 = (r0, r12, l, s = 14) => new CylinderGeometry(r0, r12, l, s);
+      const X5 = Math.PI / 2;
+      put("metal", RB2(0.15, 0.13, 0.44, 0.02), 0, 0, -0.12);
+      put("metal", RB2(0.14, 0.1, 0.52, 0.015), 0, 0.11, -0.16);
+      put("grip", B2(0.012, 0.045, 0.11), 0.071, 0.11, -0.1);
+      put("steel", B2(0.04, 0.02, 0.05), 0, 0.17, 0.08);
+      put("steel", B2(0.02, 0.02, 0.03), 0.075, 0.12, 0);
+      put("metal", B2(0.075, 0.022, 0.52), 0, 0.17, -0.16);
+      for (let z = 0.08; z > -0.42; z -= 0.04) put("metal", B2(0.088, 0.016, 0.018), 0, 0.186, z);
+      put("poly", RB2(0.125, 0.125, 0.44, 0.03), 0, 0.09, -0.62);
+      for (let z = -0.47; z > -0.8; z -= 0.065) put("grip", B2(0.13, 0.022, 0.035), 0, 0.09, z);
+      put("poly", B2(0.07, 0.014, 0.4), 0, 0.158, -0.62);
+      put("steel", CY2(0.022, 0.022, 0.3), 0, 0.06, -0.93, X5);
+      put("steel", B2(0.06, 0.06, 0.05), 0, 0.07, -0.86);
+      put("metal", B2(0.014, 0.06, 0.014), 0, 0.125, -0.86);
+      put("metal", CY2(0.036, 0.036, 0.1, 8), 0, 0.06, -1.03, X5);
+      put("grip", B2(0.08, 0.012, 0.05), 0, 0.06, -1.03);
+      put("metal", B2(0.095, 0.06, 0.13), 0, -0.07, -0.19);
+      put("steel", B2(0.075, 0.17, 0.11), 0, -0.16, -0.2, -0.12);
+      put("steel", B2(0.075, 0.12, 0.1), 0, -0.29, -0.245, -0.32);
+      put("poly", B2(0.085, 0.025, 0.115), 0, -0.355, -0.27, -0.32);
+      put("poly", RB2(0.08, 0.21, 0.11, 0.025), 0, -0.14, 0.05, 0.28);
+      put("metal", B2(0.02, 0.014, 0.14), 0, -0.1, -0.05);
+      put("steel", B2(0.012, 0.05, 0.014), 0, -0.07, -0.05, 0.2);
+      put("metal", CY2(0.028, 0.028, 0.22), 0, 0.08, 0.2, X5);
+      put("poly", RB2(0.09, 0.15, 0.22, 0.025), 0, 0.05, 0.34);
+      put("grip", B2(0.095, 0.17, 0.03), 0, 0.05, 0.46);
+      put("metal", B2(0.055, 0.035, 0.08), 0, 0.205, -0.12);
       put("metal", new TorusGeometry(0.042, 0.011, 8, 20), 0, 0.26, -0.15);
       put("metal", new TorusGeometry(0.042, 0.011, 8, 20), 0, 0.26, -0.09);
-      put("metal", B(0.014, 0.03, 0.07), 0.042, 0.26, -0.12);
-      put("metal", B(0.014, 0.03, 0.07), -0.042, 0.26, -0.12);
+      put("metal", B2(0.014, 0.03, 0.07), 0.042, 0.26, -0.12);
+      put("metal", B2(0.014, 0.03, 0.07), -0.042, 0.26, -0.12);
       put("glass", new CircleGeometry(0.036, 18), 0, 0.26, -0.15);
-      put("glow", B(0.152, 0.01, 0.22), 0, 0, -0.16);
+      put("glow", B2(0.152, 0.01, 0.22), 0, 0, -0.16);
       put("glow", new CircleGeometry(6e-3, 8), 0, 0.26, -0.149, 0, 0);
       const out = {};
       for (const k in parts) out[k] = mergeGeometries(parts[k], false);
@@ -28107,41 +29962,41 @@ void main(){
     gold: new MeshStandardMaterial({ color: 14263361, metalness: 1, roughness: 0.28 }),
     goldDark: new MeshStandardMaterial({ color: 9069600, metalness: 1, roughness: 0.35 })
   };
-  var X3 = Math.PI / 2;
-  var part = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
-    const m = new Mesh(geo, mat);
+  var X4 = Math.PI / 2;
+  var part = (geo, mat2, x, y, z, rx = 0, ry = 0, rz = 0) => {
+    const m = new Mesh(geo, mat2);
     m.position.set(x, y, z);
     m.rotation.set(rx, ry, rz);
-    m.castShadow = !(mat instanceof MeshBasicMaterial);
+    m.castShadow = !(mat2 instanceof MeshBasicMaterial);
     return m;
   };
   var GUN_PARTS = [
     // 0 sniper scope
     () => [
-      part(G3("scT", () => new CylinderGeometry(0.056, 0.056, 0.36, 16)), gunMetal, 0, 0.27, -0.12, X3),
-      part(G3("scB", () => new CylinderGeometry(0.075, 0.056, 0.1, 16)), gunMetal, 0, 0.27, -0.33, X3),
+      part(G3("scT", () => new CylinderGeometry(0.056, 0.056, 0.36, 16)), gunMetal, 0, 0.27, -0.12, X4),
+      part(G3("scB", () => new CylinderGeometry(0.075, 0.056, 0.1, 16)), gunMetal, 0, 0.27, -0.33, X4),
       part(G3("scL", () => new CircleGeometry(0.068, 16)), gunGlass, 0, 0.27, -0.381),
       part(G3("scK", () => new CylinderGeometry(0.02, 0.02, 0.05, 10)), gunSteel, 0, 0.335, -0.1)
     ],
     // 1 drum magazine
     () => [
-      part(G3("drum", () => new CylinderGeometry(0.15, 0.15, 0.1, 22)), gunSteel, 0, -0.2, -0.21, 0, 0, X3),
-      part(G3("drumC", () => new CylinderGeometry(0.06, 0.06, 0.12, 12)), gunMetal, 0, -0.2, -0.21, 0, 0, X3)
+      part(G3("drum", () => new CylinderGeometry(0.15, 0.15, 0.1, 22)), gunSteel, 0, -0.2, -0.21, 0, 0, X4),
+      part(G3("drumC", () => new CylinderGeometry(0.06, 0.06, 0.12, 12)), gunMetal, 0, -0.2, -0.21, 0, 0, X4)
     ],
     // 2 long barrel + suppressor
     () => [
-      part(G3("lbB", () => new CylinderGeometry(0.024, 0.024, 0.2, 12)), gunSteel, 0, 0.06, -1.17, X3),
-      part(G3("lbS", () => new CylinderGeometry(0.045, 0.045, 0.26, 16)), gunMetal, 0, 0.06, -1.36, X3)
+      part(G3("lbB", () => new CylinderGeometry(0.024, 0.024, 0.2, 12)), gunSteel, 0, 0.06, -1.17, X4),
+      part(G3("lbS", () => new CylinderGeometry(0.045, 0.045, 0.26, 16)), gunMetal, 0, 0.06, -1.36, X4)
     ],
     // 3 triple barrel
     () => [-0.045, 0.045].flatMap((x) => [
-      part(G3("tbB", () => new CylinderGeometry(0.02, 0.02, 0.4, 10)), gunSteel, x, 0.015, -0.92, X3),
-      part(G3("tbM", () => new CylinderGeometry(0.028, 0.028, 0.06, 10)), gunMetal, x, 0.015, -1.11, X3)
+      part(G3("tbB", () => new CylinderGeometry(0.02, 0.02, 0.4, 10)), gunSteel, x, 0.015, -0.92, X4),
+      part(G3("tbM", () => new CylinderGeometry(0.028, 0.028, 0.06, 10)), gunMetal, x, 0.015, -1.11, X4)
     ]),
     // 4 fire: glowing handguard vents + heated barrel tip
     () => [
       ...[-0.47, -0.535, -0.6, -0.665, -0.73, -0.795].map((z) => part(G3("fV", () => new BoxGeometry(0.134, 0.016, 0.026)), xm.fire, 0, 0.09, z)),
-      part(G3("fT", () => new CylinderGeometry(0.038, 0.038, 0.04, 10)), xm.fire, 0, 0.06, -1.06, X3)
+      part(G3("fT", () => new CylinderGeometry(0.038, 0.038, 0.04, 10)), xm.fire, 0, 0.06, -1.06, X4)
     ],
     // 5 ice crystals
     () => [[0.06, 0.16, -0.55, 0.4], [-0.06, 0.15, -0.68, -0.5], [0.05, 0.03, -0.75, 1.2], [-0.02, 0.2, -0.78, 0.1], [-0.06, 0.05, -0.5, -1.1]].map(([x, y, z, r]) => {
@@ -28153,8 +30008,8 @@ void main(){
     () => [-0.9, -0.96, -1.02].map((z, i) => part(G3("tR", () => new TorusGeometry(0.058, 8e-3, 6, 20)), xm.tesla, 0, 0.06, z - 0, 0, 0, i)),
     // 7 grenade launcher under the barrel
     () => [
-      part(G3("glT", () => new CylinderGeometry(0.05, 0.05, 0.36, 16)), gunMetal, 0, -0.035, -0.66, X3),
-      part(G3("glR", () => new CylinderGeometry(0.056, 0.056, 0.04, 16)), gunSteel, 0, -0.035, -0.85, X3),
+      part(G3("glT", () => new CylinderGeometry(0.05, 0.05, 0.36, 16)), gunMetal, 0, -0.035, -0.66, X4),
+      part(G3("glR", () => new CylinderGeometry(0.056, 0.056, 0.04, 16)), gunSteel, 0, -0.035, -0.85, X4),
       part(G3("glG", () => new BoxGeometry(0.03, 0.08, 0.04)), gunPoly, 0, -0.1, -0.5)
     ],
     // 8 homing antenna
@@ -28165,10 +30020,10 @@ void main(){
     ],
     // 9 void core on the receiver side
     () => [
-      part(G3("vC", () => new CylinderGeometry(0.045, 0.045, 0.12, 14)), xm.cage, 0.1, 0.03, -0.18, X3),
+      part(G3("vC", () => new CylinderGeometry(0.045, 0.045, 0.12, 14)), xm.cage, 0.1, 0.03, -0.18, X4),
       part(G3("vO", () => new SphereGeometry(0.03, 12, 10)), xm.void, 0.1, 0.03, -0.18),
-      part(G3("vE", () => new CylinderGeometry(0.05, 0.05, 0.015, 14)), gunSteel, 0.1, 0.03, -0.24, X3),
-      part(G3("vE", () => new CylinderGeometry(0.05, 0.05, 0.015, 14)), gunSteel, 0.1, 0.03, -0.12, X3)
+      part(G3("vE", () => new CylinderGeometry(0.05, 0.05, 0.015, 14)), gunSteel, 0.1, 0.03, -0.24, X4),
+      part(G3("vE", () => new CylinderGeometry(0.05, 0.05, 0.015, 14)), gunSteel, 0.1, 0.03, -0.12, X4)
     ],
     // 10 cooling fins (rapid fire)
     () => [-0.46, -0.52, -0.58, -0.64, -0.7, -0.76].map((z) => part(G3("fin", () => new BoxGeometry(0.19, 0.19, 0.012)), gunSteel, 0, 0.09, z)),
@@ -28196,6 +30051,68 @@ void main(){
     gun.meshes.metal.material = gold ? xm.gold : gunMetal;
     gun.meshes.steel.material = gold ? xm.goldDark : gunSteel;
     gun.muzzle.position.z = mask >> 2 & 1 ? -1.5 : -1.08;
+  }
+  var ALT_PARTS = [5, 6, 8, 9];
+  function setAltLook(gun, mask) {
+    if (gun.look === mask) return;
+    gun.look = mask;
+    for (const i of ALT_PARTS) {
+      const want = mask >> i & 1;
+      if (want && !gun.extras[i]) {
+        const grp = new Group();
+        GUN_PARTS[i]().forEach((m) => grp.add(m));
+        gun.group.add(grp);
+        gun.extras[i] = grp;
+      }
+      if (gun.extras[i]) gun.extras[i].visible = !!want;
+    }
+  }
+  var gunKey = (g, kind) => g ? g * 32 + kind : 0;
+  function initGuns(o, rifle) {
+    o.gun = new Group();
+    o.gun.add(rifle.group);
+    o.gunObj = rifle;
+    o.models = { 0: rifle };
+    o.held = rifle;
+    o.heldKey = 0;
+    o.gunSwap = 0;
+    o.pumpT = 0;
+    o.lookMask = 0;
+  }
+  function showGun(o, key) {
+    if (key === o.heldKey) return;
+    o.held.group.visible = false;
+    const m = o.models[key] || (o.models[key] = makeGunModel(key >> 5, key & 31));
+    if (!m.group.parent) o.gun.add(m.group);
+    m.group.visible = true;
+    if (key) setAltLook(m, o.lookMask);
+    o.held = m;
+    o.heldKey = key;
+    o.muzzle = m.muzzle;
+    o.pumpT = 0;
+  }
+  function gunSwapAnim(o, dt, key, stowed, swap) {
+    const sp = dt / Math.max(0.06, (swap || 0.5) * 0.45);
+    if (key !== o.heldKey) {
+      o.gunSwap = stowed ? 1 : Math.min(1, o.gunSwap + sp);
+      if (o.gunSwap >= 1) {
+        showGun(o, key);
+        if (stowed) o.gunSwap = 0;
+      }
+    } else o.gunSwap = Math.max(0, o.gunSwap - sp);
+    if (o.held.pump) {
+      if (o.pumpT > 0) o.pumpT = Math.max(0, o.pumpT - dt);
+      const p = 1 - o.pumpT / PUMP_T, k = o.pumpT > 0 && p > 0.35 ? Math.sin((p - 0.35) / 0.65 * Math.PI) : 0;
+      o.held.pump.position.z = 0.13 * k;
+      o.rack = k;
+    } else o.rack = 0;
+    return smooth(o.gunSwap);
+  }
+  var PUMP_T = 0.5;
+  function setLookOn(o, mask) {
+    o.lookMask = mask;
+    setGunLook(o.gunObj, mask);
+    if (o.heldKey) setAltLook(o.held, mask);
   }
   var bm = {
     feather: new MeshStandardMaterial({ color: 16184300, roughness: 0.7, emissive: 7301728, emissiveIntensity: 0.25 }),
@@ -28250,7 +30167,7 @@ void main(){
     () => on2(
       "torso",
       ...[-1, 1].flatMap((sx) => [-0.14, 0, 0.14].map((z, i) => part(G3("spike", () => new ConeGeometry(0.045, 0.22, 8)), bm.spike, (0.32 + i * 0.04) * sx, 0.52, z, 0, 0, -sx * 0.45))),
-      ...[0.3, 0.1, -0.1].map((y) => part(G3("spike", () => new ConeGeometry(0.045, 0.22, 8)), bm.spike, 0, y, 0.62, X3))
+      ...[0.3, 0.1, -0.1].map((y) => part(G3("spike", () => new ConeGeometry(0.045, 0.22, 8)), bm.spike, 0, y, 0.62, X4))
     ),
     // 4 crown (legendary / mythic)
     () => on2(
@@ -28265,7 +30182,7 @@ void main(){
       })
     ),
     // 5 glowing halo (big healing)
-    () => on2("head", tag2(part(G3("halo", () => new TorusGeometry(0.26, 0.025, 8, 36)), bm.halo, 0, 0.6, 0, X3), "halo")),
+    () => on2("head", tag2(part(G3("halo", () => new TorusGeometry(0.26, 0.025, 8, 36)), bm.halo, 0, 0.6, 0, X4), "halo")),
     // 6 flame hair (strong burn)
     () => on2("head", ...[[0, 0.3, 0.02, 1.2], [-0.13, 0.27, 0.08, 0.9], [0.13, 0.27, 0.08, 0.9], [0, 0.26, 0.17, 0.8], [-0.08, 0.28, -0.1, 0.75], [0.08, 0.28, -0.1, 0.75]].flatMap(([x, y, z, h], i) => [
       tag2(part(G3("flm", () => new ConeGeometry(0.1, 0.44, 8)), bm.flame, x, y + 0.2 * h, z), "flame", { ph: i * 1.7, h }),
@@ -28280,7 +30197,7 @@ void main(){
     // 8 tesla coils on the backpack (chain lightning)
     () => on2("torso", ...[-1, 1].flatMap((sx) => [
       part(G3("tcR", () => new CylinderGeometry(0.018, 0.022, 0.4, 8)), gunSteel, 0.2 * sx, 0.48, 0.42),
-      ...[0.38, 0.47, 0.56].map((y) => part(G3("tcC", () => new TorusGeometry(0.05, 0.012, 6, 16)), xm.tesla, 0.2 * sx, y, 0.42, X3)),
+      ...[0.38, 0.47, 0.56].map((y) => part(G3("tcC", () => new TorusGeometry(0.05, 0.012, 6, 16)), xm.tesla, 0.2 * sx, y, 0.42, X4)),
       tag2(part(G3("tcB", () => new SphereGeometry(0.05, 12, 8)), xm.tesla, 0.2 * sx, 0.7, 0.42), "spark", { ph: sx })
     ])),
     // 9 jetpack (dash)
@@ -28293,7 +30210,7 @@ void main(){
     // 10 spring boots (jump / ground pound)
     () => ["leg0", "leg1"].flatMap((p) => on2(
       p,
-      ...[-0.44, -0.38, -0.32].map((y) => part(G3("spr", () => new TorusGeometry(0.075, 0.016, 6, 16)), gunSteel, 0, y, 0.2, X3)),
+      ...[-0.44, -0.38, -0.32].map((y) => part(G3("spr", () => new TorusGeometry(0.075, 0.016, 6, 16)), gunSteel, 0, y, 0.2, X4)),
       ...[-1, 1].map((sx) => part(G3("sprL", () => new BoxGeometry(0.01, 0.04, 0.3)), bm.green, 0.165 * sx, -0.5, -0.05))
     )),
     // 11 sniper visor (crits / headshots)
@@ -28426,9 +30343,9 @@ void main(){
     if (!o.knifeModel.parent) o.kgrip.add(o.knifeModel);
     o.knifeModel.visible = true;
   }
-  function limb(from, to, t, mat) {
+  function limb(from, to, t, mat2) {
     const d = new Vector3().subVectors(to, from), len = d.length();
-    const m = new Mesh(new RoundedBoxGeometry(t, t, len, 2, t * 0.3), mat);
+    const m = new Mesh(new RoundedBoxGeometry(t, t, len, 2, t * 0.3), mat2);
     m.position.copy(from).addScaledVector(d, 0.5);
     m.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), d.normalize());
     m.castShadow = true;
@@ -28447,10 +30364,9 @@ void main(){
       this.handMat = new MeshStandardMaterial({ color: 2369067, roughness: 0.8, metalness: 0.05 });
       this.cuffMat = new MeshStandardMaterial({ color: 1381914, roughness: 0.85 });
       const gun = makeGun(color);
-      this.gun = gun.group;
+      initGuns(this, gun);
       this.muzzle = gun.muzzle;
       this.glow = gun.glow;
-      this.gunObj = gun;
       this.hold.add(this.gun);
       const rHand = new Vector3(0.02, -0.2, 0.05), lHand = new Vector3(-0.03, -0.17, -0.44);
       const rSh = new Vector3(0.45, -0.9, 1.1), lSh = new Vector3(-0.85, -0.95, 0.4);
@@ -28522,7 +30438,7 @@ void main(){
       this.glow.color.set(color).multiplyScalar(3);
     }
     setLook(mask) {
-      setGunLook(this.gunObj, mask);
+      setLookOn(this, mask);
     }
     swipe(dir = 1) {
       this.swipeT = SWIPE_T;
@@ -28551,7 +30467,8 @@ void main(){
       this.shirt = sc2;
     }
     fire(strength = 1) {
-      this.kick = Math.min(0.35, this.kick + 0.12 * strength);
+      this.kick = Math.min(0.42, this.kick + 0.12 * strength);
+      this.pumpT = PUMP_T;
     }
     look(dx, dy) {
       this.swayV.x += dx;
@@ -28593,6 +30510,14 @@ void main(){
         Math.sin(this.phase * 0.5) * 0.02 * k + this.reloadK * 0.6 + this.sway.x * 1.2
       );
       const K = knifeAnim(this, dt, s);
+      const G1 = gunSwapAnim(this, dt, s.gun | 0, K.a > 0.97, s.swap);
+      h.position.y -= G1 * 0.6;
+      h.rotation.x -= G1 * 0.9;
+      h.rotation.z += G1 * 0.35;
+      if (this.rack) {
+        h.rotation.z += this.rack * 0.1;
+        h.rotation.x += this.rack * 0.05;
+      }
       if (K.a > 0) {
         h.position.x += K.a * 0.3;
         h.position.y += Math.sin(K.a * Math.PI) * 0.2 + K.a * 0.1;
@@ -28600,7 +30525,7 @@ void main(){
         h.rotation.x += K.a * 1.3;
         h.rotation.z -= K.a * 0.6;
       }
-      h.visible = K.a < 0.97;
+      h.visible = K.a < 0.97 && !(s.scoped && a2 > 0.85);
       const r = this.krig;
       r.visible = K.k > 0.01;
       for (const H2 of this.kHands) H2.arm.visible = r.visible;
@@ -28765,10 +30690,9 @@ void main(){
       this.upper.position.y = 1.25;
       I.add(this.upper);
       const gun = makeGun(color);
-      this.gun = gun.group;
+      initGuns(this, gun);
       this.muzzle = gun.muzzle;
       this.gunGlow = gun.glow;
-      this.gunObj = gun;
       this.gunBase = new Vector3(0.2, -0.12, -0.38);
       this.gun.position.copy(this.gunBase);
       this.gun.rotation.order = "ZYX";
@@ -28914,7 +30838,7 @@ void main(){
       this.gunGlow.color.set(color).multiplyScalar(3);
     }
     setLook(mask) {
-      setGunLook(this.gunObj, mask);
+      setLookOn(this, mask);
     }
     setBodyLook(mask) {
       setBodyLook(this, mask);
@@ -28957,7 +30881,7 @@ void main(){
       if (on3) {
         this.torso.add(this.gun);
         this.gun.position.set(0.02, 0.05, 0.62);
-        this.gun.rotation.set(X3, X3, 0.65);
+        this.gun.rotation.set(X4, X4, 0.65);
       } else {
         this.upper.add(this.gun);
         this.gun.rotation.set(0, 0, 0);
@@ -28998,7 +30922,8 @@ void main(){
       return out;
     }
     fire(strength = 1) {
-      this.kick = Math.min(0.25, this.kick + 0.09 * strength);
+      this.kick = Math.min(0.3, this.kick + 0.09 * strength);
+      this.pumpT = PUMP_T;
     }
     dispose() {
       this.scene.remove(this.root);
@@ -29035,10 +30960,13 @@ void main(){
       const K = knifeAnim(this, dt, s);
       this.holster(this.drawP >= 0.5);
       this.gun.visible = !s.gunAway;
+      const G1 = gunSwapAnim(this, dt, s.gun | 0, this.holstered, s.swap);
       const r = this.krig;
       r.visible = this.holstered && K.k > 0.01;
       if (!this.holstered) {
         gunPose(this, K.a, this.kick, this.gun.position, this.gun.rotation);
+        this.gun.position.y -= G1 * 0.35;
+        this.gun.rotation.x -= G1 * 0.8;
         for (let i = 0; i < 2; i++) this.handGroups[i].position.copy(this.gripOff[i]).applyEuler(this.gun.rotation).add(this.gun.position);
       } else {
         const n2 = 1 - K.k;
@@ -29161,25 +31089,25 @@ void main(){
     return t;
   }
   function padTexture(color, label) {
-    const S2 = 512, c = document.createElement("canvas");
-    c.width = c.height = S2;
+    const S3 = 512, c = document.createElement("canvas");
+    c.width = c.height = S3;
     const g = c.getContext("2d");
     g.strokeStyle = color;
     g.shadowColor = color;
     g.shadowBlur = 30;
     g.lineWidth = 26;
     g.beginPath();
-    g.arc(S2 / 2, S2 / 2, S2 / 2 - 40, 0, Math.PI * 2);
+    g.arc(S3 / 2, S3 / 2, S3 / 2 - 40, 0, Math.PI * 2);
     g.stroke();
     g.lineWidth = 8;
     g.beginPath();
-    g.arc(S2 / 2, S2 / 2, S2 / 2 - 90, 0, Math.PI * 2);
+    g.arc(S3 / 2, S3 / 2, S3 / 2 - 90, 0, Math.PI * 2);
     g.stroke();
     g.fillStyle = color;
     g.font = '78px "Russo One", Arial, sans-serif';
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.fillText(label, S2 / 2, S2 / 2);
+    g.fillText(label, S3 / 2, S3 / 2);
     const t = new CanvasTexture(c);
     t.colorSpace = SRGBColorSpace;
     return t;
@@ -29238,13 +31166,13 @@ void main(){
     box3("dark", 0.5, 1.2, 7, 182, Y0 + 2.6, 0);
     box3("metal", 0.6, 1, 10, 86, Y0 + 2.5, 0);
     const sideMat = world2.sideMats[2] || world2.sideMats[0];
-    const add = (geos, mat) => {
+    const add = (geos, mat2) => {
       if (!geos.length) return;
       const list = geos.map((g) => g.index ? g.toNonIndexed() : g);
       list.forEach((g) => {
         for (const a2 of Object.keys(g.attributes)) if (!["position", "normal", "uv"].includes(a2)) g.deleteAttribute(a2);
       });
-      const m = new Mesh(mergeGeometries(list, false), mat);
+      const m = new Mesh(mergeGeometries(list, false), mat2);
       m.castShadow = m.receiveShadow = true;
       scene2.add(m);
     };
@@ -29261,6 +31189,7 @@ void main(){
       [84, -14, Y0 + 2, 0.3, "UPGRADES", "Stand on the green pad to get upgrade cards, pick with 1-5 (or tap). In a match every kill gives you one. You lose them when you die!", "#4ade80"],
       [84, 14, Y0 + 2, -0.3, "SHOOTING", "LEFT CLICK shoots, RIGHT CLICK zooms, R reloads. The dummies show your average DAMAGE and KNOCKBACK per second.", "#ff4d6d"],
       [104, -16, Y0 + 2, 0.15, "KNIFE & ABILITIES", "Got a knife upgrade? F draws the knife, click to slash. Some upgrades unlock abilities on Q, E and C.", "#e8f4ff"],
+      [104, 16, Y0 + 2, -0.15, "SHOTGUN & SNIPER", "Their upgrades give you new guns! MOUSE WHEEL, X or 1-4 switches: rifle, shotgun, sniper, knife. Zoom with the sniper.", "#ffcf7a"],
       [134, -7, Y0 + 2, 0.45, "DUEL A BOT", "Step on the red pad: you pick 5 upgrades, the bot gets 5 too, then you fight 1 on 1!", "#ff4d6d"],
       [134, 7, Y0 + 2, -0.45, "CHAT & EMOTES", "ENTER (or T) to chat: your text shows above your head. B opens the emotes: wave, dance and more.", "#f472b6"],
       [144, -7, Y0 + 2, 0.6, "READY?", "Press Esc and click EXIT TUTORIAL at the top to go back to the menu and play for real.", "#22d3ee"]
@@ -29268,8 +31197,8 @@ void main(){
     const signMeshes = [];
     for (const [x, z, y, a2, title, text, color] of signs) {
       const grp = new Group();
-      const mat = new MeshBasicMaterial({ map: signTexture(title, text, color), toneMapped: false, color: new Color(1.25, 1.25, 1.25), side: DoubleSide });
-      const panel = new Mesh(new PlaneGeometry(4.4, 2.4), mat);
+      const mat2 = new MeshBasicMaterial({ map: signTexture(title, text, color), toneMapped: false, color: new Color(1.25, 1.25, 1.25), side: DoubleSide });
+      const panel = new Mesh(new PlaneGeometry(4.4, 2.4), mat2);
       panel.position.y = 2.6;
       grp.add(panel);
       const glow = new Mesh(new PlaneGeometry(4.75, 2.75), new MeshBasicMaterial({ color: new Color(color).multiplyScalar(2.2), toneMapped: false, side: DoubleSide }));
@@ -29422,7 +31351,7 @@ void main(){
   // js/main.js
   var $ = (id) => document.getElementById(id);
   var V3 = Vector3;
-  var clamp2 = (v, a2, b) => Math.max(a2, Math.min(b, v));
+  var clamp3 = (v, a2, b) => Math.max(a2, Math.min(b, v));
   var rand = (a2, b) => a2 + Math.random() * (b - a2);
   var now2 = () => performance.now() / 1e3;
   var r2 = (x) => Math.round(x * 100) / 100;
@@ -29629,6 +31558,15 @@ void main(){
     respawnT: 0,
     spawnProt: 0,
     slamming: false,
+    gun: 0,
+    gunKinds: [0, 0, 0],
+    gunSt: null,
+    mags: [14, 0, 0],
+    comboN: 0,
+    comboT: 0,
+    rushT: 0,
+    swapBuffT: 0,
+    // gun in hand (rifle / shotgun / sniper), its stats and the ammo in each
     magShot: 0,
     knifeCd: 0,
     knifeOut: false,
@@ -29761,8 +31699,19 @@ void main(){
     if (e.code === "KeyE") dash(me);
     if (e.code === "KeyC") slam(me);
     if (e.code === "KeyF") toggleKnife(me);
-    if (/^Digit[1-5]$/.test(e.code)) pickUpgrade(+e.code.slice(5) - 1);
+    if (e.code === "KeyX") cycleWeapon(me, 1);
+    if (/^Digit[1-5]$/.test(e.code)) {
+      const n = +e.code.slice(5) - 1;
+      if (me.pending.length) pickUpgrade(n);
+      else selectWeapon(me, n);
+    }
   });
+  var wheelT = 0;
+  addEventListener("wheel", (e) => {
+    if (!inGame || !locked || !e.deltaY || performance.now() - wheelT < 120) return;
+    wheelT = performance.now();
+    cycleWeapon(me, e.deltaY > 0 ? 1 : -1);
+  }, { passive: true });
   addEventListener("keyup", (e) => {
     keys[e.code] = false;
     if (e.code === "Tab") $("scoreboard").classList.add("hidden");
@@ -29801,7 +31750,7 @@ void main(){
     }
     me.yaw -= e.movementX * s;
     vm.look(e.movementX * s * 0.6, e.movementY * s * 0.6);
-    me.pitch = clamp2(me.pitch - e.movementY * s, -1.45, 1.45);
+    me.pitch = clamp3(me.pitch - e.movementY * s, -1.45, 1.45);
   });
   canvas.addEventListener("click", () => {
     if (inGame && !locked) canvas.requestPointerLock()?.catch?.(() => {
@@ -29836,7 +31785,7 @@ void main(){
         return;
       }
       me.yaw -= dx * s;
-      me.pitch = clamp2(me.pitch - dy * s, -1.45, 1.45);
+      me.pitch = clamp3(me.pitch - dy * s, -1.45, 1.45);
       vm.look(dx * s * 0.6, dy * s * 0.6);
     }
     touch.last.set(t.identifier, { x: t.clientX, y: t.clientY });
@@ -29934,6 +31883,7 @@ void main(){
     btn("tE", () => dash(me));
     btn("tC", () => slam(me));
     btn("tK", () => toggleKnife(me));
+    btn("tG", () => cycleGun(me));
     btn("tChat", () => openChat());
     btn("tEmote", () => toggleEmotes());
     btn("tScore", () => {
@@ -30267,12 +32217,12 @@ void main(){
     quad.geometry.dispose();
   }
   function applyStats(e) {
-    const oldMax = e.stats.maxHp, oldMag = e.stats.mag;
+    const oldMax = e.stats.maxHp, oldSt = e.gunSt || [e.stats, null, null];
     e.stats = computeStats(e.upgrades);
+    const names = e.upgrades.map((id) => UPGRADES[id] ? UPGRADES[id].name : "");
+    setGuns(e, names, oldSt);
     if (e.stats.maxHp > oldMax) e.hp += e.stats.maxHp - oldMax;
     e.hp = Math.min(e.hp, e.stats.maxHp);
-    if (e.stats.mag > oldMag) e.ammo += e.stats.mag - oldMag;
-    e.ammo = Math.min(e.ammo, e.stats.mag);
     e.scale = e.stats.scale;
     e.avatar.setScale(e.scale);
     e.avatar.setOrbs(e.stats.orbit);
@@ -30285,8 +32235,31 @@ void main(){
     if (e === me) vm.setLook(e.look);
     e.bodyLook = bodyLook(e.stats, hr);
     e.avatar.setBodyLook(e.bodyLook);
-    e.knifeKind = knifeKind(e.upgrades.map((id) => UPGRADES[id] ? UPGRADES[id].name : ""));
+    e.knifeKind = knifeKind(names);
     if (e.stats.knife <= 0) e.knifeOut = false;
+  }
+  var gst = (e) => e.gun && e.gunSt && e.gunSt[e.gun] || e.stats;
+  var heldKey = (e) => gunKey(e.gun, e.gunKinds[e.gun]);
+  function setGuns(e, names, old) {
+    const s = e.stats;
+    e.mags[e.gun] = e.ammo;
+    e.gunKinds = [0, gunKind(SHOTGUN, names), gunKind(SNIPER, names)];
+    e.gunSt = [s, s.shotgun > 0 ? gunStats(s, SHOTGUN, e.gunKinds[1]) : null, s.sniper > 0 ? gunStats(s, SNIPER, e.gunKinds[2]) : null];
+    for (let g = 0; g < 3; g++) {
+      const now3 = e.gunSt[g] ? e.gunSt[g].mag : 0, was = old[g] ? old[g].mag : 0;
+      e.mags[g] = Math.min(now3, e.mags[g] + Math.max(0, now3 - was));
+    }
+    if (!e.gunSt[e.gun]) {
+      e.gun = RIFLE;
+      e.reload = 0;
+    }
+    e.ammo = e.mags[e.gun];
+  }
+  function refillGuns(e) {
+    e.mags = [0, 1, 2].map((g) => e.gunSt && e.gunSt[g] ? e.gunSt[g].mag : 0);
+    e.ammo = e.mags[e.gun];
+    e.reload = 0;
+    e.magShot = 0;
   }
   function bodyLook(s, hr) {
     const on3 = [
@@ -30326,13 +32299,13 @@ void main(){
     return on3.reduce((m, v, i) => m | (v ? 1 << i : 0), 0);
   }
   function gunLook(s, hr) {
-    const B = BASE;
+    const B2 = BASE;
     const on3 = [
       s.headMult >= 2.4 || s.stillDmg >= 0.5 || s.crit >= 0.2,
       // 0 scope
       s.mag >= 28,
       // 1 drum mag
-      s.speed >= B.speed * 1.4 || s.accel >= 1.5,
+      s.speed >= B2.speed * 1.4 || s.accel >= 1.5,
       // 2 long barrel
       s.pellets >= 4,
       // 3 triple barrel
@@ -30348,7 +32321,7 @@ void main(){
       // 8 antenna
       s.hole > 0 || s.ghost > 0,
       // 9 void core
-      s.rate >= B.rate * 1.8,
+      s.rate >= B2.rate * 1.8,
       // 10 cooling fins
       s.pierce >= 3 || s.lifesteal >= 0.15,
       // 11 bayonet
@@ -30376,12 +32349,12 @@ void main(){
     e.alive = true;
     e.stamina = e.stats.stam;
     e.exhausted = false;
-    e.ammo = e.stats.mag;
-    e.reload = 0;
+    e.gun = RIFLE;
+    refillGuns(e);
     e.fireCd = 0;
-    e.magShot = 0;
     e.spawnProt = 2;
     e.burn = e.slow = null;
+    e.comboN = e.rushT = e.swapBuffT = 0;
     if (e.aware) {
       e.aware.clear();
       e.fleeT = 0;
@@ -30468,6 +32441,8 @@ void main(){
     e.sprinting = sprint;
     let speed = 8.5 * st.move * (sprint ? st.sprintMult : 1);
     if (e.knifeOut) speed *= 1.1 * st.knifeSpd;
+    else if (e.gun) speed *= e.gun === SHOTGUN ? st.sgSpd : st.snSpd;
+    if (e.rushT > 0) speed *= 1 + st.killSpeed;
     if (e.adrenT > 0) speed *= 1 + st.adrenaline;
     if (e.slow) speed *= 1 - e.slow.f;
     const k = 1 - Math.exp(-(e.onGround ? 14 : 3.2) * dt);
@@ -30501,7 +32476,7 @@ void main(){
     const s = e.scale, hw = HW * s, hh = HH * s;
     e.onGround = false;
     const maxMove = Math.max(Math.abs(e.vel.x), Math.abs(e.vel.y), Math.abs(e.vel.z)) * dt;
-    const steps = clamp2(Math.ceil(maxMove / 0.35), 1, 10), h = dt / steps;
+    const steps = clamp3(Math.ceil(maxMove / 0.35), 1, 10), h = dt / steps;
     for (let i = 0; i < steps; i++) {
       axisMove(e, 0, e.vel.x * h, hw, hh, wasGround || e.vel.y <= 0);
       axisMove(e, 2, e.vel.z * h, hw, hh, wasGround || e.vel.y <= 0);
@@ -30526,22 +32501,22 @@ void main(){
     let s, t;
     if (a2 <= 1e-9) {
       s = 0;
-      t = clamp2(f / e, 0, 1);
+      t = clamp3(f / e, 0, 1);
     } else {
       const c = d1x * rx + d1y * ry + d1z * rz;
       if (e <= 1e-9) {
         t = 0;
-        s = clamp2(-c / a2, 0, 1);
+        s = clamp3(-c / a2, 0, 1);
       } else {
         const b = d1x * d2x + d1y * d2y + d1z * d2z, den = a2 * e - b * b;
-        s = den !== 0 ? clamp2((b * f - c * e) / den, 0, 1) : 0;
+        s = den !== 0 ? clamp3((b * f - c * e) / den, 0, 1) : 0;
         t = (b * s + f) / e;
         if (t < 0) {
           t = 0;
-          s = clamp2(-c / a2, 0, 1);
+          s = clamp3(-c / a2, 0, 1);
         } else if (t > 1) {
           t = 1;
-          s = clamp2((b - c) / a2, 0, 1);
+          s = clamp3((b - c) / a2, 0, 1);
         }
       }
     }
@@ -30569,7 +32544,7 @@ void main(){
     return new V3(Math.cos(a2) * q, u, Math.sin(a2) * q);
   }
   function hearVol(p) {
-    return clamp2(1 - camera.position.distanceTo(p) / 90, 0, 1);
+    return clamp3(1 - camera.position.distanceTo(p) / 90, 0, 1);
   }
   var aimOrigin = new V3();
   var aimDir = new V3();
@@ -30650,15 +32625,16 @@ void main(){
     }
     const o = others.get(m.o);
     const a2 = m.b[0], p = new V3(a2[0], a2[1], a2[2]);
-    makeNoise2(m.o, p);
+    const gk = o ? o.gunKey | 0 : 0, gi = gunInfo(gk >> 5, gk & 31);
+    if (!gi.silent) makeNoise2(m.o, p);
     if (o && o.alive && p.distanceTo(o.pos) < 4) {
       o.avatar.fire(1);
       fx.muzzle(p, new V3(a2[3], a2[4], a2[5]).normalize(), a2[7], 0.8);
     }
-    sfx.shoot(0.55 * hearVol(p));
+    gunSound(gk >> 5, gk & 31, 0.55 * hearVol(p), gk ? 1.4 : 1);
   }
   function makeBullet(e, origin, d, mult, o = {}) {
-    const st = e.stats;
+    const st = o.st || e.stats;
     const color = st.rainbow ? "#" + new Color().setHSL(Math.random(), 1, 0.6).getHexString() : e.bulletColor;
     const b = spawnBullet({
       owner: e.id,
@@ -30680,7 +32656,12 @@ void main(){
       sticky: o.mini ? 0 : st.sticky,
       mini: !!o.mini,
       dmgMult: mult * (o.dmgMul || 1),
-      st
+      st,
+      from: origin.clone(),
+      blast: o.blast || null,
+      fxMul: o.fxMul ?? 1,
+      hits: 0,
+      bounced: 0
     });
     queueShot(b);
     return b;
@@ -30688,7 +32669,7 @@ void main(){
   function makeMini(b, p, dir, dmgMul = 0.4) {
     const e = entityById(b.owner);
     const fake = e || { id: b.owner, stats: b.st, bulletColor: b.color };
-    makeBullet(fake, p, dir, b.dmgMult, { mini: true, dmgMul, sizeMul: 0.6, speedMul: 0.65, lifeMul: 0.45 });
+    makeBullet(fake, p, dir, b.dmgMult, { st: b.st, mini: true, dmgMul, sizeMul: 0.6, speedMul: 0.65, lifeMul: 0.45 });
   }
   function nearestTarget(p, owner, maxD, ahead) {
     let best = null, bd = maxD;
@@ -30895,6 +32876,7 @@ void main(){
         else fx.sparks(hp, null, b.color, 8);
         if (b.pierce > 0) {
           b.pierce--;
+          b.hits++;
           b.p.copy(next);
         } else {
           if (b.local) impact(b, hp, null, hitEnt);
@@ -30913,6 +32895,7 @@ void main(){
         }
         if (b.bounce > 0) {
           b.bounce--;
+          b.bounced++;
           const n = _n.fromArray(hitN);
           b.v.addScaledVector(n, -2 * b.v.dot(n));
           b.p.copy(hp);
@@ -30938,7 +32921,8 @@ void main(){
   }
   function impact(b, p, n, hitEnt) {
     const st = b.st;
-    if (st.explode > 0) explodeAt(p, st.explode * (b.mini ? 0.55 : 1), st.dmg * 0.85 * b.dmgMult, b.owner, b.color, st.burn, "boom");
+    if (!b.fxMul) return;
+    if (st.explode > 0) explodeAt(p, st.explode * (b.mini ? 0.55 : 1), st.dmg * 0.85 * b.dmgMult * b.fxMul, b.owner, b.color, st.burn, "boom");
     if (!b.mini && st.split > 0) {
       for (let k = 0; k < st.split; k++) {
         const d = randSphere();
@@ -30955,7 +32939,8 @@ void main(){
   }
   function expire(b) {
     const st = b.st;
-    if (st.expireBoom && st.explode > 0) explodeAt(b.p, st.explode, st.dmg * 0.85 * b.dmgMult, b.owner, b.color, st.burn, "boom");
+    if (!b.fxMul) return;
+    if (st.expireBoom && st.explode > 0) explodeAt(b.p, st.explode, st.dmg * 0.85 * b.dmgMult * b.fxMul, b.owner, b.color, st.burn, "boom");
     if (!b.mini && st.cluster > 0) for (let k = 0; k < st.cluster; k++) makeMini(b, b.p, randSphere(), 0.45);
   }
   function condMult(e) {
@@ -30966,27 +32951,55 @@ void main(){
     if (e.sprinting) m += st.sprintDmg;
     if (e.still > 0.4) m += st.stillDmg;
     if (st.momentum) m += st.momentum * Math.min(e.lifeKills || 0, 10);
+    if (st.swapDmg && e.swapBuffT > 0) m += st.swapDmg;
+    if (st.combo && e.comboT > 0) m += st.combo * Math.min(e.comboN, 10);
     return m;
+  }
+  function rateMult(e) {
+    const st = e.stats;
+    return 1 + (e.rushT > 0 ? st.killRage : 0) + (e.onGround ? 0 : st.airRate);
+  }
+  function hitBonus(st, t, dmg, dist, n = 1) {
+    let m = 1;
+    if (st.nearDmg && dist < 10) m += st.nearDmg;
+    if (st.farDmg && dist > 35) m += st.farDmg;
+    if (st.vsBurn && (t.burn || t.flags & 1)) m += st.vsBurn;
+    if (st.vsSlow && (t.slow || t.flags & 2)) m += st.vsSlow;
+    const mh = t.dummy ? 100 : t.stats ? t.stats.maxHp : t.maxHp || 100, hp = t.dummy ? 100 : t.hp || 0;
+    if (st.opener && hp >= mh * 0.97) m += st.opener;
+    return dmg * m + (st.hpDmg ? Math.min(hp, 500) * st.hpDmg * n : 0);
+  }
+  function comboHit(e, blast) {
+    if (blast) {
+      if (blast.counted) return;
+      blast.counted = true;
+    }
+    e.comboN = e.comboT > 0 ? Math.min(10, e.comboN + 1) : 1;
+    e.comboT = 2.5;
   }
   function bulletHitEntity(b, t, point, head) {
     const st = b.st;
     const weak = botById(b.owner) ? botDmg() : 1;
-    let dmg = st.dmg * b.dmgMult * weak, crit = false;
+    let dmg = st.dmg * b.dmgMult * weak * (1 + st.bounceDmg * b.bounced + st.pierceDmg * b.hits), crit = false;
     if (Math.random() < st.crit) {
       dmg *= st.critMult;
       crit = true;
     }
     if (head) dmg *= st.headMult;
+    dmg = hitBonus(st, t, dmg, b.from.distanceTo(point), b.mini ? 0.3 : b.blast ? 1 / b.blast.n : 1);
     const d = b.v.clone().normalize(), kbs = st.kb * (b.mini ? 0.35 : 1) * weak;
-    const kb = [d.x * kbs, Math.abs(kbs) * 0.3 + 1, d.z * kbs];
-    dealDamage(t.id, { dmg, kb, burn: st.burn, frz: st.freeze, from: b.owner, crit, head, how: head ? "head" : "shot", ex: st.execute || void 0 });
+    const kb = [d.x * kbs, Math.abs(kbs) * 0.3 + (st.lift ?? 1), d.z * kbs];
+    dealDamage(t.id, { dmg, kb, burn: st.burn, frz: st.freeze, from: b.owner, crit, head, how: head ? "head" : st.gun === SHOTGUN ? "shotgun" : st.gun === SNIPER ? "sniper" : "shot", ex: st.execute || void 0 });
     if (crit && st.thunder && !b.mini) thunderStrike(t, st.thunder, b.owner);
     const sh = entityById(b.owner);
     if (sh && isLocal(sh) && sh.alive) {
+      comboHit(sh, b.blast);
+      if (st.refund && !b.mini && (st.gun || 0) === sh.gun && sh.reload <= 0 && Math.random() < st.refund / (b.blast ? b.blast.n / 2 : 1)) sh.ammo = Math.min(gst(sh).mag, sh.ammo + 1);
       if (st.adrenaline) sh.adrenT = 2;
       if (st.lifesteal) heal(sh, dmg * st.lifesteal);
-      if (st.hpOnHit) heal(sh, st.hpOnHit);
-      if (st.stamOnHit) sh.stamina = Math.min(sh.stats.stam, sh.stamina + st.stamOnHit);
+      const share = b.blast ? 1 / Math.sqrt(b.blast.n) : 1;
+      if (st.hpOnHit) heal(sh, st.hpOnHit * share);
+      if (st.stamOnHit) sh.stamina = Math.min(sh.stats.stam, sh.stamina + st.stamOnHit * share);
     }
     if (b.owner === me.id) {
       hitmarker(crit || head);
@@ -30994,7 +33007,13 @@ void main(){
       sfx.hit(crit || head);
     }
     fx.sparks(point, null, b.color, 14);
-    if (st.chain > 0 && !b.mini) chainLightning(t, dmg * 0.6, st.chain, b.owner, b.color);
+    if (st.chain > 0 && !b.mini) {
+      if (!b.blast) chainLightning(t, dmg * 0.6, st.chain, b.owner, b.color);
+      else if (!b.blast.zapped) {
+        b.blast.zapped = true;
+        chainLightning(t, dmg * 0.6 * Math.sqrt(b.blast.n), st.chain, b.owner, b.color);
+      }
+    }
   }
   function chainLightning(from, dmg, n, owner, color) {
     const hit = /* @__PURE__ */ new Set([from.id, owner]);
@@ -31049,7 +33068,7 @@ void main(){
       }
       return;
     }
-    let dmg = p.dmg * (1 - st.armor) * (e.knifeOut && st.knifeArmor ? 1 - st.knifeArmor : 1);
+    let dmg = p.dmg * (1 - st.armor) * (e.knifeOut ? 1 - st.knifeArmor : e.gun === SHOTGUN ? 1 - st.sgArmor : 1);
     const raw = dmg;
     if (p.ex && e.hp - dmg > 0 && e.hp - dmg < st.maxHp * p.ex) {
       dmg = e.hp + 1;
@@ -31071,7 +33090,7 @@ void main(){
     }
     if (e.isBot) e.recentDmg = (e.recentDmg || 0) + dmg;
     if (p.kb) {
-      const sc2 = 1 / Math.max(0.6, e.scale);
+      const sc2 = (1 - st.kbRes) / Math.max(0.6, e.scale);
       e.vel.x += p.kb[0] * sc2;
       e.vel.y += p.kb[1] * sc2;
       e.vel.z += p.kb[2] * sc2;
@@ -31092,7 +33111,7 @@ void main(){
   function explodeAt(p, r, dmg, ownerId, color, burn = 0, how = "boom", broadcast = true) {
     fx.explosion(p, r, color);
     sfx.boom(hearVol(p), r);
-    fx.shake = Math.max(fx.shake, clamp2(1 - camera.position.distanceTo(p) / (r * 8 + 10), 0, 1) * 0.9);
+    fx.shake = Math.max(fx.shake, clamp3(1 - camera.position.distanceTo(p) / (r * 8 + 10), 0, 1) * 0.9);
     if (broadcast) net.send({ t: "fx", k: "boom", p: p.toArray().map(r2), r: r2(r), c: color });
     for (const t of targets) {
       const c = center(t);
@@ -31190,7 +33209,7 @@ void main(){
     const pos = new V3().fromArray(msg.p);
     fx.deathBurst(pos, msg.c, msg.sc || 1);
     sfx.death();
-    fx.shake = Math.max(fx.shake, clamp2(1 - camera.position.distanceTo(pos) / 40, 0, 1) * 0.5);
+    fx.shake = Math.max(fx.shake, clamp3(1 - camera.position.distanceTo(pos) / 40, 0, 1) * 0.5);
     addKillfeed(msg);
     const o = others.get(msg.id);
     if (o) {
@@ -31214,11 +33233,9 @@ void main(){
     e.hp = e.stats.maxHp;
     fx.heal(e.pos);
     e.lifeKills = (e.lifeKills || 0) + 1;
-    if (e.stats.killReload) {
-      e.ammo = e.stats.mag;
-      e.reload = 0;
-      e.magShot = 0;
-    }
+    if (e.stats.killReload) refillGuns(e);
+    if (e.stats.killSpeed || e.stats.killRage) e.rushT = 5;
+    if (e.stats.killShield) e.shieldHp = Math.max(e.shieldHp, Math.min(e.stats.shield + e.stats.killShield, e.shieldHp + e.stats.killShield));
     if (e.stats.killHole && msg.p) createHole(new V3().fromArray(msg.p).add(new V3(0, 1, 0)), e.stats.killHole, e.id, true);
     if (e.stats.nova) fireRing(e, 12 * e.stats.nova);
     const picks = (msg.u || 0) > e.upgrades.length ? 2 : 1;
@@ -31227,7 +33244,7 @@ void main(){
       renderChoices();
       sfx.kill();
       if (picks > 1) announce("GIANT SLAYER! +2 PICKS", "#b06bff");
-      else announce(STREAKS[me.streak] || (msg.how === "fell" ? "KNOCKED OFF!" : msg.how === "knife" ? "SLICED!" : msg.how === "head" ? "HEADSHOT KILL" : "ELIMINATED " + msg.n), msg.how === "head" ? "#ffd23f" : "#ff4d6d");
+      else announce(STREAKS[me.streak] || (msg.how === "fell" ? "KNOCKED OFF!" : msg.how === "knife" ? "SLICED!" : msg.how === "shotgun" ? "BLASTED!" : msg.how === "sniper" ? "SNIPED!" : msg.how === "head" ? "HEADSHOT KILL" : "ELIMINATED " + msg.n), msg.how === "head" ? "#ffd23f" : "#ff4d6d");
     } else {
       for (let i = 0; i < picks; i++) {
         const c = rollChoices(3);
@@ -31253,28 +33270,46 @@ void main(){
     noises.push({ id, p: p.clone(), t: now2() });
     if (noises.length > 40) noises.shift();
   }
-  function shoot(e, origin, dir) {
-    const st = e.stats;
-    makeNoise2(e.id, origin);
-    e.magShot++;
+  function shoot(e, origin, dir, free = false) {
+    const st = gst(e), g = st.gun || RIFLE;
+    if (!st.silent) makeNoise2(e.id, origin);
     let mult = condMult(e);
-    if (e.ammo === 1 && st.lastShot) mult *= 1 + st.lastShot;
-    if (e.magShot === 1 && st.firstShot) mult *= 1 + st.firstShot;
-    e.ammo--;
+    if (st.lowAmmo) mult *= 1 + st.lowAmmo * (1 - clamp3(e.ammo / st.mag, 0, 1));
+    if (!free) {
+      e.magShot++;
+      if (e.ammo === 1 && st.lastShot) mult *= 1 + st.lastShot;
+      if (e.magShot === 1 && st.firstShot) mult *= 1 + st.firstShot;
+      e.ammo--;
+    }
     let n = st.pellets;
     if (Math.random() < st.luck) n += 4;
+    const scoped = e === me ? aimK : 0.9;
     const aimF = e === me ? 1 - 0.6 * aimK : 1;
-    const spread = (st.spread + (n > 1 && !st.fan ? 0.012 * Math.sqrt(n - 1) : 0) + (e.sprinting ? 0.01 : 0) + (e.onGround ? 0 : 6e-3)) * aimF;
-    for (let i = 0; i < n; i++) {
-      let d;
-      if (st.fan && n > 1) d = jitter(dir.clone().applyAxisAngle(UP, (i / (n - 1) - 0.5) * Math.min(1.3, 0.13 * (n - 1))), st.spread * 0.5);
-      else d = jitter(dir, i === 0 ? st.spread * aimF : spread);
-      makeBullet(e, origin, d, mult);
+    if (g === SNIPER && st.snCharge && scoped > 0.7) mult *= 1 + st.snCharge;
+    const hip = g === SNIPER ? 0.05 * st.snSteady * (1 - scoped) : 0;
+    const moveSpread = (e.sprinting ? 0.01 : 0) + (e.onGround ? 0 : 6e-3);
+    if (g === SHOTGUN) {
+      const blast = { n }, cone3 = (st.spread + moveSpread) * aimF, every = n > 3 ? 3 : 1, carriers = Math.ceil(n / every);
+      for (let i = 0; i < n; i++) {
+        const a2 = i * 2.399963 + Math.random() * 0.5, r = Math.sqrt((i + 0.5) / n) * cone3 * rand(0.85, 1.15);
+        _sx.crossVectors(dir, Math.abs(dir.y) > 0.95 ? ZAX : UP).normalize();
+        _sy.crossVectors(_sx, dir);
+        const d = dir.clone().addScaledVector(_sx, Math.cos(a2) * r).addScaledVector(_sy, Math.sin(a2) * r).normalize();
+        makeBullet(e, origin, n === 1 ? jitter(dir, cone3) : d, mult, { st, blast, fxMul: i % every ? 0 : n / carriers });
+      }
+    } else {
+      const spread = (st.spread + hip + (n > 1 && !st.fan ? 0.012 * Math.sqrt(n - 1) : 0) + moveSpread) * aimF;
+      for (let i = 0; i < n; i++) {
+        let d;
+        if (st.fan && n > 1) d = jitter(dir.clone().applyAxisAngle(UP, (i / (n - 1) - 0.5) * Math.min(1.3, 0.13 * (n - 1))), st.spread * 0.5);
+        else d = jitter(dir, i === 0 ? (st.spread + hip) * aimF : spread);
+        makeBullet(e, origin, d, mult, { st });
+      }
     }
-    for (let k = 0; k < st.back; k++) makeBullet(e, origin, jitter(dir.clone().negate(), 0.03), mult);
-    e.shotN = (e.shotN || 0) + 1;
-    if (st.bigShot && e.shotN % 5 === 0) {
-      makeBullet(e, origin, dir, mult * (1 + st.bigShot), { sizeMul: 2.6 });
+    for (let k = 0; k < st.back; k++) makeBullet(e, origin, jitter(dir.clone().negate(), 0.03), mult, { st });
+    if (!free) e.shotN = (e.shotN || 0) + 1;
+    if (st.bigShot && !free && e.shotN % 5 === 0) {
+      makeBullet(e, origin, dir, mult * (1 + st.bigShot), { st, sizeMul: 2.6 });
       fx.muzzle(origin, dir, e.bulletColor, 2.2);
     }
     e.revealT = 0.8;
@@ -31283,22 +33318,40 @@ void main(){
       e.vel.addScaledVector(dir, -st.recoil);
       if (dir.y < -0.5) e.onGround = false;
     }
-    const heavy = clamp2(Math.sqrt(st.dmg / 18), 0.8, 2);
-    fx.muzzle(origin, dir, e.bulletColor, Math.min(2, 0.8 + st.size * 0.2));
+    const K = gunInfo(g, st.kind), heavy = g ? clamp3(Math.sqrt(st.dmg * (g === SHOTGUN ? n : 1) / (g === SHOTGUN ? 40 : 45)), 1.2, 2.4) : clamp3(Math.sqrt(st.dmg / 18), 0.8, 2);
+    fx.muzzle(origin, dir, g ? K.c : e.bulletColor, Math.min(g ? 2.6 : 2, (g ? 1.5 : 0.8) + st.size * 0.2));
+    if (g === SHOTGUN && (e === me || hearVol(origin) > 0.3)) fx.smokePuff(origin, 3, 0.15, 0.5, 0.8, 0.5, 1.2);
     e.avatar.fire(heavy);
     if (e === me) {
       vm.fire(heavy);
       ejectCase();
     }
+    const v = e === me ? 0.7 : 0.6 * hearVol(origin);
+    gunSound(g, st.kind, v, heavy);
     if (e === me) {
-      sfx.shoot(0.7, heavy);
-      me.pitch = Math.min(1.45, me.pitch + 4e-3 * heavy);
-      recoilKick = Math.min(1, recoilKick + 0.25);
-    } else sfx.shoot(0.6 * hearVol(origin), heavy);
+      me.pitch = Math.min(1.45, me.pitch + (g ? 0.011 : 4e-3) * heavy);
+      recoilKick = Math.min(1, recoilKick + (g ? 0.6 : 0.25));
+      if (g) fx.shake = Math.min(1, fx.shake + 0.22);
+    }
+    if (!free && st.echo && Math.random() < st.echo) later(() => {
+      if (!e.alive || e.knifeOut || e.swapT > 0 || gst(e) !== st || !inGame) return;
+      shoot(e, muzzlePos(e), e === me ? aimDirFromMuzzle() : dir, true);
+    }, 110);
+  }
+  var _sx = new V3();
+  var _sy = new V3();
+  function gunSound(g, kind, v, heavy) {
+    if (v <= 0.01) return;
+    if (g === SHOTGUN) sfx.shotgun(v, heavy, gunInfo(g, kind).rate > 2.5);
+    else if (g === SNIPER) {
+      if (gunInfo(g, kind).silent) sfx.bow(v);
+      else sfx.sniper(v, heavy);
+    } else sfx.shoot(v, heavy);
   }
   function startReload(e) {
-    if (e.reload > 0 || e.ammo >= e.stats.mag || !e.alive) return;
-    e.reload = e.stats.reload;
+    const st = gst(e);
+    if (e.reload > 0 || e.ammo >= st.mag || !e.alive) return;
+    e.reload = st.reload;
     if (e.stats.reloadNova) fireRing(e, e.stats.reloadNova);
     for (let i = 0; i < e.stats.mine; i++) {
       const a2 = i / Math.max(1, e.stats.mine) * Math.PI * 2;
@@ -31488,9 +33541,9 @@ void main(){
     led.position.y = 0.09;
     g.add(led);
     scene.add(g);
-    const M3 = { id, p: p.clone(), g, led, t: 0, local: false };
-    mines.push(M3);
-    return M3;
+    const M4 = { id, p: p.clone(), g, led, t: 0, local: false };
+    mines.push(M4);
+    return M4;
   }
   function removeMine(id) {
     const i = mines.findIndex((m) => m.id === id);
@@ -31509,27 +33562,27 @@ void main(){
       net.send({ t: "fx", k: "mineX", id: mine[0].id });
     }
     const id = e.id + "-m" + mineSeq++;
-    const M3 = addMineMesh(id, p, e.color);
-    Object.assign(M3, { local: true, owner: e.id, dmg: 50 + e.stats.dmg * 0.6, r: 3.6 + e.stats.explode * 0.8, color: e.color });
+    const M4 = addMineMesh(id, p, e.color);
+    Object.assign(M4, { local: true, owner: e.id, dmg: 50 + e.stats.dmg * 0.6, r: 3.6 + e.stats.explode * 0.8, color: e.color });
     net.send({ t: "fx", k: "mine", id, p: p.toArray().map(r2), c: e.color });
   }
   function updateMines(dt) {
     for (let i = mines.length - 1; i >= 0; i--) {
-      const M3 = mines[i];
-      M3.t += dt;
-      M3.led.visible = M3.t < 1 ? true : Math.sin(M3.t * 8) > 0;
-      if (!M3.local) {
-        if (M3.t > 40) removeMine(M3.id);
+      const M4 = mines[i];
+      M4.t += dt;
+      M4.led.visible = M4.t < 1 ? true : Math.sin(M4.t * 8) > 0;
+      if (!M4.local) {
+        if (M4.t > 40) removeMine(M4.id);
         continue;
       }
-      let boom = M3.t > 40;
-      if (M3.t > 1) {
-        for (const t of targets) if (t.id !== M3.owner && t.pos.distanceTo(M3.p) < 2.2 * (t.scale || 1)) boom = true;
+      let boom = M4.t > 40;
+      if (M4.t > 1) {
+        for (const t of targets) if (t.id !== M4.owner && t.pos.distanceTo(M4.p) < 2.2 * (t.scale || 1)) boom = true;
       }
       if (!boom) continue;
-      removeMine(M3.id);
-      net.send({ t: "fx", k: "mineX", id: M3.id });
-      explodeAt(M3.p.clone().add(new V3(0, 0.5, 0)), M3.r, M3.dmg, M3.owner, M3.color, 0, "boom");
+      removeMine(M4.id);
+      net.send({ t: "fx", k: "mineX", id: M4.id });
+      explodeAt(M4.p.clone().add(new V3(0, 0.5, 0)), M4.r, M4.dmg, M4.owner, M4.color, 0, "boom");
     }
   }
   var fires = [];
@@ -31561,10 +33614,41 @@ void main(){
     e.knifeOut = !e.knifeOut;
     e.swapT = 0.5 * e.stats.knifeSwap;
     e.knifeCd = Math.max(e.knifeCd, e.swapT);
+    e.swapBuffT = 3;
     if (e === me) {
       sfx.swap(e.knifeOut, e.swapT / 2);
       aimToggle = aimHold = false;
     } else sfx.swap(e.knifeOut, e.swapT / 2, hearVol(e.pos) * 0.6);
+  }
+  var KNIFE_SLOT = 3;
+  var hasWeapon = (e, w) => w === KNIFE_SLOT ? e.stats.knife > 0 : w === RIFLE || !!(e.gunSt && e.gunSt[w]);
+  var weaponNow = (e) => e.knifeOut ? KNIFE_SLOT : e.gun;
+  var weapons = (e) => [RIFLE, SHOTGUN, SNIPER, KNIFE_SLOT].filter((w) => hasWeapon(e, w));
+  function selectWeapon(e, w) {
+    if (!e.alive || w < 0 || w > KNIFE_SLOT || !hasWeapon(e, w) || w === weaponNow(e) || e.swapT > 0 || e.gunAway > 0) return;
+    if (w === KNIFE_SLOT || w === e.gun) {
+      toggleKnife(e);
+      return;
+    }
+    e.mags[e.gun] = e.ammo;
+    e.gun = w;
+    e.ammo = e.mags[w];
+    e.reload = 0;
+    e.magShot = e.ammo >= gst(e).mag ? 0 : 1;
+    e.knifeOut = false;
+    e.swapT = 0.5 * e.stats.knifeSwap;
+    e.fireCd = Math.max(e.fireCd > 0.5 ? 0.5 : e.fireCd, e.swapT);
+    e.swapBuffT = 3;
+    sfx.gunSwap(w, e.swapT / 2, e === me ? 1 : hearVol(e.pos) * 0.6);
+    if (e === me) aiming = aimToggle = aimHold = false;
+  }
+  function cycleWeapon(e, dir) {
+    const l = weapons(e);
+    if (l.length > 1) selectWeapon(e, l[(l.indexOf(weaponNow(e)) + dir + l.length) % l.length]);
+  }
+  function cycleGun(e) {
+    const l = weapons(e).filter((w) => w !== KNIFE_SLOT);
+    selectWeapon(e, e.knifeOut ? e.gun : l[(l.indexOf(e.gun) + 1) % l.length]);
   }
   var _r = new V3();
   var SD_SPEED = 62;
@@ -31605,6 +33689,8 @@ void main(){
         dmg *= st.critMult;
         crit = true;
       }
+      dmg = hitBonus(st, t, dmg, dist);
+      if (isLocal(e)) comboHit(e, hitIds);
       const kd = K.spin ? new V3(c.x - c0.x, 0, c.z - c0.z).normalize() : flat;
       const kbs = (22 + st.knife * 0.06) * st.knifeKb * weak * (K.heavy ? 1.35 : 1);
       dealDamage(t.id, { dmg, kb: [kd.x * kbs, 6 + 3 * st.knifeKb, kd.z * kbs], burn: st.burn, frz: st.freeze, from: e.id, crit, how: "knife" });
@@ -31696,7 +33782,7 @@ void main(){
   function startSlashDash(e, fwd, base) {
     const K = KNIVES[e.knifeKind] || KNIVES[0];
     const d = fwd.clone();
-    d.y = clamp2(d.y, -0.2, 0.35);
+    d.y = clamp3(d.y, -0.2, 0.35);
     d.normalize();
     e.sdT = SD_TIME;
     e.sdDir = d;
@@ -31728,6 +33814,8 @@ void main(){
         dmg *= st.critMult;
         crit = true;
       }
+      dmg = hitBonus(st, t, dmg, 1);
+      comboHit(e, e.sdHits);
       dealDamage(t.id, { dmg, kb: [d.x * 14, 9, d.z * 14], burn: st.burn, frz: st.freeze, from: e.id, crit, how: "knife" });
       const leech = (st.lifesteal || 0) + (st.knifeLeech || 0);
       if (isLocal(e) && leech) heal(e, dmg * leech);
@@ -31888,7 +33976,7 @@ void main(){
       fx.landDust(p, 1.8);
       fx.burst(p, K.c, 25, 9, 0.3, 0.5, 8, 1.5);
       fx.light(p, K.c, 14, 0.3, 10);
-      fx.shake = Math.max(fx.shake, clamp2(1 - camera.position.distanceTo(p) / 25, 0, 1) * 0.55);
+      fx.shake = Math.max(fx.shake, clamp3(1 - camera.position.distanceTo(p) / 25, 0, 1) * 0.55);
     }
   }
   function onKnifeFx(m) {
@@ -32041,7 +34129,7 @@ void main(){
   function distToSeg(p, a2, b) {
     const abx = b.x - a2.x, aby = b.y - a2.y, abz = b.z - a2.z;
     const l2 = abx * abx + aby * aby + abz * abz || 1;
-    const t = clamp2(((p.x - a2.x) * abx + (p.y - a2.y) * aby + (p.z - a2.z) * abz) / l2, 0, 1);
+    const t = clamp3(((p.x - a2.x) * abx + (p.y - a2.y) * aby + (p.z - a2.z) * abz) / l2, 0, 1);
     return Math.hypot(p.x - (a2.x + abx * t), p.y - (a2.y + aby * t), p.z - (a2.z + abz * t));
   }
   var _tip = new V3();
@@ -32071,14 +34159,14 @@ void main(){
     if (st.throwN <= 0 || e.throwCd > 0 || e.gunAway > 0 || e.knifeOut || e.swapT > 0 || !e.alive) return;
     const p = muzzlePos(e);
     const v = dir.clone().multiplyScalar(32).add(new V3(0, 5, 0)).add(e.vel.clone().multiplyScalar(0.5));
-    addThrown({ owner: e.id, local: true, p, v, n: st.throwN, st, color: e.color, conf: st.confetti });
-    net.send({ t: "fx", k: "throw", o: e.id, p: p.toArray().map(r2), v: v.toArray().map(r2), c: e.color });
+    addThrown({ owner: e.id, local: true, p, v, n: st.throwN, st, color: e.color, conf: st.confetti, g: heldKey(e) });
+    net.send({ t: "fx", k: "throw", o: e.id, g: heldKey(e), p: p.toArray().map(r2), v: v.toArray().map(r2), c: e.color });
     e.gunAway = 1.3;
     e.throwCd = st.throwCd;
     sfx.throwSnd();
   }
   function addThrown(T) {
-    const g = makeGun(T.color).group;
+    const gk = T.g | 0, g = (gk >> 5 === SHOTGUN || gk >> 5 === SNIPER ? makeGunModel(gk >> 5, gk & 31) : makeGun(T.color)).group;
     g.scale.setScalar(1.6);
     g.position.copy(T.p);
     scene.add(g);
@@ -32159,14 +34247,17 @@ void main(){
       e.reload -= dt;
       if (e.reload <= 0) {
         e.reload = 0;
-        e.ammo = st.mag;
+        e.ammo = gst(e).mag;
         e.magShot = 0;
         if (e === me) sfx.click();
       }
     }
+    e.comboT = Math.max(0, e.comboT - dt);
+    e.rushT = Math.max(0, e.rushT - dt);
+    e.swapBuffT = Math.max(0, e.swapBuffT - dt);
     if (st.regen && e.hp < st.maxHp) heal(e, st.regen * dt);
     e.calm = e.burn ? 0 : (e.calm || 0) + dt;
-    if (e.calm >= 5 && e.hp < st.maxHp) {
+    if (e.calm >= 5 - st.calmFast && e.hp < st.maxHp) {
       e.hp = st.maxHp;
       fx.heal(e.pos);
       if (e === me) sfx.pick(0);
@@ -32240,7 +34331,7 @@ void main(){
     if (keys.KeyA || keys.ArrowLeft) wishVec.sub(r);
     if (wishVec.lengthSq() > 0) wishVec.normalize();
     if (touch.moveId !== null) {
-      const l = Math.hypot(touch.mx, touch.my), m = clamp2((l - 0.15) / 0.6, 0, 1);
+      const l = Math.hypot(touch.mx, touch.my), m = clamp3((l - 0.15) / 0.6, 0, 1);
       if (l > 1e-3) wishVec.addScaledVector(f, -touch.my / l * m).addScaledVector(r, touch.mx / l * m);
       if (wishVec.lengthSq() > 1) wishVec.normalize();
     }
@@ -32271,7 +34362,7 @@ void main(){
           break;
         }
         shoot(me, muzzlePos(me), aimDirFromMuzzle());
-        me.fireCd += 1 / me.stats.rate;
+        me.fireCd += 1 / (gst(me).rate * rateMult(me));
       }
     }
     if (me.ammo <= 0 && me.reload <= 0) startReload(me);
@@ -32295,7 +34386,7 @@ void main(){
     }
     let humans = 1;
     for (const o of others.values()) if (!o.bot) humans++;
-    const want = clamp2(9 - humans, 2, 8);
+    const want = clamp3(9 - humans, 2, 8);
     while (bots.length < want) addBot();
     while (bots.length > want) removeBot(bots.pop());
   }
@@ -32345,7 +34436,7 @@ void main(){
       kills = Math.max(kills, o.kills || 0);
     }
     topUps = ups;
-    botD = clamp2(Math.max(ups / 20, kills / 40), 0, 1);
+    botD = clamp3(Math.max(ups / 20, kills / 40), 0, 1);
   }
   var botDmg = () => 0.6 + 0.5 * botD;
   function botCatchUp(b, dt) {
@@ -32387,7 +34478,7 @@ void main(){
       const la = b.lastAttacker && now2() - b.lastAttacker.t < 6 ? entityById(b.lastAttacker.id) : null;
       b.fleeFrom = la || b.target;
       if (b.knifeOut && b.swapT <= 0) toggleKnife(b);
-      if (b.ammo < b.stats.mag && b.reload <= 0) startReload(b);
+      if (b.ammo < gst(b).mag && b.reload <= 0) startReload(b);
     }
     if (b.fleeT > 0) {
       b.fleeT -= dt;
@@ -32444,7 +34535,7 @@ void main(){
         b.yaw = Math.atan2(-(c.x - b.pos.x), -(c.z - b.pos.z));
         const m = muzzlePos(b);
         shoot(b, m, jitter(c.add(b.aimOff).sub(m).normalize(), 0.06));
-        b.fireCd = 1 / (b.stats.rate * 0.3) + rand(0.2, 0.5);
+        b.fireCd = 1 / (gst(b).rate * 0.3) + rand(0.2, 0.5);
       } else b.yaw = angLerp(b.yaw, Math.atan2(-wx, -wz), 1 - Math.exp(-6 * dt));
       b.pitch *= 0.9;
       if (b.onGround && Math.random() < 0.02) b.wantJump = true;
@@ -32458,7 +34549,11 @@ void main(){
         const want = dist < (bws ? 12 : 8) ? true : dist > (bws ? 18 : 13) ? false : b.knifeOut;
         if (want !== b.knifeOut) toggleKnife(b);
       }
-      const fk = b.knifeOut ? bws && dist < 5 ? 0.3 : 1 : b.stats.knife > 0 && dist < 14 ? 1 : dist > 26 ? 1 : dist < 10 ? -0.7 : 0;
+      if (!b.knifeOut && b.swapT <= 0 && b.gunAway <= 0 && b.reload <= 0) {
+        const g = b.gun, want = hasWeapon(b, SHOTGUN) && dist < (g === SHOTGUN ? 17 : 12) ? SHOTGUN : hasWeapon(b, SNIPER) && dist > (g === SNIPER ? 20 : 28) ? SNIPER : RIFLE;
+        if (want !== g) selectWeapon(b, want);
+      }
+      const fk = b.knifeOut ? bws && dist < 5 ? 0.3 : 1 : b.stats.knife > 0 && dist < 14 ? 1 : dist > 26 ? b.gun === SNIPER ? 0 : 1 : b.gun === SHOTGUN ? dist > 6 ? 0.8 : 0 : dist < 10 ? -0.7 : 0;
       wx = dx / dist * fk + -dz / dist * b.strafe * 0.8;
       wz = dz / dist * fk + dx / dist * b.strafe * 0.8;
       b.aimOff.lerp(b.aimGoal, 1 - Math.exp(-3 * dt));
@@ -32466,9 +34561,9 @@ void main(){
       if (b.react <= 0 && b.fireCd <= 0 && b.reload <= 0 && b.ammo > 0 && b.gunAway <= 0 && !b.knifeOut && b.swapT <= 0) {
         const m = muzzlePos(b);
         const tv = b.target.vel || new V3();
-        const lead = c.clone().addScaledVector(tv, Math.min(0.5, m.distanceTo(c) / b.stats.speed) * rand(0.2, 0.9)).add(b.aimOff);
+        const lead = c.clone().addScaledVector(tv, Math.min(0.5, m.distanceTo(c) / gst(b).speed) * rand(0.2, 0.9)).add(b.aimOff);
         shoot(b, m, jitter(lead.sub(m).normalize(), 0.02));
-        b.fireCd = 1 / (b.stats.rate * (0.38 + 0.27 * botD)) + rand(0.05, 0.3) * (1 - botD * 0.6);
+        b.fireCd = 1 / (gst(b).rate * rateMult(b) * (0.38 + 0.27 * botD)) + rand(0.05, 0.3) * (1 - botD * 0.6);
       }
       if (b.stats.throwN > 0 && Math.random() < 5e-3) throwGun(b, c.clone().sub(muzzlePos(b)).normalize());
       if (b.knifeOut && b.swapT <= 0 && b.knifeCd <= 0 && (center(b).distanceTo(c) < b.stats.knifeRange + 0.5 || bws && dist < 15 && Math.random() < 0.04)) {
@@ -32541,7 +34636,7 @@ void main(){
       g: e.glow || e.color,
       f,
       o: e.stats.orbit,
-      gl: e.look || 0,
+      gl: (e.look || 0) | heldKey(e) << 16,
       bl: e.bodyLook || 0,
       ga: e.gunAway > 0 ? 1 : 0,
       ko: e.knifeOut ? 1 : 0,
@@ -32625,8 +34720,11 @@ void main(){
       o.orbit = m.o;
       o.avatar.setOrbs(m.o);
     }
-    if ((m.gl || 0) !== o.look) {
-      o.look = m.gl || 0;
+    const gl = m.gl | 0, gk = gl >> 16 & 127;
+    o.gunKey = gk >> 5 > SNIPER ? 0 : gk;
+    o.gun = o.gunKey >> 5;
+    if ((gl & 65535) !== o.look) {
+      o.look = gl & 65535;
       o.avatar.setLook(o.look);
     }
     if ((m.cs || 0) !== o.outfit) {
@@ -32710,14 +34808,14 @@ void main(){
         strikeTele(p);
         break;
       case "throw":
-        addThrown({ owner: m.o, local: false, p, v: new V3().fromArray(m.v), color: m.c });
+        addThrown({ owner: m.o, local: false, p, v: new V3().fromArray(m.v), color: m.c, g: m.g });
         break;
     }
   }
   function explodeVisual(p, r, c) {
     fx.explosion(p, r, c);
     sfx.boom(hearVol(p), r);
-    fx.shake = Math.max(fx.shake, clamp2(1 - camera.position.distanceTo(p) / (r * 8 + 10), 0, 1) * 0.9);
+    fx.shake = Math.max(fx.shake, clamp3(1 - camera.position.distanceTo(p) / (r * 8 + 10), 0, 1) * 0.9);
   }
   function onMessage(m) {
     if (!m || !m.t) return;
@@ -32780,7 +34878,7 @@ void main(){
       const sp = Math.hypot(o.pos.x - prev.x, o.pos.z - prev.z) / Math.max(dt, 1e-3);
       o.speed += (sp - o.speed) * Math.min(1, dt * 10);
       if (!o.alive) continue;
-      o.avatar.update(dt, { pos: o.pos, yaw: o.yaw, pitch: o.pitch, speed: o.speed, onGround: !!o.onGround, sprint: !!o.sprint, gunAway: !!o.gunAway, shield: !!o.spawnProt, knifeOut: !!o.knifeOut, kind: o.knifeKind | 0, swap: 0.4 });
+      o.avatar.update(dt, { pos: o.pos, yaw: o.yaw, pitch: o.pitch, speed: o.speed, onGround: !!o.onGround, sprint: !!o.sprint, gunAway: !!o.gunAway, shield: !!o.spawnProt, knifeOut: !!o.knifeOut, kind: o.knifeKind | 0, swap: 0.4, gun: o.gunKey | 0 });
       const cl = !!(o.flags & 8);
       o.avatar.inner.visible = !cl;
       o.avatar.label.visible = !cl;
@@ -32836,7 +34934,7 @@ void main(){
       camera.position.y += (Math.random() - 0.5) * sh * 0.6;
       camera.rotation.z += (Math.random() - 0.5) * sh * 0.05;
     }
-    const fovT = (75 + (me.sprinting ? 13 : 0) + me.dashFov * 12 + (me.slamming ? 10 : 0)) * (1 - 0.55 * aimK);
+    const fovT = (75 + (me.sprinting ? 13 : 0) + me.dashFov * 12 + (me.slamming ? 10 : 0)) * (1 - (me.gun === SNIPER ? 0.8 : me.gun === SHOTGUN ? 0.3 : 0.55) * aimK);
     fovCur += (fovT - fovCur) * (1 - Math.exp(-8 * dt));
     if (Math.abs(camera.fov - fovCur) > 0.01) {
       camera.fov = fovCur;
@@ -32869,15 +34967,19 @@ void main(){
       $("tK").classList.toggle("hidden", !(st.knife > 0));
       $("tK").classList.toggle("cool", me.swapT > 0);
       $("tK").classList.toggle("on", me.knifeOut);
+      $("tG").classList.toggle("hidden", !(st.shotgun > 0 || st.sniper > 0) || me.pending.length > 0);
+      $("tG").classList.toggle("cool", me.swapT > 0);
     }
-    setStyle($("hpFill"), "width", (clamp2(me.hp / st.maxHp, 0, 1) * 100).toFixed(1) + "%");
+    setStyle($("hpFill"), "width", (clamp3(me.hp / st.maxHp, 0, 1) * 100).toFixed(1) + "%");
     setText("hpText", Math.ceil(Math.max(0, me.hp)) + " / " + st.maxHp + (st.shield ? "  +" + Math.ceil(me.shieldHp) + " shield" : ""));
     $("cloakTag").classList.toggle("hidden", !(me.cloaked && me.alive));
-    setStyle($("stFill"), "width", (clamp2(me.stamina / st.stam, 0, 1) * 100).toFixed(1) + "%");
+    setStyle($("stFill"), "width", (clamp3(me.stamina / st.stam, 0, 1) * 100).toFixed(1) + "%");
     $("stBar").classList.toggle("exhausted", me.exhausted);
     setText("ammoNum", me.knifeOut ? "" : me.reload > 0 ? "\xB7\xB7" : String(me.ammo));
-    setText("ammoMax", me.knifeOut ? (KNIVES[me.knifeKind] || KNIVES[0]).n.toUpperCase() : "/ " + (st.mag > 900 ? "\u221E" : st.mag));
-    setStyle($("reloadFill"), "width", me.reload > 0 ? ((1 - me.reload / st.reload) * 100).toFixed(1) + "%" : "0%");
+    const gs = gst(me);
+    setText("ammoMax", me.knifeOut ? (KNIVES[me.knifeKind] || KNIVES[0]).n.toUpperCase() : "/ " + (gs.mag > 900 ? "\u221E" : gs.mag));
+    drawWeapons();
+    setStyle($("reloadFill"), "width", me.reload > 0 ? ((1 - me.reload / gs.reload) * 100).toFixed(1) + "%" : "0%");
     const ab = [];
     if (st.throwN > 0) ab.push(["Q", "gun", me.throwCd / st.throwCd, "Throw gun \xD7" + st.throwN]);
     if (st.dash > 0) ab.push(["E", "rocket", me.dashCd / (2.4 / (1 + (st.dash - 1) * 0.6)), "Dash"]);
@@ -32891,12 +34993,13 @@ void main(){
     }
     ab.forEach((a2, i) => {
       const el = $("abilities").children[i];
-      if (el) el.querySelector(".cd").style.height = (clamp2(a2[2], 0, 1) * 100).toFixed(0) + "%";
+      if (el) el.querySelector(".cd").style.height = (clamp3(a2[2], 0, 1) * 100).toFixed(0) + "%";
     });
-    const gap = 7 + st.spread * 260 + recoilKick * 10 + (me.sprinting ? 6 : 0) + Math.min(14, (st.pellets - 1) * 1.5);
+    const gap = 7 + gs.spread * 260 + recoilKick * 10 + (me.sprinting ? 6 : 0) + (me.gun === SNIPER ? 13 * st.snSteady : 0) + (me.gun === SHOTGUN ? 4 : Math.min(14, (st.pellets - 1) * 1.5));
     setStyle($("crosshair"), "--gap", gap.toFixed(1) + "px");
     setStyle($("crosshair"), "opacity", aimK > 0.6 || me.emote >= 0 ? "0" : "1");
     $("scope").classList.toggle("on", aimK > 0.6);
+    $("scope").classList.toggle("sniper", me.gun === SNIPER);
     setStyle($("crosshair"), "display", me.alive ? "block" : "none");
     let players = 1;
     for (const o of others.values()) if (!o.bot) players++;
@@ -32906,12 +35009,24 @@ void main(){
     setText("kd", me.kills + " K \xB7 " + me.deaths + " D");
     damageFlash = Math.max(0, damageFlash - dt * 1.6);
     speedFx += ((me.sprinting && me.alive ? 1 : 0) + me.dashFov - speedFx) * (1 - Math.exp(-6 * dt));
-    finalPass.uniforms.uSpeed.value = clamp2(speedFx, 0, 1.3);
+    finalPass.uniforms.uSpeed.value = clamp3(speedFx, 0, 1.3);
     finalPass.uniforms.uDamage.value = damageFlash;
     finalPass.uniforms.uLow.value = me.alive && me.hp < st.maxHp * 0.3 ? 1 : 0;
     finalPass.uniforms.uCA.value = 15e-4 + damageFlash * 0.012;
     dmgDirT -= dt;
     $("dmgDir").style.opacity = Math.max(0, dmgDirT).toFixed(2);
+  }
+  function drawWeapons() {
+    const l = weapons(me), now0 = weaponNow(me);
+    const key = l.map((w) => w + ":" + (w === KNIFE_SLOT ? me.knifeKind : me.gunKinds[w])).join() + "|" + now0;
+    if (hudCache.weapons !== key) {
+      hudCache.weapons = key;
+      $("weapons").innerHTML = l.length < 2 ? "" : l.map((w) => {
+        const K = w === KNIFE_SLOT ? KNIVES[me.knifeKind] || KNIVES[0] : gunInfo(w, me.gunKinds[w]);
+        return `<div class="wp${w === now0 ? " on" : ""}" style="--wc:${K.c}"><kbd>${w + 1}</kbd>${SVG[["gun", "shotgun", "sniper", "knife"][w]]}<span>${esc(K.n)}</span></div>`;
+      }).join("");
+      if (touchMode) $("tG").innerHTML = SVG[["gun", "shotgun", "sniper"][me.gun]];
+    }
   }
   var dmgDirT = 0;
   function showDamageDir(src) {
@@ -32966,6 +35081,8 @@ void main(){
     zap: '<svg viewBox="0 0 100 100"><path d="M58 4 22 56h24l-8 40 40-56H54l10-36z" fill="currentColor"/></svg>'
   };
   SVG.knife = '<svg viewBox="0 0 100 100"><path d="M18 82 70 22q14-12 18-8-2 16-12 26L30 90z" fill="currentColor"/><path d="M10 76l16 16-6 6-16-16z" fill="currentColor"/></svg>';
+  SVG.shotgun = '<svg viewBox="0 0 100 100"><path d="M4 44h62v7H4zM4 53h62v7H4z" fill="currentColor"/><path d="M58 42h18l20 16v18l-24-14H58z" fill="currentColor"/><path d="M28 60h24v8H28z" fill="currentColor"/></svg>';
+  SVG.sniper = '<svg viewBox="0 0 100 100"><path d="M2 50h58v5H2z" fill="currentColor"/><path d="M46 46h26l24 8v18l-24-10H46z" fill="currentColor"/><rect x="42" y="32" width="32" height="8" rx="3" fill="currentColor"/><path d="M50 40h4v6h-4zM63 40h4v6h-4zM22 55l-6 18h4l6-18z" fill="currentColor"/></svg>';
   SVG.shot = SVG.gun;
   SVG.orb = SVG.zap;
   SVG.thorns = SVG.boom;
@@ -32999,10 +35116,14 @@ void main(){
   function showDeath(msg, lost) {
     deathPos = new V3().fromArray(msg.p);
     const d = $("death");
-    const by = msg.killer ? `<div class="by">eliminated by <b style="color:${esc(msg.kc)}">${esc(msg.kn)}</b>${msg.how === "fell" ? " (knocked off the roof)" : msg.how === "head" ? " (headshot)" : msg.how === "knife" ? " (knifed)" : ""}</div>` : `<div class="by">${msg.how === "burn" ? "you burned to a crisp" : "you fell off the roof"}</div>`;
+    const by = msg.killer ? `<div class="by">eliminated by <b style="color:${esc(msg.kc)}">${esc(msg.kn)}</b>${msg.how === "fell" ? " (knocked off the roof)" : msg.how === "head" ? " (headshot)" : { knife: " (knifed)", shotgun: " (shotgun)", sniper: " (sniped)" }[msg.how] || ""}</div>` : `<div class="by">${msg.how === "burn" ? "you burned to a crisp" : "you fell off the roof"}</div>`;
     const icons = lost.slice(0, 18).map((id) => `<img src="${iconURL(UPGRADES[id].icon, UPGRADES[id].rarity, 64)}">`).join("");
     d.innerHTML = `<h1>ELIMINATED</h1>${by}<div class="lost">${lost.length ? `<span>${lost.length} upgrade${lost.length > 1 ? "s" : ""} lost</span><div class="icons">${icons}</div>` : ""}</div><div class="resp">respawning in <b id="deathTimer">5</b></div>`;
     d.classList.remove("hidden");
+  }
+  function newWeapon(u) {
+    const w = [["shotgun", "SHOTGUN"], ["sniper", "SNIPER"], ["knife", "KNIFE"]].filter(([k]) => !(me.stats[k] > 0) && u.mods.some((x) => x[0] === k && x[2] > 0)).map((x) => x[1]);
+    return w.length ? `<div class="nw">NEW: ${w.join(" + ")}</div>` : "";
   }
   function renderChoices() {
     const c = $("choices");
@@ -33014,7 +35135,7 @@ void main(){
     const ids = me.pending[0];
     c.innerHTML = `<div class="ctitle">CHOOSE AN UPGRADE ${me.pending.length > 1 ? `<span>+${me.pending.length - 1} more</span>` : ""}</div><div class="cards">` + ids.map((id, i) => {
       const u = UPGRADES[id], R = RARITY[u.rarity];
-      return `<div class="card r-${u.rarity}" style="--rc:${R.color}" data-i="${i}"><div class="key">${i + 1}</div><img src="${iconURL(u.icon, u.rarity, 128)}"><div class="rar">${R.name}</div><div class="nm">${esc(u.name)}</div><div class="ds">${esc(u.desc)}</div></div>`;
+      return `<div class="card r-${u.rarity}" style="--rc:${R.color}" data-i="${i}"><div class="key">${i + 1}</div><img src="${iconURL(u.icon, u.rarity, 128)}"><div class="rar">${R.name}</div>${newWeapon(u)}<div class="nm">${esc(u.name)}</div><div class="ds">${esc(u.desc)}</div></div>`;
     }).join("") + "</div>";
     c.classList.add("show");
     c.querySelectorAll(".card").forEach((el) => el.addEventListener("click", () => pickUpgrade(+el.dataset.i)));
@@ -33025,9 +35146,12 @@ void main(){
     if (id === void 0) return;
     me.pending.shift();
     me.upgrades.push(id);
+    const had = me.gunSt || [];
     applyStats(me);
+    const gotGun = [SHOTGUN, SNIPER].filter((g) => me.gunSt[g] && !had[g]).map((g) => gunInfo(g, me.gunKinds[g]).n).join(" and a ");
     const u = UPGRADES[id], R = RARITY[u.rarity];
     sfx.pick(R.idx);
+    if (gotGun) addChatLine("", "#ffd23f", `You got a ${gotGun}! ${touchMode ? "Tap the gun button" : "Mouse wheel, X or 1-4"} to switch weapons`);
     fx.burst(center(me), R.color, 40 + R.idx * 20, 6, 0.3, 0.8, -3, 2);
     fx.ring(me.pos.clone().add(new V3(0, 0.1, 0)), R.color, 0.3, 4 + R.idx, 0.6);
     if (R.idx >= 3) {
@@ -33056,7 +35180,7 @@ void main(){
   var mm = $("minimap");
   var mg = mm.getContext("2d");
   function drawMinimap() {
-    const W2 = mm.width, S2 = 0.75;
+    const W2 = mm.width, S3 = 0.75;
     mg.clearRect(0, 0, W2, W2);
     mg.save();
     mg.beginPath();
@@ -33066,7 +35190,7 @@ void main(){
     mg.fillRect(0, 0, W2, W2);
     mg.translate(W2 / 2, W2 / 2);
     mg.rotate(me.yaw);
-    mg.scale(S2, S2);
+    mg.scale(S3, S3);
     mg.translate(-me.pos.x, -me.pos.z);
     for (const R of world.roofs) {
       mg.fillStyle = "rgba(150,130,210,.45)";
@@ -33193,35 +35317,34 @@ void main(){
   }
   var onPad = (pad) => me.alive && Math.hypot(me.pos.x - pad.p.x, me.pos.z - pad.p.z) < pad.r && Math.abs(me.pos.y - pad.p.y) < 1;
   function tutTick(dt) {
-    const T = tut, M3 = T.map;
+    const T = tut, M4 = T.map;
     T.padCd -= dt;
     const pulse = 1.4 + Math.sin(performance.now() * 5e-3) * 0.5;
-    for (const p of [M3.upPad, M3.resetPad, M3.duelPad]) p.mesh.material.color.setScalar(pulse);
+    for (const p of [M4.upPad, M4.resetPad, M4.duelPad]) p.mesh.material.color.setScalar(pulse);
     if (!me.alive) return;
     if (!T.duel) {
       if (me.onGround) {
-        for (const P3 of M3.checkpoints) if (me.pos.x > P3.x0 && me.pos.x < P3.x1 && me.pos.z > P3.z0 && me.pos.z < P3.z1 && me.pos.y > P3.y - 0.5) T.cp = P3;
+        for (const P3 of M4.checkpoints) if (me.pos.x > P3.x0 && me.pos.x < P3.x1 && me.pos.z > P3.z0 && me.pos.z < P3.z1 && me.pos.y > P3.y - 0.5) T.cp = P3;
       }
-      if (onPad(M3.upPad) && !me.pending.length && T.padCd <= 0) {
+      if (onPad(M4.upPad) && !me.pending.length && T.padCd <= 0) {
         me.pending.push(rollChoices(5));
         renderChoices();
         sfx.pick(1);
         T.padCd = 0.5;
       }
-      if (onPad(M3.resetPad) && T.padCd <= 0 && (me.upgrades.length || me.pending.length)) {
+      if (onPad(M4.resetPad) && T.padCd <= 0 && (me.upgrades.length || me.pending.length)) {
         me.upgrades = [];
         me.pending = [];
         applyStats(me);
         me.hp = me.stats.maxHp;
-        me.ammo = me.stats.mag;
-        me.reload = 0;
+        refillGuns(me);
         if (me.knifeOut) toggleKnife(me);
         renderOwned();
         renderChoices();
         announce("UPGRADES RESET", "#94a3b8");
         T.padCd = 1.5;
       }
-      if (onPad(M3.duelPad) && T.padCd <= 0) startDuel();
+      if (onPad(M4.duelPad) && T.padCd <= 0) startDuel();
       return;
     }
     const D = T.duel;
@@ -33236,21 +35359,20 @@ void main(){
       }
       applyStats(b);
       b.hp = b.stats.maxHp;
-      b.ammo = b.stats.mag;
+      refillGuns(b);
       b.shieldHp = b.stats.shield;
       b.skill = 0.55;
-      b.pos.copy(M3.duelBot);
+      b.pos.copy(M4.duelBot);
       b.vel.set(0, 0, 0);
       b.yaw = Math.PI / 2;
       b.spawnProt = 3.2;
       b.aware.set(me.id, now2() + 1e6);
-      me.pos.copy(M3.duelMe);
+      me.pos.copy(M4.duelMe);
       me.vel.set(0, 0, 0);
       me.yaw = -Math.PI / 2;
       me.pitch = 0;
       me.hp = me.stats.maxHp;
-      me.ammo = me.stats.mag;
-      me.reload = 0;
+      refillGuns(me);
       me.shieldHp = me.stats.shield;
       me.spawnProt = 3.2;
       fx.spawnBeam(me.pos, me.color);
@@ -33405,7 +35527,7 @@ void main(){
       if (d.statT <= 0) {
         d.statT = 0.2;
         if (d.hits.length) {
-          const span = clamp2(t - Math.max(d.streak0, t - 3), 1, 3);
+          const span = clamp3(t - Math.max(d.streak0, t - 3), 1, 3);
           let dm = 0, kb = 0;
           for (const h of d.hits) {
             dm += h.dmg;
@@ -33537,7 +35659,7 @@ void main(){
   function frame(t) {
     requestAnimationFrame(frame);
     const rawMs = t - last;
-    const dt = clamp2(rawMs / 1e3, 0, 0.05) * (window.__ts ?? 1);
+    const dt = clamp3(rawMs / 1e3, 0, 0.05) * (window.__ts ?? 1);
     last = t;
     if (inGame) adaptResolution(rawMs, dt);
     targets = [];
@@ -33562,13 +35684,13 @@ void main(){
         e.avatar.label.visible = !e.cloaked;
       } else e.avatar.inner.visible = e.emote >= 0;
       e.avatar.setEmote(e.emote);
-      e.avatar.update(dt, { pos: e.pos, yaw: e.yaw, pitch: e.pitch, speed: e.moveSpeed, onGround: e.onGround, sprint: e.sprinting, gunAway: e.gunAway > 0, shield: e.spawnProt > 0, knifeOut: e.knifeOut, kind: e.knifeKind, swap: 0.5 * e.stats.knifeSwap });
+      e.avatar.update(dt, { pos: e.pos, yaw: e.yaw, pitch: e.pitch, speed: e.moveSpeed, onGround: e.onGround, sprint: e.sprinting, gunAway: e.gunAway > 0, shield: e.spawnProt > 0, knifeOut: e.knifeOut, kind: e.knifeKind, swap: 0.5 * e.stats.knifeSwap, gun: heldKey(e) });
       orbDamage(e);
     }
     if (tut) updateDummies(dt);
     updateCamera(dt);
     camera.updateMatrixWorld();
-    vm.update(dt, { camera, sunDir: SUN_DIR, speed: me.moveSpeed, onGround: me.onGround, sprint: me.sprinting, gunAway: me.gunAway > 0, reloading: me.reload > 0, aim: aimK, visible: inGame && me.alive && me.emote < 0, knifeOut: me.knifeOut, kind: me.knifeKind, swap: 0.5 * me.stats.knifeSwap });
+    vm.update(dt, { camera, sunDir: SUN_DIR, speed: me.moveSpeed, onGround: me.onGround, sprint: me.sprinting, gunAway: me.gunAway > 0, reloading: me.reload > 0, aim: aimK, visible: inGame && me.alive && me.emote < 0, knifeOut: me.knifeOut, kind: me.knifeKind, swap: 0.5 * me.stats.knifeSwap, gun: heldKey(me), scoped: me.gun === SNIPER });
     if (inGame) {
       knifeAuras(dt);
       knifeTrails();
@@ -33628,7 +35750,7 @@ void main(){
     if (e === me) vm.setLook(m);
   }, setBodyLook: (e, m) => e.avatar.setBodyLook(m), setAim: (v) => {
     aiming = v;
-  }, fire: () => shoot(me, muzzlePos(me), aimDirFromMuzzle()), holeMesh, caseMesh, vm, me, bots, others, bullets, shoot, onKill, pickUpgrade, applyStats, explodeAt, throwGun, killEntity, UPGRADES, toggleKnife, knifeSwipe, thrown, holes, fires, waves, roundTimers, fx, mines, receiveHit, startReload, world, startEmote, sendChat, get tut() {
+  }, fire: () => shoot(me, muzzlePos(me), aimDirFromMuzzle()), holeMesh, caseMesh, vm, me, bots, others, bullets, shoot, onKill, pickUpgrade, applyStats, explodeAt, throwGun, killEntity, UPGRADES, toggleKnife, selectWeapon, cycleWeapon, gst, renderChoices, refillGuns, rollChoices, knifeSwipe, thrown, holes, fires, waves, roundTimers, fx, mines, receiveHit, startReload, world, startEmote, sendChat, get tut() {
     return tut;
   } };
   var profileHere = typeof loadedProfile.then !== "function";
@@ -33716,11 +35838,13 @@ void main(){
     EMOTES,
     emoteCam,
     applyStats,
+    refillGuns,
     spawnEntity,
     addBot,
     removeBot,
     startEmote,
     toggleKnife,
+    selectWeapon,
     pickUpgrade,
     renderChoices,
     renderOwned,

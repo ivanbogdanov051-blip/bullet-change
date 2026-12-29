@@ -63,7 +63,7 @@
   let last = performance.now(), raf = 0, running = false;
   function tick(now) {
     raf = requestAnimationFrame(tick);
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; // (a late first frame can carry a time before 'last')
     spawnT -= dt;
     const rate = calm ? 2.5 : 10;
     while (spawnT <= 0) { spawnT += rnd(0.3, 1.7) / rate; if (bullets.length < 45) fire(); }

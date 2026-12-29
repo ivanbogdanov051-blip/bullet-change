@@ -1,8 +1,10 @@
 // ============================================================
-//  UPGRADES — 1140 gun / body modifications with rarities
+//  UPGRADES — 2240 gun / body modifications with rarities (packs 1-9 here, pack 10 in upgrades2.js)
 //  Format: [name, rarity, icon, description, mods]
 //  mods: "stat*mult stat+add stat=value" (applied in pick order)
 // ============================================================
+
+import { ROWS2, describe } from './upgrades2.js';
 
 export const RARITY = {
   c: { key: 'c', name: 'Common',    color: '#c9d4e3', w: 52,  idx: 0 },
@@ -31,6 +33,12 @@ export const BASE = {
   // pack 8 mechanics
   mine: 0, shield: 0, dodge: 0, reflect: 0, momentum: 0, adrenaline: 0, stomp: 0, jumpBoom: 0, dashHit: 0,
   coldAura: 0, fireTrail: 0, bigShot: 0, execute: 0, thunder: 0, cloak: 0, killReload: 0, killHole: 0, strike: 0, extraLife: 0,
+  // pack 10: shotguns and snipers (0 = you don't have one), see guns.js
+  shotgun: 0, sgRate: 1, sgReload: 1, sgMag: 0, sgPellets: 0, sgSpread: 1, sgKb: 1, sgRange: 1, sgSpd: 1, sgArmor: 0, sgLeech: 0,
+  sniper: 0, snRate: 1, snReload: 1, snMag: 0, snHead: 1, snPierce: 0, snSpeed: 1, snCrit: 0, snSpd: 1, snLeech: 0, snSteady: 1, snCharge: 0,
+  // pack 10 mechanics
+  combo: 0, bounceDmg: 0, pierceDmg: 0, vsBurn: 0, vsSlow: 0, hpDmg: 0, nearDmg: 0, farDmg: 0, killSpeed: 0, killRage: 0, killShield: 0,
+  echo: 0, refund: 0, opener: 0, lowAmmo: 0, swapDmg: 0, kbRes: 0, calmFast: 0, airRate: 0,
 };
 
 const RAW = [
@@ -1367,9 +1375,14 @@ function parseMods(str) {
   });
 }
 
+// (ids are positions in this list: new packs go at the end)
 export const UPGRADES = RAW.map((r, i) => ({
   id: i, name: r[0], rarity: r[1], icon: r[2], desc: r[3], mods: parseMods(r[4]),
 }));
+for (const r of ROWS2) {
+  const mods = parseMods(r[4]);
+  UPGRADES.push({ id: UPGRADES.length, name: r[0], rarity: r[1], icon: r[2], desc: describe(mods) + (r[3] ? '. ' + r[3] : ''), mods });
+}
 
 export function computeStats(ids) {
   const s = { ...BASE };
@@ -1408,17 +1421,21 @@ export function computeStats(ids) {
   s.knifeRange = Math.min(s.knifeRange, 6);
   s.knifeArmor = Math.min(s.knifeArmor, 0.6); s.knifeCrit = Math.min(s.knifeCrit, 0.8); s.knifeLeech = Math.min(s.knifeLeech, 0.8);
   s.waveSize = Math.min(s.waveSize, 3); s.waveSpeed = Math.min(s.waveSpeed, 3);
+  s.sgArmor = Math.min(s.sgArmor, 0.6); s.kbRes = Math.min(Math.max(s.kbRes, -1), 0.9); s.calmFast = Math.min(s.calmFast, 4);
+  s.echo = Math.min(s.echo, 0.9); s.refund = Math.min(s.refund, 0.9); s.hpDmg = Math.min(s.hpDmg, 0.25); s.lowAmmo = Math.min(s.lowAmmo, 4);
   return s;
 }
 
 const BY_RARITY = {};
 for (const u of UPGRADES) (BY_RARITY[u.rarity] ||= []).push(u);
-// knife upgrades are a tiny slice of the pool, so each card slot has its own
-// chance to draw from the knife upgrades of the rolled rarity
+// knife, shotgun and sniper upgrades are a small slice of the pool, so each card slot has its own
+// chance to draw from them (of the rolled rarity)
 export const isKnifeUpgrade = (u) => u.icon === 'knife' || u.mods.some((m) => m[0].startsWith('knife'));
-const KNIFE_BY_RARITY = {};
-for (const u of UPGRADES) if (isKnifeUpgrade(u)) (KNIFE_BY_RARITY[u.rarity] ||= []).push(u);
-const KNIFE_CHANCE = 0.25;
+export const isShotgunUpgrade = (u) => u.mods.some((m) => m[0] === 'shotgun');
+export const isSniperUpgrade = (u) => u.mods.some((m) => m[0] === 'sniper');
+const group = (test) => { const o = {}; for (const u of UPGRADES) if (test(u)) (o[u.rarity] ||= []).push(u); return o; };
+const KNIFE_BY_RARITY = group(isKnifeUpgrade), SHOTGUN_BY_RARITY = group(isShotgunUpgrade), SNIPER_BY_RARITY = group(isSniperUpgrade);
+const KNIFE_CHANCE = 0.22, SHOTGUN_CHANCE = 0.12, SNIPER_CHANCE = 0.12;
 
 // boost > 1 shifts weights toward rarer upgrades (kill streaks)
 export function rollChoices(n = 3, boost = 1) {
@@ -1430,8 +1447,8 @@ export function rollChoices(n = 3, boost = 1) {
     let x = Math.random() * total, ri = 0;
     while (x > ws[ri]) { x -= ws[ri]; ri++; }
     const rk = RARITY_ORDER[Math.min(ri, 5)];
-    const kp = KNIFE_BY_RARITY[rk];
-    const pool = kp && Math.random() < KNIFE_CHANCE ? kp : BY_RARITY[rk];
+    const w = Math.random(), a = KNIFE_CHANCE, b = a + SHOTGUN_CHANCE, c = b + SNIPER_CHANCE;
+    const pool = (w < a ? KNIFE_BY_RARITY : w < b ? SHOTGUN_BY_RARITY : w < c ? SNIPER_BY_RARITY : BY_RARITY)[rk] || BY_RARITY[rk];
     const u = pool[(Math.random() * pool.length) | 0];
     if (!picks.includes(u.id)) picks.push(u.id);
   }

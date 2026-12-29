@@ -6,6 +6,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { applyOutfit, gloveColor, shirtColor } from './cosmetics.js';
 import { makeKnifeModel, animateKnife, GRIPS, KNIVES } from './knives.js';
+import { makeGunModel } from './guns.js';
 import { poseEmote } from './emotes.js';
 
 const geoCache = {};
@@ -166,6 +167,52 @@ export function setGunLook(gun, mask) {
   gun.meshes.steel.material = gold ? xm.goldDark : gunSteel;
   gun.muzzle.position.z = (mask >> 2) & 1 ? -1.5 : -1.08; // suppressor pushes the muzzle forward
 }
+// Shotguns and snipers wear the parts that fit their barrel: fire vents, ice, tesla rings, antenna and void core
+const ALT_PARTS = [5, 6, 8, 9];
+function setAltLook(gun, mask) {
+  if (gun.look === mask) return;
+  gun.look = mask;
+  for (const i of ALT_PARTS) {
+    const want = (mask >> i) & 1;
+    if (want && !gun.extras[i]) { const grp = new THREE.Group(); GUN_PARTS[i]().forEach((m) => grp.add(m)); gun.group.add(grp); gun.extras[i] = grp; }
+    if (gun.extras[i]) gun.extras[i].visible = !!want;
+  }
+}
+// ------------------------------------------------------------
+//  WHICH GUN IS IN THE HANDS — rifle, shotgun or sniper. The holder keeps one group (o.gun) that moves with the
+//  hands; the models live inside it and only the held one is visible. key = gun * 32 + kind (0 = the rifle).
+// ------------------------------------------------------------
+export const gunKey = (g, kind) => (g ? g * 32 + kind : 0);
+function initGuns(o, rifle) {
+  o.gun = new THREE.Group(); o.gun.add(rifle.group);
+  o.gunObj = rifle; o.models = { 0: rifle }; o.held = rifle; o.heldKey = 0; o.gunSwap = 0; o.pumpT = 0; o.lookMask = 0;
+}
+function showGun(o, key) {
+  if (key === o.heldKey) return;
+  o.held.group.visible = false;
+  const m = o.models[key] || (o.models[key] = makeGunModel(key >> 5, key & 31));
+  if (!m.group.parent) o.gun.add(m.group);
+  m.group.visible = true;
+  if (key) setAltLook(m, o.lookMask);
+  o.held = m; o.heldKey = key; o.muzzle = m.muzzle; o.pumpT = 0;
+}
+// lowers the old gun, changes the model at the bottom, raises the new one; returns 0 (up) .. 1 (down)
+function gunSwapAnim(o, dt, key, stowed, swap) {
+  const sp = dt / Math.max(0.06, (swap || 0.5) * 0.45);
+  if (key !== o.heldKey) {
+    o.gunSwap = stowed ? 1 : Math.min(1, o.gunSwap + sp);
+    if (o.gunSwap >= 1) { showGun(o, key); if (stowed) o.gunSwap = 0; }
+  } else o.gunSwap = Math.max(0, o.gunSwap - sp);
+  // pump / bolt: slides back and forward a moment after the shot
+  if (o.held.pump) {
+    if (o.pumpT > 0) o.pumpT = Math.max(0, o.pumpT - dt);
+    const p = 1 - o.pumpT / PUMP_T, k = o.pumpT > 0 && p > 0.35 ? Math.sin(((p - 0.35) / 0.65) * Math.PI) : 0;
+    o.held.pump.position.z = 0.13 * k; o.rack = k;
+  } else o.rack = 0;
+  return smooth(o.gunSwap);
+}
+const PUMP_T = 0.5;
+function setLookOn(o, mask) { o.lookMask = mask; setGunLook(o.gunObj, mask); if (o.heldKey) setAltLook(o.held, mask); }
 
 // ------------------------------------------------------------
 //  BODY LOOKS — upgrades also dress up the player (wings, horns, crown...).
@@ -383,7 +430,7 @@ export class ViewModel {
     this.handMat = new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.8, metalness: 0.05 });
     this.cuffMat = new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.85 });
     const gun = makeGun(color);
-    this.gun = gun.group; this.muzzle = gun.muzzle; this.glow = gun.glow; this.gunObj = gun;
+    initGuns(this, gun); this.muzzle = gun.muzzle; this.glow = gun.glow;
     this.hold.add(this.gun);
     // hands on the grip and the foregrip, arms coming in from below the screen
     const rHand = new THREE.Vector3(0.02, -0.2, 0.05), lHand = new THREE.Vector3(-0.03, -0.17, -0.44);
@@ -430,7 +477,7 @@ export class ViewModel {
     if (!this.shirt) this.bodyMat.color.set(color).lerp(new THREE.Color('#3a3d42'), 0.6);
   }
   setGlow(color) { this.glow.color.set(color).multiplyScalar(3); }
-  setLook(mask) { setGunLook(this.gunObj, mask); }
+  setLook(mask) { setLookOn(this, mask); }
   swipe(dir = 1) { this.swipeT = SWIPE_T; this.swipeDir = dir; }
   setKnifeKind(k) { setKnifeKindOn(this, k); }
   // world position of the knife tip (for particles), null while it is away
@@ -444,7 +491,7 @@ export class ViewModel {
     this.bodyMat.color.set(sc || this.color); if (!sc) this.bodyMat.color.lerp(new THREE.Color('#3a3d42'), 0.6);
     this.shirt = sc;
   }
-  fire(strength = 1) { this.kick = Math.min(0.35, this.kick + 0.12 * strength); }
+  fire(strength = 1) { this.kick = Math.min(0.42, this.kick + 0.12 * strength); this.pumpT = PUMP_T; }
   look(dx, dy) { this.swayV.x += dx; this.swayV.y += dy; }
   land(v) { this.dip = Math.min(0.12, this.dip + v * 0.004); }
   // s: { camera, sunDir, speed, onGround, sprint, gunAway, reloading }
@@ -482,11 +529,16 @@ export class ViewModel {
     );
     // knife mode: the rifle swings up over the shoulder onto your back, then both hands bring the knife up
     const K = knifeAnim(this, dt, s);
+    // another gun: this one drops out of view, the new one comes up
+    const G1 = gunSwapAnim(this, dt, s.gun | 0, K.a > 0.97, s.swap);
+    h.position.y -= G1 * 0.6; h.rotation.x -= G1 * 0.9; h.rotation.z += G1 * 0.35;
+    if (this.rack) { h.rotation.z += this.rack * 0.1; h.rotation.x += this.rack * 0.05; }
+    // (zoomed in with a sniper your eye is at the scope: the gun itself is out of the picture, see h.visible)
     if (K.a > 0) {
       h.position.x += K.a * 0.3; h.position.y += Math.sin(K.a * Math.PI) * 0.2 + K.a * 0.1; h.position.z += K.a * 0.8;
       h.rotation.x += K.a * 1.3; h.rotation.z -= K.a * 0.6;
     }
-    h.visible = K.a < 0.97;
+    h.visible = K.a < 0.97 && !(s.scoped && a > 0.85);
     const r = this.krig;
     r.visible = K.k > 0.01;
     for (const H of this.kHands) H.arm.visible = r.visible;
@@ -604,7 +656,7 @@ export class Avatar {
     // upper (arms + gun) pivots at shoulder height with aim pitch
     this.upper = new THREE.Group(); this.upper.position.y = 1.25; I.add(this.upper);
     const gun = makeGun(color);
-    this.gun = gun.group; this.muzzle = gun.muzzle; this.gunGlow = gun.glow; this.gunObj = gun;
+    initGuns(this, gun); this.muzzle = gun.muzzle; this.gunGlow = gun.glow;
     this.gunBase = new THREE.Vector3(0.2, -0.12, -0.38);
     this.gun.position.copy(this.gunBase);
     this.gun.rotation.order = 'ZYX';
@@ -691,7 +743,7 @@ export class Avatar {
     if (this.capeMat) this.capeMat.color.set(color).multiplyScalar(0.38);
   }
   setGlow(color) { this.gunGlow.color.set(color).multiplyScalar(3); }
-  setLook(mask) { setGunLook(this.gunObj, mask); }
+  setLook(mask) { setLookOn(this, mask); }
   setBodyLook(mask) { setBodyLook(this, mask); }
   setOutfit(code) { applyOutfit(this, code); }
   swipe(dir = 1) { this.swipeT = SWIPE_T; this.swipeDir = dir; }
@@ -732,7 +784,7 @@ export class Avatar {
     for (const o of this.orbs) out.push(o.getWorldPosition(new THREE.Vector3()));
     return out;
   }
-  fire(strength = 1) { this.kick = Math.min(0.25, this.kick + 0.09 * strength); }
+  fire(strength = 1) { this.kick = Math.min(0.3, this.kick + 0.09 * strength); this.pumpT = PUMP_T; }
   dispose() { this.scene.remove(this.root); this.labelTex.dispose(); this.bubbleTex.dispose(); }
 
   update(dt, s) {
@@ -763,11 +815,13 @@ export class Avatar {
     const K = knifeAnim(this, dt, s);
     this.holster(this.drawP >= 0.5);
     this.gun.visible = !s.gunAway;
+    const G1 = gunSwapAnim(this, dt, s.gun | 0, this.holstered, s.swap);
     const r = this.krig;
     r.visible = this.holstered && K.k > 0.01;
     if (!this.holstered) {
       // the rifle lifts up over the right shoulder on its way to the back; the hands keep holding it
       gunPose(this, K.a, this.kick, this.gun.position, this.gun.rotation);
+      this.gun.position.y -= G1 * 0.35; this.gun.rotation.x -= G1 * 0.8;
       for (let i = 0; i < 2; i++) this.handGroups[i].position.copy(this.gripOff[i]).applyEuler(this.gun.rotation).add(this.gun.position);
     } else {
       // both hands come down from the shoulder and bring the knife up

@@ -46,6 +46,33 @@ export class Sfx {
     this.tone('square', 900 * p / heavy, 120, 0.09 * heavy, 0.12 * v);
     this.tone('sine', 160 / heavy, 40, 0.12 * heavy, 0.35 * v);
   }
+  // shotgun: a wide thump with a tail, then the pump (not on automatic ones)
+  shotgun(v = 1, heavy = 1, auto = false) {
+    const p = 0.9 + Math.random() * 0.2;
+    this.noise(0.28 * heavy, 0.85 * v, 2600 * p, 'lowpass', 160, 0.6);
+    this.noise(0.5, 0.25 * v, 700, 'lowpass', 90, 0.8, 0.04);
+    this.tone('sine', 120 * p, 32, 0.24 * heavy, 0.6 * v);
+    this.tone('square', 420 * p, 70, 0.08, 0.12 * v);
+    if (!auto) { this.noise(0.05, 0.14 * v, 2600, 'bandpass', 1800, 3, 0.24); this.noise(0.06, 0.16 * v, 1700, 'bandpass', 2600, 3, 0.36); }
+  }
+  // sniper: a hard crack, a deep body and an echo off the buildings
+  sniper(v = 1, heavy = 1) {
+    const p = 0.92 + Math.random() * 0.16;
+    this.noise(0.07, 0.9 * v, 7000 * p, 'highpass', null, 0.7);
+    this.noise(0.35 * heavy, 0.6 * v, 3200 * p, 'lowpass', 200, 0.7);
+    this.tone('sine', 150, 30, 0.3 * heavy, 0.55 * v);
+    this.tone('sawtooth', 1400 * p, 160, 0.09, 0.12 * v);
+    this.noise(0.5, 0.16 * v, 1500, 'bandpass', 500, 1, 0.2); this.noise(0.5, 0.07 * v, 1100, 'bandpass', 400, 1, 0.42);
+  }
+  bow(v = 1) { this.noise(0.12, 0.18 * v, 1800, 'bandpass', 500, 2); this.tone('triangle', 260, 110, 0.14, 0.14 * v); }
+  // another gun in the hands: cloth, then a rack (shotgun), a bolt (sniper) or a click (rifle)
+  gunSwap(gun, half = 0.25, v = 1) {
+    if (v <= 0.01) return;
+    this.noise(0.14, 0.14 * v, 700, 'bandpass', 300, 1.5);
+    if (gun === 1) { this.noise(0.06, 0.24 * v, 2400, 'bandpass', 1500, 3, half); this.noise(0.07, 0.26 * v, 1500, 'bandpass', 2600, 3, half + 0.11); }
+    else if (gun === 2) { this.tone('square', 700, 660, 0.03, 0.06 * v, half); this.noise(0.05, 0.18 * v, 3600, 'bandpass', 2600, 4, half + 0.05); this.tone('square', 420, 400, 0.04, 0.07 * v, half + 0.14); }
+    else { this.tone('square', 320, 300, 0.04, 0.07 * v, half); this.tone('square', 520, 500, 0.04, 0.07 * v, half + 0.09); }
+  }
   boom(v = 1, size = 1) {
     this.noise(0.6 + size * 0.1, 0.9 * v, 1800, 'lowpass', 60, 0.8);
     this.tone('sine', 90, 25, 0.6, 0.8 * v);

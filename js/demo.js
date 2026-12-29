@@ -67,14 +67,14 @@ export function installDemo(G) {
     if (me.knifeOut) G.toggleKnife(me);
     me.swapT = 0; me.gunAway = 0; me.emote = -1;
     me.upgrades = ups.map(up); me.pending = []; G.applyStats(me);
-    me.hp = me.stats.maxHp; me.ammo = me.stats.mag; me.reload = 0; me.fireCd = 0; me.knifeCd = 0; me.magShot = 0;
+    me.gun = 0; me.hp = me.stats.maxHp; G.refillGuns(me); me.fireCd = 0; me.knifeCd = 0;
     me.pos.set(pos[0], onRoof(pos[0], pos[1]), pos[1]); me.vel.set(0, 0, 0); me.yaw = yaw; me.pitch = pitch; me.spawnProt = 0; me.onGround = true;
     for (const B of bots) {
       G.addBot();
       const b = G.bots[G.bots.length - 1];
       b.upgrades = (B.ups || []).map(up); G.applyStats(b);
       b.pos.set(B.pos[0], onRoof(B.pos[0], B.pos[1]), B.pos[1]); b.vel.set(0, 0, 0); b.yaw = B.yaw; b.pitch = 0;
-      b.hp = b.stats.maxHp; b.ammo = b.stats.mag; b.spawnProt = 0;
+      b.hp = b.stats.maxHp; G.refillGuns(b); b.spawnProt = 0;
       if (B.sees) b.aware.set(me.id, performance.now() / 1000 + 30);
     }
     G.renderChoices(); G.renderOwned();

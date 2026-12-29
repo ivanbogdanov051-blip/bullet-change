@@ -1,12 +1,12 @@
 # BULLET CHANGE — Rooftop Free-For-All
 
 A 3D multiplayer browser shooter on the roofs of a neon skyscraper city.
-Every kill fully heals you and lets you pick **1 of 5 random gun upgrades** (1240 upgrades, 6 rarities). Kill someone who has more upgrades than you and you get **2 picks** instead of 1. Once anyone has **20+ upgrades**, everyone who spawns starts with **5 free upgrades**.
+Every kill fully heals you and lets you pick **1 of 5 random gun upgrades** (2240 upgrades, 6 rarities). Kill someone who has more upgrades than you and you get **2 picks** instead of 1. Once anyone has **20+ upgrades**, everyone who spawns starts with **5 free upgrades**.
 Die and you lose them all. Fall off a roof and you die.
 Go 5 seconds without taking damage and you heal back to full.
 Strong upgrades show on you: your gun gets parts like scopes and drum mags, and your body gets wings, horns, a crown, a halo, flame hair, a jetpack, a cape and more.
 
-**Knife:** knife upgrades (Pocket Knife, Machete, Katana, Plasma Blade…) give you a knife. Press **F** (or the knife button on phones): you sling the rifle onto your back and draw the knife with both hands. While it is out, click (or the fire button) swings it as often as you like; press **F** again to put it away and take the gun back. It only reaches enemies right in front of you, but it hits hard and sends them flying, and you move 10% faster with it out. Every swing is a real diagonal cut (wind-up, strike, follow-through) and the blade leaves a glowing trail; slash waves fly out of the blade tip. About 1 in 4 upgrade cards is a knife upgrade.
+**Knife:** knife upgrades (Pocket Knife, Machete, Katana, Plasma Blade…) give you a knife. Press **F** (or the knife button on phones): you sling the rifle onto your back and draw the knife with both hands. While it is out, click (or the fire button) swings it as often as you like; press **F** again to put it away and take the gun back. It only reaches enemies right in front of you, but it hits hard and sends them flying, and you move 10% faster with it out. Every swing is a real diagonal cut (wind-up, strike, follow-through) and the blade leaves a glowing trail; slash waves fly out of the blade tip. About 1 in 5 upgrade cards is a knife upgrade.
 
 Your best knife upgrade decides which knife you hold, and many have a special attack:
 
@@ -38,11 +38,54 @@ Your best knife upgrade decides which knife you hold, and many have a special at
 
 Wave Master, Sword Saint, Double Crescent and more add extra waves to any knife. Other knife upgrades make waves bigger, faster or go through enemies, add knife crits, knife lifesteal, or armor while the knife is out.
 
+**Shotguns and snipers:** they work like knives. Everyone starts with the rifle; your first shotgun or sniper upgrade gives you that gun (the card says **NEW: SHOTGUN** or **NEW: SNIPER**). About 1 in 8 cards is a shotgun upgrade and 1 in 8 a sniper upgrade. You then carry all your weapons at once and switch with the mouse wheel, **X** or the keys **1 – 4** (rifle, shotgun, sniper, knife). Each gun has its own ammo, and all your normal upgrades (damage, fire rate, fire, explosions, bounces…) work on every gun. You drop back to the rifle when you die.
+
+- **Shotgun:** a cone of pellets, deadly up close, short range, pushes enemies back.
+- **Sniper:** one very strong, very fast bullet. Right click looks through a real scope with a much stronger zoom; without zooming it is inaccurate.
+
+Your best shotgun / sniper upgrade decides which model you hold:
+
+| Shotgun | Special |
+| --- | --- |
+| Pump Shotgun | (default) |
+| Sawed-Off | 2 shells, very wide and very strong up close, quick reload |
+| Over-Under | 2 fast shots that also push you back (aim down to jump higher) |
+| Street Sweeper | automatic with a 14-shell drum |
+| Slug Cannon | one huge slug instead of pellets, longer range, big knockback |
+| Frostbiter | freezing pellets |
+| Dragon's Roar | burning pellets |
+| Pinball Blaster | bouncing pellets |
+| Stormbreaker | chain lightning |
+| Flak Cannon | exploding pellets |
+| Void Mauler | pellets that curve toward enemies and pull them to you |
+| Judgement Day | the strongest one: 20 heavy pellets per shot |
+
+| Sniper | Special |
+| --- | --- |
+| Hunting Rifle | (default) |
+| Longwatch | faster bullets, stronger headshots |
+| Rapid Marksman | fires fast from a big magazine, weaker shots |
+| Silent Crossbow | makes no noise, so bots don't hear you |
+| Cryo Lance | freezes |
+| Phoenix Rifle | sets enemies on fire |
+| Trickshot Rifle | bullets bounce off walls |
+| Tesla Longbow | chain lightning |
+| Fifty Caliber | huge damage and knockback, slow |
+| Seeker Rifle | bullets curve toward enemies |
+| Wraith Rifle | goes through walls and one enemy |
+| Siegebreaker | shots explode |
+| Railspike | extremely fast, goes through everyone in line |
+| Starpiercer | the strongest one: bullets go through an enemy and burst into 6 more |
+
+Bots with these upgrades use them too: shotgun up close, sniper from far away.
+
+**New mechanics (packs 9 and 10):** hit combos, bonus damage after a bounce or after going through an enemy, against burning, frozen or untouched enemies, up close or from far away, damage that takes a share of the enemy's current health, speed and fire rate boosts after a kill, shield on kill, shots that repeat by themselves, bullets that come back on a hit, a damage boost after switching weapons, stronger shots when the magazine runs low, faster healing and faster shooting in the air.
+
 **New mechanics (pack 8):** landmines dropped on reload, overshield, dodge, damage reflect, extra lives, execute (finish off low-HP enemies), stomping on heads, air-jump shockwaves, dash hits, momentum (more damage per kill this life), adrenaline speed boosts, cloak (stand still to turn invisible), orbital laser strikes, black holes on kill, lightning on crits, a slowing cold aura, a fire trail, a huge every-5th shot, instant reload on kill and bullets that pull enemies toward you.
 
 **Customization:** press **CUSTOMIZATION** on the start screen to pick a hat, shirt, shoes, gloves and an accessory. Your outfit is saved on your device and everyone in the lobby sees it. Bots wear random outfits.
 
-**Tutorial:** press **TUTORIAL** on the start screen to play alone on a separate row of rooftops. Glowing signs teach the basics (moving, running, jumping, double jumping, a big running jump, shooting, upgrades, the knife and abilities). If you fall you come back at the last roof you reached. The weapons range has training dummies that don't move or die and show your average **damage per second** and **knockback per second** over their heads. Stand on the green pad for upgrade cards, or the grey pad to reset your upgrades. The red pad starts a **duel**: you pick 5 upgrades, a bot gets 5 random ones, and you fight 1 on 1 in an arena after a 3-second countdown. Nobody else is in the tutorial and no other bots spawn. Press Esc and click **EXIT TUTORIAL** to go back to the menu; the page is not reloaded, so you can start the tutorial or a match again right away.
+**Tutorial:** press **TUTORIAL** on the start screen to play alone on a separate row of rooftops. Glowing signs teach the basics (moving, running, jumping, double jumping, a big running jump, shooting, upgrades, the knife, shotgun and sniper, and abilities). If you fall you come back at the last roof you reached. The weapons range has training dummies that don't move or die and show your average **damage per second** and **knockback per second** over their heads. Stand on the green pad for upgrade cards, or the grey pad to reset your upgrades. The red pad starts a **duel**: you pick 5 upgrades, a bot gets 5 random ones, and you fight 1 on 1 in an arena after a 3-second countdown. Nobody else is in the tutorial and no other bots spawn. Press Esc and click **EXIT TUTORIAL** to go back to the menu; the page is not reloaded, so you can start the tutorial or a match again right away.
 
 **Chat and emotes:** press **Enter** (or **T**) to type a message (up to 80 characters). It shows in a speech bubble above your head and in the chat list at the top left. Bots sometimes talk too. Press **B** for the emote menu: Wave, Salute, Point, Clap, Cheer, Shrug, Facepalm and Laugh play once; the Disco, Robot, Chicken and Twirl dances loop until you move, jump or shoot. While you emote, the camera swings around to show you, and the mouse turns it.
 
@@ -60,9 +103,11 @@ Wave Master, Sword Saint, Double Crescent and more add extra waves to any knife.
 | Shift | tap to switch between running and walking (running is fast, uses stamina) |
 | Space | jump; press again in mid-air to double jump (hold to glide if you have a glide upgrade) |
 | Mouse / Left click | look / shoot |
-| Right click | hold to zoom in (tighter shots); a quick click toggles zoom on and off |
+| Right click | hold to zoom in (tighter shots; a scope with the sniper); a quick click toggles zoom on and off |
 | R | reload |
 | 1 – 5 | pick an upgrade after a kill |
+| Mouse wheel / X | next weapon |
+| 1 – 4 | rifle, shotgun, sniper, knife (when no upgrade cards are on screen) |
 | Q | throw your gun (needs a throw upgrade) |
 | E | dash (needs a dash upgrade) |
 | C | ground-pound in mid-air (needs a slam upgrade) |
@@ -73,7 +118,7 @@ Wave Master, Sword Saint, Double Crescent and more add extra waves to any knife.
 
 ## On phones and tablets
 
-Touch controls appear automatically: drag on the left side to move, drag on the right side to look, and use the buttons for fire, zoom, jump, run, reload and abilities. The speech-bubble button on the left opens the chat and the smiley button opens the emotes. Play in landscape. Pick **Low** graphics on older phones.
+Touch controls appear automatically: drag on the left side to move, drag on the right side to look, and use the buttons for fire, zoom, jump, run, reload, knife, changing guns and abilities. The speech-bubble button on the left opens the chat and the smiley button opens the emotes. Play in landscape. Pick **Low** graphics on older phones.
 
 The game lowers its resolution by itself when the frame rate drops, so it stays smooth.
 
@@ -130,12 +175,14 @@ Then open http://localhost:8000 (open it in 2 tabs to test multiplayer).
 - `js/fx.js`: particles, explosions, debris, lights, lightning, black holes
 - `js/avatar.js`: square-body, round-head characters holding the gun with both hands, and the gun/knife switch animations
 - `js/knives.js`: the knives: their looks and special attacks
+- `js/guns.js`: the shotguns and snipers: their models, numbers and specials
 - `js/tutorial.js`: the tutorial rooftops, glowing signs, pads and duel arena
 - `js/emotes.js`: the emote list and their poses
 - `js/loader.js`: the loading screen (bullets, explosions and the LOADING sign)
 - `js/cosmetics.js`: hats, shirts, shoes, gloves and accessories for the CUSTOMIZATION menu
 - `manifest.webmanifest`, `sw.js`, `icons/`: what makes the game installable (app info, offline cache, app icons)
-- `js/upgrades.js`: all 940 upgrades and the stat system
+- `js/upgrades.js`: 1240 upgrades and the stat system
+- `js/upgrades2.js`: 1000 more upgrades (their descriptions are written from their effects)
 - `js/icons.js`: hand-drawn canvas icons for upgrades (no emoji)
 - `js/net.js`: PeerJS lobby, relay and host migration
 - `js/audio.js`: synthesized sound effects

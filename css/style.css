@@ -73,6 +73,13 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #0b0614; f
 .ab span { position: absolute; bottom: 2px; right: 5px; font-family: 'Russo One'; font-size: 14px; text-shadow: 0 1px 3px #000; }
 .ab .cd { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, .7); }
 .ab em { display: none; }
+#weapons { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; gap: 6px; }
+#weapons:empty { display: none; }
+.wp { position: relative; width: 74px; height: 50px; border-radius: 10px; background: rgba(10, 6, 22, .6); border: 2px solid rgba(255, 255, 255, .16); color: rgba(255, 255, 255, .55); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 3px; box-sizing: border-box; }
+.wp svg { width: 30px; height: 26px; }
+.wp span { font-size: 9px; font-weight: 600; white-space: nowrap; max-width: 68px; overflow: hidden; text-overflow: ellipsis; }
+.wp kbd { position: absolute; left: 4px; top: 2px; padding: 0; border: 0; background: none; box-shadow: none; font: 13px 'Russo One', sans-serif; color: inherit; }
+.wp.on { color: var(--wc); border-color: var(--wc); background: rgba(30, 20, 50, .85); box-shadow: 0 0 14px color-mix(in srgb, var(--wc) 45%, transparent); }
 
 #owned { position: absolute; left: 22px; bottom: 112px; display: flex; flex-wrap: wrap-reverse; gap: 5px; max-width: 360px; }
 .own { position: relative; width: 38px; height: 38px; border-radius: 9px; box-shadow: 0 0 10px var(--rc); animation: pop .35s cubic-bezier(.3, 1.8, .5, 1); }
@@ -187,6 +194,11 @@ kbd { display: inline-block; padding: 2px 7px; border-radius: 5px; background: r
 /* ---------------- ZOOM SIGHT ---------------- */
 #scope { position: absolute; inset: 0; opacity: 0; transition: opacity .12s; background: radial-gradient(circle at center, transparent 38%, rgba(0, 0, 0, .35) 75%); }
 #scope.on { opacity: 1; }
+#scope s { display: none; }
+#scope.sniper { background: radial-gradient(circle at center, transparent min(38vh, 38vw), rgba(0, 0, 0, .55) calc(min(38vh, 38vw) + 2px), #000 calc(min(38vh, 38vw) + 14px)); }
+#scope.sniper i { width: 5px; height: 5px; margin: -2.5px; }
+#scope.sniper s { display: block; position: absolute; left: 50%; top: 50%; width: min(76vh, 76vw); height: min(76vh, 76vw); transform: translate(-50%, -50%);
+  background: linear-gradient(#000, #000) center / 100% 1.5px no-repeat, linear-gradient(#000, #000) center / 1.5px 100% no-repeat, linear-gradient(90deg, #000 26%, transparent 26% 74%, #000 74%) center / 100% 5px no-repeat, linear-gradient(#000 26%, transparent 26% 74%, #000 74%) center / 5px 100% no-repeat; border-radius: 50%; opacity: .85; }
 #scope i { position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; background: #ff2d2d; box-shadow: 0 0 6px #ff2d2d, 0 0 14px #ff2d2d; }
 
 /* ---------------- TOUCH ---------------- */
@@ -210,6 +222,8 @@ body.touch .keysHint { display: none; }
 #tK { right: calc(max(4vw, env(safe-area-inset-right)) + 200px); bottom: calc(6vh + 205px); width: 62px !important; height: 62px !important; border-color: rgba(232, 244, 255, .85) !important; background: rgba(60, 20, 30, .5); }
 #tK.cool { opacity: .45; }
 #tK.on { background: rgba(255, 77, 109, .55); box-shadow: 0 0 18px rgba(255, 77, 109, .7); }
+#tG { right: calc(max(4vw, env(safe-area-inset-right)) + 134px); bottom: calc(6vh + 205px); width: 58px !important; height: 58px !important; border-color: rgba(255, 210, 122, .85) !important; background: rgba(60, 44, 16, .5); }
+#tG.cool { opacity: .45; }
 #tScore { left: 50%; top: 10px; transform: translateX(-50%); width: 40px !important; height: 40px !important; }
 #stick { position: absolute; left: 18vw; top: 72vh; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .3); background: rgba(10, 6, 22, .25); opacity: .35; }
 #stick.on { opacity: 1; }
@@ -222,6 +236,7 @@ body.touch .bi { width: 22px; height: 22px; }
 body.touch #hpText { font-size: 11px; }
 body.touch #bottomRight { right: auto; left: 50%; transform: translateX(-50%); bottom: auto; top: 56px; align-items: center; }
 body.touch #ammoNum { font-size: 30px; }
+body.touch #weapons { display: none; } /* the gun button shows the gun in hand */
 body.touch #ammo .bi { width: 24px; height: 24px; }
 body.touch #reloadBar { width: 110px; }
 body.touch #owned { left: max(12px, env(safe-area-inset-left)); bottom: auto; top: 112px; max-width: 220px; flex-wrap: wrap; }
@@ -233,10 +248,14 @@ body.touch #netStatus { top: 8px; left: max(10px, env(safe-area-inset-left)); fo
 body.touch #choices { bottom: auto; top: 50%; transform: translate(-50%, -50%); }
 /* upright phone: the cards reach the edges, so they go over the chat and emote buttons (a tap must pick the card) */
 @media (orientation: portrait) { body.touch #choices.show { z-index: 4; } }
+.card .nw { font-size: 11px; font-weight: 800; letter-spacing: .04em; color: #16121f; background: #ffd23f; border-radius: 5px; padding: 2px 7px; margin: 2px auto; width: fit-content; }
+@media (orientation: portrait) { body.touch .card .nw { font-size: 9px; padding: 2px 2px; margin: 2px -4px; width: auto; } }
 body.touch .card .key { display: none; }
 body.touch #announce { font-size: 28px; }
 
+@media (max-width: 1080px) { .wp { width: 44px; height: 40px; } .wp span { display: none; } .wp svg { width: 26px; height: 22px; } }
 @media (max-width: 760px), (max-height: 520px) {
+  .card .nw { font-size: 10px; letter-spacing: 0; padding: 2px 4px; line-height: 1.15; }
   .card { width: min(150px, calc((100vw - 56px) / 5)); padding: 8px 6px; }
   .card img { width: 54px; height: 54px; }
   .card .nm { font-size: 14px; }

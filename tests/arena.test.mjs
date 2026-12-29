@@ -1,6 +1,6 @@
 // IU Arena checks for BULLET CHANGE. Run: npm run test:arena   (builds arena/ first)
 // Test a clean copy of a commit:  node tests/arena.test.mjs --root <folder with that commit's files>
-// Only some groups:               node tests/arena.test.mjs --only static,launch,fonts,progress,net,tutorial,parity,episode,lock
+// Only some groups:               node tests/arena.test.mjs --only static,launch,fonts,progress,net,weapons,tutorial,parity,episode,lock
 //
 // Everything runs in clean Playwright Chromium contexts. The Arena page is served from arena/ with every other
 // request blocked. The original (index.html at the root) is served from the same folder and may load its CDN
@@ -391,6 +391,14 @@ await group('net', async () => {
   assert(runner.bots >= 2 && other.bots === 0, 'bots: runner ' + runner.bots + ' other ' + other.bots);
   assert(other.others.filter((x) => x.endsWith(':bot')).length === runner.bots, 'the other player sees ' + other.others.length + ' entities');
   assert(runner.others.includes(other.me) && other.others.includes(runner.me), 'players do not see each other');
+  // B gets a shotgun and draws it: A sees that gun in B's hands, and the shot arrives (pellets and all)
+  await B.page.evaluate(() => { const g = __game; g.me.upgrades.push(g.UPGRADES.findIndex((u) => u.name === 'Stormbreaker')); g.applyStats(g.me); g.selectWeapon(g.me, 1); });
+  await sleep(1200);
+  const heldB = await B.page.evaluate(() => [__game.me.gun, __game.me.gunKinds[1]]);
+  const seen = await A.page.evaluate((id) => { const o = __game.others.get(id); return [o.gun, o.gunKey, o.look]; }, ib.me);
+  assert(heldB[0] === 1 && seen[0] === 1 && seen[1] === 32 + heldB[1] && seen[2] < 65536, 'gun of the other player: ' + JSON.stringify([heldB, seen]));
+  const pellets = await B.page.evaluate(() => { const g = __game, n0 = g.bullets.length; g.fire(); return g.bullets.length - n0; });
+  assert(pellets >= 8, 'shotgun pellets: ' + pellets);
   // a kill reported twice (repeated delivery) rewards once: A reports that B's player knocked A off a roof
   const killsBefore = await B.page.evaluate(() => __game.me.kills);
   await A.page.evaluate((bid) => { const g = __game; g.me.lastAttacker = { id: bid, t: performance.now() / 1000 }; g.killEntity(g.me, bid, 'fell'); }, ib.me);
@@ -419,6 +427,68 @@ await group('net', async () => {
   assert(!A.errs.length && !B.errs.length, 'page errors: ' + [...A.errs, ...B.errs].join('; '));
   assert(maxBytes <= 4096, 'message over 4 KiB: ' + maxBytes);
   console.log(`   LOCAL IU SIMULATION: runner ${runner.me} with ${runner.bots} bots; A sent ${sends} messages, largest ${maxBytes} B`);
+});
+
+// ------------------------------------------------------------------ 5a. rifle, shotgun, sniper, knife: getting them, switching, ammo, losing them
+await group('weapons', async () => {
+  for (const touch of [false, true]) {
+    const tag = touch ? 'touch' : 'desktop';
+    const ctx = await browser.newContext({ viewport: touch ? { width: 844, height: 390 } : { width: 1280, height: 720 }, hasTouch: touch, isMobile: touch, offline: true, serviceWorkers: 'block' });
+    await serve(ctx, 'arena.local', ARENA);
+    const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+    await page.goto('http://arena.local/index.html'); await waitMenu(page);
+    await page.selectOption('#quality', 'low');
+    await tapOrClick(page, '#playBtn', touch); await waitInGame(page);
+    await page.evaluate(() => { window.__shield = setInterval(() => { __game.me.spawnProt = 2; }, 100); });
+    const now = () => page.evaluate(() => { const g = __game, m = g.me; return { gun: m.gun, knife: m.knifeOut, ammo: m.ammo, mag: g.gst(m).mag, slots: document.querySelectorAll('#weapons .wp').length, gunBtn: document.getElementById('tG').checkVisibility(), alive: m.alive }; });
+    const idle = () => page.waitForFunction(() => __game.me.swapT <= 0 && __game.me.fireCd <= 0, null, { timeout: 20000 });
+    const s0 = await now();
+    assert(s0.gun === 0 && s0.slots === 0 && !s0.gunBtn, tag + ' start: ' + JSON.stringify(s0));
+    // the guns come from upgrade cards: a card that gives a new gun says so, and picking it unlocks the gun
+    for (const [name, label] of [['Extra Pellet', 'NEW: SHOTGUN'], ['Hunting Season', 'NEW: SNIPER'], ['Machete', 'NEW: KNIFE']]) {
+      await page.evaluate((name) => { const g = __game, i = g.UPGRADES.findIndex((u) => u.name === name); g.me.pending = [[i, 0, 1, 2, 3]]; g.renderChoices(); }, name);
+      assert((await page.locator('#choices .card >> nth=0').innerText()).includes(label), tag + ' card tag ' + label);
+      if (touch) await tapOrClick(page, '#choices .card >> nth=0', true); else await page.keyboard.press('Digit1');
+      await page.waitForFunction(() => !__game.me.pending.length, null, { timeout: 5000 });
+    }
+    assert((await now()).gun === 0, tag + ': picking a card must not switch the weapon');
+    // each switch: [input, expected gun, knife out]
+    const steps = touch
+      ? [['#tG', 1, false], ['#tG', 2, false], ['#tG', 0, false], ['#tG', 1, false], ['#tK', 1, true], ['#tG', 1, false]]
+      : [['Digit2', 1, false], ['Digit3', 2, false], ['Digit4', 2, true], ['Digit1', 0, false], ['KeyX', 1, false], ['KeyX', 2, false], ['KeyX', 2, true], ['KeyX', 0, false], ['Digit2', 1, false], ['KeyF', 1, true], ['KeyF', 1, false]];
+    for (const [input, gun, knife] of steps) {
+      await idle();
+      if (touch) await tapOrClick(page, input, true); else await page.keyboard.press(input);
+      await page.waitForFunction(([g, k]) => __game.me.gun === g && __game.me.knifeOut === k, [gun, knife], { timeout: 5000 }).catch(async () => { throw Error(tag + ' ' + input + ' should give gun ' + gun + ' knife ' + knife + ': ' + JSON.stringify(await now())); });
+    }
+    assert(touch ? (await now()).gunBtn : (await now()).slots === 4, tag + ' weapon HUD: ' + JSON.stringify(await now()));
+    // each gun keeps its own ammo; the shotgun reloads by itself
+    await idle();
+    const am = await page.evaluate(() => { const g = __game, m = g.me; g.fire(); g.fire(); return m.ammo; });
+    await page.evaluate(() => __game.selectWeapon(__game.me, 2)); await idle();
+    const sn = await now();
+    await page.evaluate(() => __game.selectWeapon(__game.me, 1));
+    const sg = await now();
+    assert(sn.ammo === sn.mag && sg.ammo === am && am === sg.mag - 2, tag + ' own ammo: ' + JSON.stringify({ am, sn, sg }));
+    await page.evaluate(() => __game.startReload(__game.me));
+    await page.waitForFunction(() => __game.me.reload <= 0 && __game.me.ammo === __game.gst(__game.me).mag, null, { timeout: 30000 });
+    // every shotgun and sniper model builds, shows and fires without errors
+    const models = await page.evaluate(async () => {
+      const g = __game, m = g.me, raf = () => new Promise((r) => requestAnimationFrame(r)); let n = 0;
+      const seen = new Set();
+      g.UPGRADES.forEach((u, id) => { for (const [w, k] of [[1, 'shotgun'], [2, 'sniper']]) if (u.mods.some((x) => x[0] === k)) { m.upgrades = [id]; g.applyStats(m); const key = w + ':' + m.gunKinds[w]; if (!seen.has(key)) { seen.add(key); seen[key] = id; } } });
+      for (const key of seen) { const w = +key[0]; m.upgrades = [seen[key]]; g.applyStats(m); m.swapT = 0; m.gun = w; g.refillGuns(m); await raf(); await raf(); g.fire(); await raf(); n++; }
+      return n;
+    });
+    assert(models === 26, tag + ' models: ' + models);
+    // dying takes the guns away
+    await page.evaluate(() => { clearInterval(window.__shield); __game.killEntity(__game.me, null, 'fell'); });
+    await page.waitForFunction(() => __game.me.alive, null, { timeout: 60000 });
+    const end = await now();
+    assert(end.gun === 0 && end.ammo === end.mag, tag + ' after death: ' + JSON.stringify(end));
+    assert(!errs.length, tag + ' page errors: ' + errs.join('; '));
+    await ctx.close();
+  }
 });
 
 // ------------------------------------------------------------------ 5b. EXIT TUTORIAL: back to the menu inside the page, then again, then a match

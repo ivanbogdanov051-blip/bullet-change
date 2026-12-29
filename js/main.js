@@ -17,9 +17,10 @@ import { UPGRADES, RARITY, RARITY_ORDER, computeStats, rollChoices, highestRarit
 import { iconURL } from './icons.js';
 import { Net } from './net.js';
 import { Sfx } from './audio.js';
-import { Avatar, ViewModel, makeGun } from './avatar.js';
+import { Avatar, ViewModel, makeGun, gunKey } from './avatar.js';
 import { CATS, decodeOutfit, encodeOutfit, randomOutfit } from './cosmetics.js';
 import { KNIVES, knifeKind, waveSpec, SHARD_WAVE } from './knives.js';
+import { RIFLE, SHOTGUN, SNIPER, gunInfo, gunKind, gunStats, makeGunModel } from './guns.js';
 import { arcQuat } from './fx.js';
 import { EMOTES, EMOTE_KEYS, EMOTE_LABELS } from './emotes.js';
 import { buildTutorial } from './tutorial.js';
@@ -218,6 +219,7 @@ const roundState = () => ({
   hp: 100, alive: false, stamina: 100, exhausted: false, stamDelay: 0, upgrades: [], stats: computeStats([]),
   jumpsUsed: 0, ammo: 14, reload: 0, fireCd: 0, dashCd: 0, throwCd: 0, gunAway: 0, kills: 0, deaths: 0, streak: 0,
   lastAttacker: null, burn: null, slow: null, sprinting: false, respawnT: 0, spawnProt: 0, slamming: false,
+  gun: 0, gunKinds: [0, 0, 0], gunSt: null, mags: [14, 0, 0], comboN: 0, comboT: 0, rushT: 0, swapBuffT: 0, // gun in hand (rifle / shotgun / sniper), its stats and the ammo in each
   magShot: 0, knifeCd: 0, knifeOut: false, swapT: 0, knifeKind: 0, swingDir: 1, shieldHp: 0, livesUsed: 0, lifeKills: 0, adrenT: 0, revealT: 0, cloaked: false, shotN: 0, auraT: 0, trailT: 0, strikeT: 4, dashHitT: 0, stompCd: 0, sdT: 0, orbCd: {}, scale: 1, gliding: false, pending: [], moveSpeed: 0, still: 0, dashFov: 0, emote: -1, emoteLeft: 0, calm: 0,
 });
 function makeEntity(id, name, color, isBot = false) {
@@ -292,8 +294,18 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyE') dash(me);
   if (e.code === 'KeyC') slam(me);
   if (e.code === 'KeyF') toggleKnife(me);
-  if (/^Digit[1-5]$/.test(e.code)) pickUpgrade(+e.code.slice(5) - 1);
+  if (e.code === 'KeyX') cycleWeapon(me, 1);
+  if (/^Digit[1-5]$/.test(e.code)) { // number keys pick an upgrade card; with no cards on screen they choose a weapon
+    const n = +e.code.slice(5) - 1;
+    if (me.pending.length) pickUpgrade(n); else selectWeapon(me, n);
+  }
 });
+let wheelT = 0;
+addEventListener('wheel', (e) => { // mouse wheel: next / previous weapon
+  if (!inGame || !locked || !e.deltaY || performance.now() - wheelT < 120) return;
+  wheelT = performance.now();
+  cycleWeapon(me, e.deltaY > 0 ? 1 : -1);
+}, { passive: true });
 addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'Tab') $('scoreboard').classList.add('hidden'); });
 addEventListener('mousedown', (e) => {
   if (!inGame) return;
@@ -392,6 +404,7 @@ function setupTouch() {
   btn('tE', () => dash(me));
   btn('tC', () => slam(me));
   btn('tK', () => toggleKnife(me));
+  btn('tG', () => cycleGun(me));
   btn('tChat', () => openChat());
   btn('tEmote', () => toggleEmotes());
   btn('tScore', () => { const sb = $('scoreboard'); sb.classList.toggle('hidden'); if (!sb.classList.contains('hidden')) renderScoreboard(); });
@@ -629,12 +642,12 @@ async function compileStepByStep() {
 
 // ---------------------------------------------------------------- spawning & stats
 function applyStats(e) {
-  const oldMax = e.stats.maxHp, oldMag = e.stats.mag;
+  const oldMax = e.stats.maxHp, oldSt = e.gunSt || [e.stats, null, null];
   e.stats = computeStats(e.upgrades);
+  const names = e.upgrades.map((id) => UPGRADES[id] ? UPGRADES[id].name : '');
+  setGuns(e, names, oldSt);
   if (e.stats.maxHp > oldMax) e.hp += e.stats.maxHp - oldMax;
   e.hp = Math.min(e.hp, e.stats.maxHp);
-  if (e.stats.mag > oldMag) e.ammo += e.stats.mag - oldMag;
-  e.ammo = Math.min(e.ammo, e.stats.mag);
   e.scale = e.stats.scale;
   e.avatar.setScale(e.scale);
   e.avatar.setOrbs(e.stats.orbit);
@@ -647,9 +660,26 @@ function applyStats(e) {
   if (e === me) vm.setLook(e.look);
   e.bodyLook = bodyLook(e.stats, hr);
   e.avatar.setBodyLook(e.bodyLook);
-  e.knifeKind = knifeKind(e.upgrades.map((id) => UPGRADES[id] ? UPGRADES[id].name : ''));
+  e.knifeKind = knifeKind(names);
   if (e.stats.knife <= 0) e.knifeOut = false;
 }
+// ---- the three guns: everyone has the rifle, shotgun and sniper upgrades add the other two.
+// gst(e): the stats of the gun in hand (your stats with that gun's own damage, pellets, magazine...)
+const gst = (e) => (e.gun && e.gunSt && e.gunSt[e.gun]) || e.stats;
+const heldKey = (e) => gunKey(e.gun, e.gunKinds[e.gun]);
+function setGuns(e, names, old) {
+  const s = e.stats;
+  e.mags[e.gun] = e.ammo;
+  e.gunKinds = [0, gunKind(SHOTGUN, names), gunKind(SNIPER, names)];
+  e.gunSt = [s, s.shotgun > 0 ? gunStats(s, SHOTGUN, e.gunKinds[1]) : null, s.sniper > 0 ? gunStats(s, SNIPER, e.gunKinds[2]) : null];
+  for (let g = 0; g < 3; g++) { // a bigger magazine comes with its bullets; a new gun comes loaded
+    const now = e.gunSt[g] ? e.gunSt[g].mag : 0, was = old[g] ? old[g].mag : 0;
+    e.mags[g] = Math.min(now, e.mags[g] + Math.max(0, now - was));
+  }
+  if (!e.gunSt[e.gun]) { e.gun = RIFLE; e.reload = 0; }
+  e.ammo = e.mags[e.gun];
+}
+function refillGuns(e) { e.mags = [0, 1, 2].map((g) => (e.gunSt && e.gunSt[g] ? e.gunSt[g].mag : 0)); e.ammo = e.mags[e.gun]; e.reload = 0; e.magShot = 0; }
 // which body cosmetics the player wears (bit order = BODY_PARTS in avatar.js)
 function bodyLook(s, hr) {
   const on = [
@@ -708,7 +738,7 @@ function spawnEntity(e) {
   if (free) e.upgrades.push(...rollChoices(FREE_N));
   applyStats(e);
   e.hp = e.stats.maxHp; e.alive = true; e.stamina = e.stats.stam; e.exhausted = false;
-  e.ammo = e.stats.mag; e.reload = 0; e.fireCd = 0; e.magShot = 0; e.spawnProt = 2; e.burn = e.slow = null;
+  e.gun = RIFLE; refillGuns(e); e.fireCd = 0; e.spawnProt = 2; e.burn = e.slow = null; e.comboN = e.rushT = e.swapBuffT = 0;
   if (e.aware) { e.aware.clear(); e.fleeT = 0; e.fleeCd = 0; e.recentDmg = 0; e.fleeFrom = null; }
   e.lastAttacker = null; e.slamming = false; e.gunAway = 0; e.knifeOut = false; e.swapT = 0; e.knifeCd = 0;
   e.shieldHp = e.stats.shield; e.livesUsed = 0; e.lifeKills = 0; e.adrenT = 0; e.revealT = 0; e.cloaked = false; e.strikeT = 4;
@@ -759,6 +789,8 @@ function physics(e, dt, wx, wz, wantSprint, jump, glideHeld) {
   e.sprinting = sprint;
   let speed = 8.5 * st.move * (sprint ? st.sprintMult : 1);
   if (e.knifeOut) speed *= 1.1 * st.knifeSpd; // the knife is lighter than the rifle
+  else if (e.gun) speed *= e.gun === SHOTGUN ? st.sgSpd : st.snSpd;
+  if (e.rushT > 0) speed *= 1 + st.killSpeed;
   if (e.adrenT > 0) speed *= 1 + st.adrenaline;
   if (e.slow) speed *= 1 - e.slow.f;
   const k = 1 - Math.exp(-(e.onGround ? 14 : 3.2) * dt);
@@ -892,15 +924,16 @@ function onShot(m) {
   }
   const o = others.get(m.o);
   const a = m.b[0], p = new V3(a[0], a[1], a[2]);
-  makeNoise(m.o, p);
+  const gk = o ? o.gunKey | 0 : 0, gi = gunInfo(gk >> 5, gk & 31);
+  if (!gi.silent) makeNoise(m.o, p);
   if (o && o.alive && p.distanceTo(o.pos) < 4) {
     o.avatar.fire(1);
     fx.muzzle(p, new V3(a[3], a[4], a[5]).normalize(), a[7], 0.8);
   }
-  sfx.shoot(0.55 * hearVol(p));
+  gunSound(gk >> 5, gk & 31, 0.55 * hearVol(p), gk ? 1.4 : 1);
 }
 function makeBullet(e, origin, d, mult, o = {}) {
-  const st = e.stats;
+  const st = o.st || e.stats; // o.st: the stats of the gun that fired
   const color = st.rainbow ? '#' + new THREE.Color().setHSL(Math.random(), 1, 0.6).getHexString() : e.bulletColor;
   const b = spawnBullet({
     owner: e.id, local: true, p: origin.clone(), v: d.clone().multiplyScalar(st.speed * (o.speedMul || 1)),
@@ -908,6 +941,7 @@ function makeBullet(e, origin, d, mult, o = {}) {
     bounce: o.mini ? 0 : st.bounce, pierce: o.mini ? 0 : st.pierce, homing: st.homing, wave: o.mini ? 0 : st.wave,
     boomerang: o.mini ? 0 : st.boomerang, ghost: st.ghost, bgrav: st.bgrav, accel: st.accel, grow: o.mini ? 0 : st.grow,
     sticky: o.mini ? 0 : st.sticky, mini: !!o.mini, dmgMult: mult * (o.dmgMul || 1), st,
+    from: origin.clone(), blast: o.blast || null, fxMul: o.fxMul ?? 1, hits: 0, bounced: 0,
   });
   queueShot(b);
   return b;
@@ -915,7 +949,7 @@ function makeBullet(e, origin, d, mult, o = {}) {
 function makeMini(b, p, dir, dmgMul = 0.4) {
   const e = entityById(b.owner);
   const fake = e || { id: b.owner, stats: b.st, bulletColor: b.color };
-  makeBullet(fake, p, dir, b.dmgMult, { mini: true, dmgMul, sizeMul: 0.6, speedMul: 0.65, lifeMul: 0.45 });
+  makeBullet(fake, p, dir, b.dmgMult, { st: b.st, mini: true, dmgMul, sizeMul: 0.6, speedMul: 0.65, lifeMul: 0.45 });
 }
 function nearestTarget(p, owner, maxD, ahead) {
   let best = null, bd = maxD;
@@ -1059,7 +1093,7 @@ function updateBullets(dt) {
       b.hitSet.add(hitEnt.id);
       if (b.local) bulletHitEntity(b, hitEnt, hp, head);
       else fx.sparks(hp, null, b.color, 8);
-      if (b.pierce > 0) { b.pierce--; b.p.copy(next); }
+      if (b.pierce > 0) { b.pierce--; b.hits++; b.p.copy(next); }
       else { if (b.local) impact(b, hp, null, hitEnt); removeBullet(i); continue; }
     } else if (hitN) {
       const hp = b.p.clone().addScaledVector(dirN, Math.max(0, tHit - 0.03));
@@ -1069,7 +1103,7 @@ function updateBullets(dt) {
         continue;
       }
       if (b.bounce > 0) {
-        b.bounce--;
+        b.bounce--; b.bounced++;
         const n = _n.fromArray(hitN);
         b.v.addScaledVector(n, -2 * b.v.dot(n));
         b.p.copy(hp); b.q.copy(hp);
@@ -1094,7 +1128,8 @@ function updateBullets(dt) {
 }
 function impact(b, p, n, hitEnt) {
   const st = b.st;
-  if (st.explode > 0) explodeAt(p, st.explode * (b.mini ? 0.55 : 1), st.dmg * 0.85 * b.dmgMult, b.owner, b.color, st.burn, 'boom');
+  if (!b.fxMul) return; // one of the many pellets of a blast: its share of the explosion is in the others
+  if (st.explode > 0) explodeAt(p, st.explode * (b.mini ? 0.55 : 1), st.dmg * 0.85 * b.dmgMult * b.fxMul, b.owner, b.color, st.burn, 'boom');
   if (!b.mini && st.split > 0) {
     for (let k = 0; k < st.split; k++) {
       const d = randSphere();
@@ -1108,7 +1143,8 @@ function impact(b, p, n, hitEnt) {
 }
 function expire(b) {
   const st = b.st;
-  if (st.expireBoom && st.explode > 0) explodeAt(b.p, st.explode, st.dmg * 0.85 * b.dmgMult, b.owner, b.color, st.burn, 'boom');
+  if (!b.fxMul) return;
+  if (st.expireBoom && st.explode > 0) explodeAt(b.p, st.explode, st.dmg * 0.85 * b.dmgMult * b.fxMul, b.owner, b.color, st.burn, 'boom');
   if (!b.mini && st.cluster > 0) for (let k = 0; k < st.cluster; k++) makeMini(b, b.p, randSphere(), 0.45);
 }
 
@@ -1121,28 +1157,55 @@ function condMult(e) {
   if (e.sprinting) m += st.sprintDmg;
   if (e.still > 0.4) m += st.stillDmg;
   if (st.momentum) m += st.momentum * Math.min(e.lifeKills || 0, 10); // stacks with kills this life
+  if (st.swapDmg && e.swapBuffT > 0) m += st.swapDmg;
+  if (st.combo && e.comboT > 0) m += st.combo * Math.min(e.comboN, 10);
   return m;
+}
+// fire rate bonuses that come and go (after a kill, in the air)
+function rateMult(e) { const st = e.stats; return 1 + (e.rushT > 0 ? st.killRage : 0) + (e.onGround ? 0 : st.airRate); }
+// bonus damage that depends on who you hit and from where; adds a share of their current HP
+function hitBonus(st, t, dmg, dist, n = 1) {
+  let m = 1;
+  if (st.nearDmg && dist < 10) m += st.nearDmg;
+  if (st.farDmg && dist > 35) m += st.farDmg;
+  if (st.vsBurn && (t.burn || (t.flags & 1))) m += st.vsBurn;
+  if (st.vsSlow && (t.slow || (t.flags & 2))) m += st.vsSlow;
+  const mh = t.dummy ? 100 : t.stats ? t.stats.maxHp : t.maxHp || 100, hp = t.dummy ? 100 : t.hp || 0;
+  if (st.opener && hp >= mh * 0.97) m += st.opener;
+  return dmg * m + (st.hpDmg ? Math.min(hp, 500) * st.hpDmg * n : 0);
+}
+// a hit in a row: grows the combo (a whole shotgun blast counts once)
+function comboHit(e, blast) {
+  if (blast) { if (blast.counted) return; blast.counted = true; }
+  e.comboN = e.comboT > 0 ? Math.min(10, e.comboN + 1) : 1; e.comboT = 2.5;
 }
 function bulletHitEntity(b, t, point, head) {
   const st = b.st;
   const weak = botById(b.owner) ? botDmg() : 1; // bots hit softer
-  let dmg = st.dmg * b.dmgMult * weak, crit = false;
+  let dmg = st.dmg * b.dmgMult * weak * (1 + st.bounceDmg * b.bounced + st.pierceDmg * b.hits), crit = false;
   if (Math.random() < st.crit) { dmg *= st.critMult; crit = true; }
   if (head) dmg *= st.headMult;
+  dmg = hitBonus(st, t, dmg, b.from.distanceTo(point), b.mini ? 0.3 : b.blast ? 1 / b.blast.n : 1);
   const d = b.v.clone().normalize(), kbs = st.kb * (b.mini ? 0.35 : 1) * weak;
-  const kb = [d.x * kbs, Math.abs(kbs) * 0.3 + 1, d.z * kbs];
-  dealDamage(t.id, { dmg, kb, burn: st.burn, frz: st.freeze, from: b.owner, crit, head, how: head ? 'head' : 'shot', ex: st.execute || undefined });
+  const kb = [d.x * kbs, Math.abs(kbs) * 0.3 + (st.lift ?? 1), d.z * kbs];
+  dealDamage(t.id, { dmg, kb, burn: st.burn, frz: st.freeze, from: b.owner, crit, head, how: head ? 'head' : st.gun === SHOTGUN ? 'shotgun' : st.gun === SNIPER ? 'sniper' : 'shot', ex: st.execute || undefined });
   if (crit && st.thunder && !b.mini) thunderStrike(t, st.thunder, b.owner);
   const sh = entityById(b.owner);
   if (sh && isLocal(sh) && sh.alive) {
+    comboHit(sh, b.blast);
+    if (st.refund && !b.mini && (st.gun || 0) === sh.gun && sh.reload <= 0 && Math.random() < st.refund / (b.blast ? b.blast.n / 2 : 1)) sh.ammo = Math.min(gst(sh).mag, sh.ammo + 1);
     if (st.adrenaline) sh.adrenT = 2;
     if (st.lifesteal) heal(sh, dmg * st.lifesteal);
-    if (st.hpOnHit) heal(sh, st.hpOnHit);
-    if (st.stamOnHit) sh.stamina = Math.min(sh.stats.stam, sh.stamina + st.stamOnHit);
+    const share = b.blast ? 1 / Math.sqrt(b.blast.n) : 1;
+    if (st.hpOnHit) heal(sh, st.hpOnHit * share);
+    if (st.stamOnHit) sh.stamina = Math.min(sh.stats.stam, sh.stamina + st.stamOnHit * share);
   }
   if (b.owner === me.id) { hitmarker(crit || head); dmgNumber(point, dmg, crit, head); sfx.hit(crit || head); }
   fx.sparks(point, null, b.color, 14);
-  if (st.chain > 0 && !b.mini) chainLightning(t, dmg * 0.6, st.chain, b.owner, b.color);
+  if (st.chain > 0 && !b.mini) {
+    if (!b.blast) chainLightning(t, dmg * 0.6, st.chain, b.owner, b.color);
+    else if (!b.blast.zapped) { b.blast.zapped = true; chainLightning(t, dmg * 0.6 * Math.sqrt(b.blast.n), st.chain, b.owner, b.color); } // one bolt per blast
+  }
 }
 function chainLightning(from, dmg, n, owner, color) {
   const hit = new Set([from.id, owner]);
@@ -1183,7 +1246,7 @@ function receiveHit(e, p) {
     if (e === me) { sfx.click(); floatText('DODGE', '#ffffff'); }
     return;
   }
-  let dmg = p.dmg * (1 - st.armor) * (e.knifeOut && st.knifeArmor ? 1 - st.knifeArmor : 1);
+  let dmg = p.dmg * (1 - st.armor) * (e.knifeOut ? 1 - st.knifeArmor : e.gun === SHOTGUN ? 1 - st.sgArmor : 1);
   const raw = dmg;
   if (p.ex && e.hp - dmg > 0 && e.hp - dmg < st.maxHp * p.ex) { dmg = e.hp + 1; fx.flash(center(e), '#ff2840', 0.3, 2.2, 0.25); } // executed
   if (e.shieldHp > 0 && dmg > 0) { const a = Math.min(e.shieldHp, dmg); e.shieldHp -= a; dmg -= a; fx.sparks(center(e), null, '#5fd4ff', 8); }
@@ -1195,7 +1258,7 @@ function receiveHit(e, p) {
     if (e.isBot && e.aware) e.aware.set(p.from, now() + 15); // you shot me: I know where you are
   }
   if (e.isBot) e.recentDmg = (e.recentDmg || 0) + dmg;
-  if (p.kb) { const sc = 1 / Math.max(0.6, e.scale); e.vel.x += p.kb[0] * sc; e.vel.y += p.kb[1] * sc; e.vel.z += p.kb[2] * sc; }
+  if (p.kb) { const sc = (1 - st.kbRes) / Math.max(0.6, e.scale); e.vel.x += p.kb[0] * sc; e.vel.y += p.kb[1] * sc; e.vel.z += p.kb[2] * sc; }
   if (p.burn) e.burn = { dps: Math.max(e.burn ? e.burn.dps : 0, p.burn), t: 3, src: p.from };
   if (p.frz) e.slow = { f: Math.min(0.8, p.frz), t: 1.6 };
   if (e.stats.thorns > 0 && !p.nt && p.from && p.from !== e.id) dealDamage(p.from, { dmg: dmg * e.stats.thorns, from: e.id, nt: 1, kb: [0, 0, 0], how: 'thorns' });
@@ -1303,7 +1366,9 @@ function onKill(e, msg) {
   if (!e.alive) return;
   e.hp = e.stats.maxHp; fx.heal(e.pos); // every kill is a full heal
   e.lifeKills = (e.lifeKills || 0) + 1;
-  if (e.stats.killReload) { e.ammo = e.stats.mag; e.reload = 0; e.magShot = 0; }
+  if (e.stats.killReload) refillGuns(e);
+  if (e.stats.killSpeed || e.stats.killRage) e.rushT = 5;
+  if (e.stats.killShield) e.shieldHp = Math.max(e.shieldHp, Math.min(e.stats.shield + e.stats.killShield, e.shieldHp + e.stats.killShield));
   if (e.stats.killHole && msg.p) createHole(new V3().fromArray(msg.p).add(new V3(0, 1, 0)), e.stats.killHole, e.id, true);
   if (e.stats.nova) fireRing(e, 12 * e.stats.nova);
   // killing someone stronger (more upgrades than you) is worth two picks
@@ -1313,7 +1378,7 @@ function onKill(e, msg) {
     renderChoices();
     sfx.kill();
     if (picks > 1) announce('GIANT SLAYER! +2 PICKS', '#b06bff');
-    else announce(STREAKS[me.streak] || (msg.how === 'fell' ? 'KNOCKED OFF!' : msg.how === 'knife' ? 'SLICED!' : msg.how === 'head' ? 'HEADSHOT KILL' : 'ELIMINATED ' + msg.n), msg.how === 'head' ? '#ffd23f' : '#ff4d6d');
+    else announce(STREAKS[me.streak] || (msg.how === 'fell' ? 'KNOCKED OFF!' : msg.how === 'knife' ? 'SLICED!' : msg.how === 'shotgun' ? 'BLASTED!' : msg.how === 'sniper' ? 'SNIPED!' : msg.how === 'head' ? 'HEADSHOT KILL' : 'ELIMINATED ' + msg.n), msg.how === 'head' ? '#ffd23f' : '#ff4d6d');
   } else {
     for (let i = 0; i < picks; i++) { const c = rollChoices(3); e.upgrades.push(c[(Math.random() * c.length) | 0]); }
     applyStats(e);
@@ -1335,39 +1400,73 @@ function fireRing(e, n) {
 // ---------------------------------------------------------------- weapons & abilities
 const noises = []; // recent gunshots bots can hear: {id, p, t}
 function makeNoise(id, p) { noises.push({ id, p: p.clone(), t: now() }); if (noises.length > 40) noises.shift(); }
-function shoot(e, origin, dir) {
-  const st = e.stats;
-  makeNoise(e.id, origin);
-  e.magShot++;
+// free: a repeated shot (echo): no ammo used, never repeats again
+function shoot(e, origin, dir, free = false) {
+  const st = gst(e), g = st.gun || RIFLE;
+  if (!st.silent) makeNoise(e.id, origin);
   let mult = condMult(e);
-  if (e.ammo === 1 && st.lastShot) mult *= 1 + st.lastShot;
-  if (e.magShot === 1 && st.firstShot) mult *= 1 + st.firstShot;
-  e.ammo--;
+  if (st.lowAmmo) mult *= 1 + st.lowAmmo * (1 - clamp(e.ammo / st.mag, 0, 1));
+  if (!free) {
+    e.magShot++;
+    if (e.ammo === 1 && st.lastShot) mult *= 1 + st.lastShot;
+    if (e.magShot === 1 && st.firstShot) mult *= 1 + st.firstShot;
+    e.ammo--;
+  }
   let n = st.pellets;
   if (Math.random() < st.luck) n += 4;
+  const scoped = e === me ? aimK : 0.9; // (bots have their own aim error)
   const aimF = e === me ? 1 - 0.6 * aimK : 1; // aiming down the scope = tighter shots
-  const spread = (st.spread + (n > 1 && !st.fan ? 0.012 * Math.sqrt(n - 1) : 0) + (e.sprinting ? 0.01 : 0) + (e.onGround ? 0 : 0.006)) * aimF;
-  for (let i = 0; i < n; i++) {
-    let d;
-    if (st.fan && n > 1) d = jitter(dir.clone().applyAxisAngle(UP, (i / (n - 1) - 0.5) * Math.min(1.3, 0.13 * (n - 1))), st.spread * 0.5);
-    else d = jitter(dir, i === 0 ? st.spread * aimF : spread);
-    makeBullet(e, origin, d, mult);
+  if (g === SNIPER && st.snCharge && scoped > 0.7) mult *= 1 + st.snCharge;
+  const hip = g === SNIPER ? 0.05 * st.snSteady * (1 - scoped) : 0; // a sniper is only accurate when zoomed in
+  const moveSpread = (e.sprinting ? 0.01 : 0) + (e.onGround ? 0 : 0.006);
+  if (g === SHOTGUN) {
+    // a cone of pellets. They share one blast record: one chain bolt, one combo hit; explosions, splits and black holes
+    // come from every third pellet with the damage of three, so a blast stays readable (and fast on slow PCs)
+    const blast = { n }, cone = (st.spread + moveSpread) * aimF, every = n > 3 ? 3 : 1, carriers = Math.ceil(n / every);
+    for (let i = 0; i < n; i++) {
+      const a = i * 2.399963 + Math.random() * 0.5, r = Math.sqrt((i + 0.5) / n) * cone * rand(0.85, 1.15); // evenly filled circle
+      _sx.crossVectors(dir, Math.abs(dir.y) > 0.95 ? ZAX : UP).normalize(); _sy.crossVectors(_sx, dir);
+      const d = dir.clone().addScaledVector(_sx, Math.cos(a) * r).addScaledVector(_sy, Math.sin(a) * r).normalize();
+      makeBullet(e, origin, n === 1 ? jitter(dir, cone) : d, mult, { st, blast, fxMul: i % every ? 0 : n / carriers });
+    }
+  } else {
+    const spread = (st.spread + hip + (n > 1 && !st.fan ? 0.012 * Math.sqrt(n - 1) : 0) + moveSpread) * aimF;
+    for (let i = 0; i < n; i++) {
+      let d;
+      if (st.fan && n > 1) d = jitter(dir.clone().applyAxisAngle(UP, (i / (n - 1) - 0.5) * Math.min(1.3, 0.13 * (n - 1))), st.spread * 0.5);
+      else d = jitter(dir, i === 0 ? (st.spread + hip) * aimF : spread);
+      makeBullet(e, origin, d, mult, { st });
+    }
   }
-  for (let k = 0; k < st.back; k++) makeBullet(e, origin, jitter(dir.clone().negate(), 0.03), mult);
-  e.shotN = (e.shotN || 0) + 1;
-  if (st.bigShot && e.shotN % 5 === 0) { makeBullet(e, origin, dir, mult * (1 + st.bigShot), { sizeMul: 2.6 }); fx.muzzle(origin, dir, e.bulletColor, 2.2); }
+  for (let k = 0; k < st.back; k++) makeBullet(e, origin, jitter(dir.clone().negate(), 0.03), mult, { st });
+  if (!free) e.shotN = (e.shotN || 0) + 1;
+  if (st.bigShot && !free && e.shotN % 5 === 0) { makeBullet(e, origin, dir, mult * (1 + st.bigShot), { st, sizeMul: 2.6 }); fx.muzzle(origin, dir, e.bulletColor, 2.2); }
   e.revealT = 0.8; e.cloaked = false;
   if (st.recoil) { e.vel.addScaledVector(dir, -st.recoil); if (dir.y < -0.5) e.onGround = false; }
-  const heavy = clamp(Math.sqrt(st.dmg / 18), 0.8, 2);
-  fx.muzzle(origin, dir, e.bulletColor, Math.min(2, 0.8 + st.size * 0.2));
+  const K = gunInfo(g, st.kind), heavy = g ? clamp(Math.sqrt((st.dmg * (g === SHOTGUN ? n : 1)) / (g === SHOTGUN ? 40 : 45)), 1.2, 2.4) : clamp(Math.sqrt(st.dmg / 18), 0.8, 2);
+  fx.muzzle(origin, dir, g ? K.c : e.bulletColor, Math.min(g ? 2.6 : 2, (g ? 1.5 : 0.8) + st.size * 0.2));
+  if (g === SHOTGUN && (e === me || hearVol(origin) > 0.3)) fx.smokePuff(origin, 3, 0.15, 0.5, 0.8, 0.5, 1.2);
   e.avatar.fire(heavy);
   if (e === me) { vm.fire(heavy); ejectCase(); }
-  if (e === me) { sfx.shoot(0.7, heavy); me.pitch = Math.min(1.45, me.pitch + 0.004 * heavy); recoilKick = Math.min(1, recoilKick + 0.25); }
-  else sfx.shoot(0.6 * hearVol(origin), heavy);
+  const v = e === me ? 0.7 : 0.6 * hearVol(origin);
+  gunSound(g, st.kind, v, heavy);
+  if (e === me) { me.pitch = Math.min(1.45, me.pitch + (g ? 0.011 : 0.004) * heavy); recoilKick = Math.min(1, recoilKick + (g ? 0.6 : 0.25)); if (g) fx.shake = Math.min(1, fx.shake + 0.22); }
+  if (!free && st.echo && Math.random() < st.echo) later(() => { // the shot repeats by itself
+    if (!e.alive || e.knifeOut || e.swapT > 0 || gst(e) !== st || !inGame) return;
+    shoot(e, muzzlePos(e), e === me ? aimDirFromMuzzle() : dir, true);
+  }, 110);
+}
+const _sx = new V3(), _sy = new V3();
+function gunSound(g, kind, v, heavy) {
+  if (v <= 0.01) return;
+  if (g === SHOTGUN) sfx.shotgun(v, heavy, gunInfo(g, kind).rate > 2.5);
+  else if (g === SNIPER) { if (gunInfo(g, kind).silent) sfx.bow(v); else sfx.sniper(v, heavy); }
+  else sfx.shoot(v, heavy);
 }
 function startReload(e) {
-  if (e.reload > 0 || e.ammo >= e.stats.mag || !e.alive) return;
-  e.reload = e.stats.reload;
+  const st = gst(e);
+  if (e.reload > 0 || e.ammo >= st.mag || !e.alive) return;
+  e.reload = st.reload;
   if (e.stats.reloadNova) fireRing(e, e.stats.reloadNova);
   for (let i = 0; i < e.stats.mine; i++) { const a = (i / Math.max(1, e.stats.mine)) * Math.PI * 2; dropMine(e, e.pos.clone().add(i ? new V3(Math.cos(a) * 1.6, 0, Math.sin(a) * 1.6) : new V3())); }
   if (e === me) sfx.reload();
@@ -1567,10 +1666,29 @@ function toggleKnife(e) {
   if (e.stats.knife <= 0 || !e.alive || e.swapT > 0 || e.gunAway > 0) return;
   e.knifeOut = !e.knifeOut;
   e.swapT = 0.5 * e.stats.knifeSwap;
-  e.knifeCd = Math.max(e.knifeCd, e.swapT);
+  e.knifeCd = Math.max(e.knifeCd, e.swapT); e.swapBuffT = 3;
   if (e === me) { sfx.swap(e.knifeOut, e.swapT / 2); aimToggle = aimHold = false; }
   else sfx.swap(e.knifeOut, e.swapT / 2, hearVol(e.pos) * 0.6);
 }
+// ---- changing weapons: 1 rifle, 2 shotgun, 3 sniper, 4 knife (only the ones you have)
+const KNIFE_SLOT = 3;
+const hasWeapon = (e, w) => (w === KNIFE_SLOT ? e.stats.knife > 0 : w === RIFLE || !!(e.gunSt && e.gunSt[w]));
+const weaponNow = (e) => (e.knifeOut ? KNIFE_SLOT : e.gun);
+const weapons = (e) => [RIFLE, SHOTGUN, SNIPER, KNIFE_SLOT].filter((w) => hasWeapon(e, w));
+function selectWeapon(e, w) {
+  if (!e.alive || w < 0 || w > KNIFE_SLOT || !hasWeapon(e, w) || w === weaponNow(e) || e.swapT > 0 || e.gunAway > 0) return;
+  if (w === KNIFE_SLOT || w === e.gun) { toggleKnife(e); return; } // draw the knife, or back to the gun you had
+  e.mags[e.gun] = e.ammo;
+  e.gun = w; e.ammo = e.mags[w]; e.reload = 0;
+  e.magShot = e.ammo >= gst(e).mag ? 0 : 1;
+  e.knifeOut = false;
+  e.swapT = 0.5 * e.stats.knifeSwap; e.fireCd = Math.max(e.fireCd > 0.5 ? 0.5 : e.fireCd, e.swapT); e.swapBuffT = 3;
+  sfx.gunSwap(w, e.swapT / 2, e === me ? 1 : hearVol(e.pos) * 0.6);
+  if (e === me) aiming = aimToggle = aimHold = false;
+}
+function cycleWeapon(e, dir) { const l = weapons(e); if (l.length > 1) selectWeapon(e, l[(l.indexOf(weaponNow(e)) + dir + l.length) % l.length]); }
+// phones: one button goes through the guns, the knife has its own
+function cycleGun(e) { const l = weapons(e).filter((w) => w !== KNIFE_SLOT); selectWeapon(e, e.knifeOut ? e.gun : l[(l.indexOf(e.gun) + 1) % l.length]); }
 const _r = new V3();
 const SD_SPEED = 62, SD_TIME = 0.2;
 function knifeSwipe(e) {
@@ -1606,6 +1724,7 @@ function knifeSwipe(e) {
     if (dist > 0.7 && d.normalize().dot(fwd) < minDot) continue; // only what is in front of you (the scythe hits all around)
     let dmg = base, crit = false;
     if (Math.random() < st.crit + (st.knifeCrit || 0)) { dmg *= st.critMult; crit = true; }
+    dmg = hitBonus(st, t, dmg, dist); if (isLocal(e)) comboHit(e, hitIds);
     const kd = K.spin ? new V3(c.x - c0.x, 0, c.z - c0.z).normalize() : flat;
     const kbs = (22 + st.knife * 0.06) * st.knifeKb * weak * (K.heavy ? 1.35 : 1);
     dealDamage(t.id, { dmg, kb: [kd.x * kbs, 6 + 3 * st.knifeKb, kd.z * kbs], burn: st.burn, frz: st.freeze, from: e.id, crit, how: 'knife' });
@@ -1704,6 +1823,7 @@ function tickSlashDash(e, dt) {
     e.sdHits.add(t.id);
     let dmg = e.sdBase * 1.3, crit = false;
     if (Math.random() < st.crit + (st.knifeCrit || 0)) { dmg *= st.critMult; crit = true; }
+    dmg = hitBonus(st, t, dmg, 1); comboHit(e, e.sdHits);
     dealDamage(t.id, { dmg, kb: [d.x * 14, 9, d.z * 14], burn: st.burn, frz: st.freeze, from: e.id, crit, how: 'knife' });
     const leech = (st.lifesteal || 0) + (st.knifeLeech || 0);
     if (isLocal(e) && leech) heal(e, dmg * leech);
@@ -1973,13 +2093,13 @@ function throwGun(e, dir) {
   if (st.throwN <= 0 || e.throwCd > 0 || e.gunAway > 0 || e.knifeOut || e.swapT > 0 || !e.alive) return;
   const p = muzzlePos(e);
   const v = dir.clone().multiplyScalar(32).add(new V3(0, 5, 0)).add(e.vel.clone().multiplyScalar(0.5));
-  addThrown({ owner: e.id, local: true, p, v, n: st.throwN, st, color: e.color, conf: st.confetti });
-  net.send({ t: 'fx', k: 'throw', o: e.id, p: p.toArray().map(r2), v: v.toArray().map(r2), c: e.color });
+  addThrown({ owner: e.id, local: true, p, v, n: st.throwN, st, color: e.color, conf: st.confetti, g: heldKey(e) });
+  net.send({ t: 'fx', k: 'throw', o: e.id, g: heldKey(e), p: p.toArray().map(r2), v: v.toArray().map(r2), c: e.color });
   e.gunAway = 1.3; e.throwCd = st.throwCd;
   sfx.throwSnd();
 }
 function addThrown(T) {
-  const g = makeGun(T.color).group;
+  const gk = T.g | 0, g = (gk >> 5 === SHOTGUN || gk >> 5 === SNIPER ? makeGunModel(gk >> 5, gk & 31) : makeGun(T.color)).group;
   g.scale.setScalar(1.6);
   g.position.copy(T.p);
   scene.add(g);
@@ -2042,11 +2162,12 @@ function tickEntity(e, dt) {
   tickMechanics(e, dt);
   e.spawnProt = Math.max(0, e.spawnProt - dt);
   if (e.gunAway > 0) { e.gunAway -= dt; if (e.gunAway <= 0) fx.burst(muzzlePos(e), e.color, 15, 4, 0.2, 0.3); }
-  if (e.reload > 0) { e.reload -= dt; if (e.reload <= 0) { e.reload = 0; e.ammo = st.mag; e.magShot = 0; if (e === me) sfx.click(); } }
+  if (e.reload > 0) { e.reload -= dt; if (e.reload <= 0) { e.reload = 0; e.ammo = gst(e).mag; e.magShot = 0; if (e === me) sfx.click(); } }
+  e.comboT = Math.max(0, e.comboT - dt); e.rushT = Math.max(0, e.rushT - dt); e.swapBuffT = Math.max(0, e.swapBuffT - dt);
   if (st.regen && e.hp < st.maxHp) heal(e, st.regen * dt);
-  // 5 seconds without getting hurt -> back to full health
+  // 5 seconds without getting hurt (less with some upgrades) -> back to full health
   e.calm = e.burn ? 0 : (e.calm || 0) + dt;
-  if (e.calm >= 5 && e.hp < st.maxHp) { e.hp = st.maxHp; fx.heal(e.pos); if (e === me) sfx.pick(0); }
+  if (e.calm >= 5 - st.calmFast && e.hp < st.maxHp) { e.hp = st.maxHp; fx.heal(e.pos); if (e === me) sfx.pick(0); }
   if (e.slow) { e.slow.t -= dt; if (e.slow.t <= 0) e.slow = null; else fx.frost(e.pos, e.scale); }
   if (e.burn) {
     e.burn.t -= dt;
@@ -2121,7 +2242,7 @@ function updateMe(dt) {
     while (me.fireCd <= 0 && guard++ < 3) {
       if (me.ammo <= 0) { startReload(me); sfx.empty(); break; }
       shoot(me, muzzlePos(me), aimDirFromMuzzle());
-      me.fireCd += 1 / me.stats.rate;
+      me.fireCd += 1 / (gst(me).rate * rateMult(me));
     }
   }
   if (me.ammo <= 0 && me.reload <= 0) startReload(me);
@@ -2220,7 +2341,7 @@ function updateBot(b, dt) {
     const la = b.lastAttacker && now() - b.lastAttacker.t < 6 ? entityById(b.lastAttacker.id) : null;
     b.fleeFrom = la || b.target;
     if (b.knifeOut && b.swapT <= 0) toggleKnife(b);
-    if (b.ammo < b.stats.mag && b.reload <= 0) startReload(b);
+    if (b.ammo < gst(b).mag && b.reload <= 0) startReload(b);
   }
   if (b.fleeT > 0) {
     b.fleeT -= dt;
@@ -2268,7 +2389,7 @@ function updateBot(b, dt) {
       b.yaw = Math.atan2(-(c.x - b.pos.x), -(c.z - b.pos.z));
       const m = muzzlePos(b);
       shoot(b, m, jitter(c.add(b.aimOff).sub(m).normalize(), 0.06));
-      b.fireCd = 1 / (b.stats.rate * 0.3) + rand(0.2, 0.5);
+      b.fireCd = 1 / (gst(b).rate * 0.3) + rand(0.2, 0.5);
     } else b.yaw = angLerp(b.yaw, Math.atan2(-wx, -wz), 1 - Math.exp(-6 * dt));
     b.pitch *= 0.9;
     if (b.onGround && Math.random() < 0.02) b.wantJump = true;
@@ -2283,7 +2404,12 @@ function updateBot(b, dt) {
       const want = dist < (bws ? 12 : 8) ? true : dist > (bws ? 18 : 13) ? false : b.knifeOut;
       if (want !== b.knifeOut) toggleKnife(b);
     }
-    const fk = b.knifeOut ? (bws && dist < 5 ? 0.3 : 1) : b.stats.knife > 0 && dist < 14 ? 1 : dist > 26 ? 1 : dist < 10 ? -0.7 : 0;
+    // the right gun for the distance: shotgun close, sniper far, rifle between (with some slack so they don't flip-flop)
+    if (!b.knifeOut && b.swapT <= 0 && b.gunAway <= 0 && b.reload <= 0) {
+      const g = b.gun, want = hasWeapon(b, SHOTGUN) && dist < (g === SHOTGUN ? 17 : 12) ? SHOTGUN : hasWeapon(b, SNIPER) && dist > (g === SNIPER ? 20 : 28) ? SNIPER : RIFLE;
+      if (want !== g) selectWeapon(b, want);
+    }
+    const fk = b.knifeOut ? (bws && dist < 5 ? 0.3 : 1) : b.stats.knife > 0 && dist < 14 ? 1 : dist > 26 ? (b.gun === SNIPER ? 0 : 1) : b.gun === SHOTGUN ? (dist > 6 ? 0.8 : 0) : dist < 10 ? -0.7 : 0;
     wx = (dx / dist) * fk + (-dz / dist) * b.strafe * 0.8;
     wz = (dz / dist) * fk + (dx / dist) * b.strafe * 0.8;
     b.aimOff.lerp(b.aimGoal, 1 - Math.exp(-3 * dt)); // aim drifts instead of snapping
@@ -2291,9 +2417,9 @@ function updateBot(b, dt) {
     if (b.react <= 0 && b.fireCd <= 0 && b.reload <= 0 && b.ammo > 0 && b.gunAway <= 0 && !b.knifeOut && b.swapT <= 0) {
       const m = muzzlePos(b);
       const tv = b.target.vel || new V3();
-      const lead = c.clone().addScaledVector(tv, Math.min(0.5, m.distanceTo(c) / b.stats.speed) * rand(0.2, 0.9)).add(b.aimOff);
+      const lead = c.clone().addScaledVector(tv, Math.min(0.5, m.distanceTo(c) / gst(b).speed) * rand(0.2, 0.9)).add(b.aimOff);
       shoot(b, m, jitter(lead.sub(m).normalize(), 0.02));
-      b.fireCd = 1 / (b.stats.rate * (0.38 + 0.27 * botD)) + rand(0.05, 0.3) * (1 - botD * 0.6);
+      b.fireCd = 1 / (gst(b).rate * rateMult(b) * (0.38 + 0.27 * botD)) + rand(0.05, 0.3) * (1 - botD * 0.6);
     }
     if (b.stats.throwN > 0 && Math.random() < 0.005) throwGun(b, c.clone().sub(muzzlePos(b)).normalize());
     if (b.knifeOut && b.swapT <= 0 && b.knifeCd <= 0 && (center(b).distanceTo(c) < b.stats.knifeRange + 0.5 || (bws && dist < 15 && Math.random() < 0.04))) {
@@ -2336,7 +2462,7 @@ function stateMsg(e) {
   return {
     t: 's', q: (e.seq = (e.seq || 0) + 1), id: e.id, n: e.name, c: e.color, b: e.isBot ? 1 : 0, p: e.pos.toArray().map(r2), v: e.vel.toArray().map(r2),
     ya: r2(e.yaw), pi: r2(e.pitch), hp: Math.ceil(e.hp), mh: e.stats.maxHp, al: e.alive ? 1 : 0, sp: e.sprinting ? 1 : 0,
-    sc: r2(e.scale), k: e.kills, d: e.deaths, u: e.upgrades.length, g: e.glow || e.color, f, o: e.stats.orbit, gl: e.look || 0, bl: e.bodyLook || 0,
+    sc: r2(e.scale), k: e.kills, d: e.deaths, u: e.upgrades.length, g: e.glow || e.color, f, o: e.stats.orbit, gl: (e.look || 0) | (heldKey(e) << 16), bl: e.bodyLook || 0,
     ga: e.gunAway > 0 ? 1 : 0, ko: e.knifeOut ? 1 : 0, kk: e.knifeKind || 0, cs: e.outfit || 0, fb: e.isBot ? 0 : 1, og: e.onGround ? 1 : 0, sh: e.spawnProt > 0 ? 1 : 0,
     em: e.emote >= 0 ? e.emote + 1 : 0,
   };
@@ -2371,7 +2497,8 @@ function onState(m) {
   if (m.g !== o.glow) { o.glow = m.g; o.avatar.setGlow(m.g); }
   if (m.sc !== o.scale) { o.scale = m.sc; o.avatar.setScale(m.sc); }
   if (m.o !== o.orbit) { o.orbit = m.o; o.avatar.setOrbs(m.o); }
-  if ((m.gl || 0) !== o.look) { o.look = m.gl || 0; o.avatar.setLook(o.look); }
+  const gl = m.gl | 0, gk = (gl >> 16) & 127; o.gunKey = gk >> 5 > SNIPER ? 0 : gk; o.gun = o.gunKey >> 5;
+  if ((gl & 0xffff) !== o.look) { o.look = gl & 0xffff; o.avatar.setLook(o.look); }
   if ((m.cs || 0) !== o.outfit) { o.outfit = m.cs || 0; o.avatar.setOutfit(o.outfit); }
   if ((m.bl || 0) !== o.bodyLook) { o.bodyLook = m.bl || 0; o.avatar.setBodyLook(o.bodyLook); }
   o.name = m.n;
@@ -2405,7 +2532,7 @@ function onFx(m) {
     case 'mineX': removeMine(m.id); break;
     case 'fire': addFirePatch(p, m.o, 0, false); break;
     case 'tele': strikeTele(p); break;
-    case 'throw': addThrown({ owner: m.o, local: false, p, v: new V3().fromArray(m.v), color: m.c }); break;
+    case 'throw': addThrown({ owner: m.o, local: false, p, v: new V3().fromArray(m.v), color: m.c, g: m.g }); break;
   }
 }
 function explodeVisual(p, r, c) {
@@ -2454,7 +2581,7 @@ function updateOthers(dt) {
     const sp = Math.hypot(o.pos.x - prev.x, o.pos.z - prev.z) / Math.max(dt, 1e-3);
     o.speed += (sp - o.speed) * Math.min(1, dt * 10);
     if (!o.alive) continue;
-    o.avatar.update(dt, { pos: o.pos, yaw: o.yaw, pitch: o.pitch, speed: o.speed, onGround: !!o.onGround, sprint: !!o.sprint, gunAway: !!o.gunAway, shield: !!o.spawnProt, knifeOut: !!o.knifeOut, kind: o.knifeKind | 0, swap: 0.4 });
+    o.avatar.update(dt, { pos: o.pos, yaw: o.yaw, pitch: o.pitch, speed: o.speed, onGround: !!o.onGround, sprint: !!o.sprint, gunAway: !!o.gunAway, shield: !!o.spawnProt, knifeOut: !!o.knifeOut, kind: o.knifeKind | 0, swap: 0.4, gun: o.gunKey | 0 });
     const cl = !!(o.flags & 8); o.avatar.inner.visible = !cl; o.avatar.label.visible = !cl;
     if (cl) continue;
     if (o.flags & 1) fx.flames(o.pos, o.scale);
@@ -2506,7 +2633,7 @@ function updateCamera(dt) {
     camera.position.y += (Math.random() - 0.5) * sh * 0.6;
     camera.rotation.z += (Math.random() - 0.5) * sh * 0.05;
   }
-  const fovT = (75 + (me.sprinting ? 13 : 0) + me.dashFov * 12 + (me.slamming ? 10 : 0)) * (1 - 0.55 * aimK);
+  const fovT = (75 + (me.sprinting ? 13 : 0) + me.dashFov * 12 + (me.slamming ? 10 : 0)) * (1 - (me.gun === SNIPER ? 0.8 : me.gun === SHOTGUN ? 0.3 : 0.55) * aimK);
   fovCur += (fovT - fovCur) * (1 - Math.exp(-8 * dt));
   if (Math.abs(camera.fov - fovCur) > 0.01) { camera.fov = fovCur; camera.updateProjectionMatrix(); }
 }
@@ -2527,6 +2654,8 @@ function updateHUD(dt) {
     $('tK').classList.toggle('hidden', !(st.knife > 0));
     $('tK').classList.toggle('cool', me.swapT > 0);
     $('tK').classList.toggle('on', me.knifeOut);
+    $('tG').classList.toggle('hidden', !(st.shotgun > 0 || st.sniper > 0) || me.pending.length > 0); // (the cards need the room)
+    $('tG').classList.toggle('cool', me.swapT > 0);
   }
   setStyle($('hpFill'), 'width', (clamp(me.hp / st.maxHp, 0, 1) * 100).toFixed(1) + '%');
   setText('hpText', Math.ceil(Math.max(0, me.hp)) + ' / ' + st.maxHp + (st.shield ? '  +' + Math.ceil(me.shieldHp) + ' shield' : ''));
@@ -2534,8 +2663,10 @@ function updateHUD(dt) {
   setStyle($('stFill'), 'width', (clamp(me.stamina / st.stam, 0, 1) * 100).toFixed(1) + '%');
   $('stBar').classList.toggle('exhausted', me.exhausted);
   setText('ammoNum', me.knifeOut ? '' : me.reload > 0 ? '··' : String(me.ammo));
-  setText('ammoMax', me.knifeOut ? (KNIVES[me.knifeKind] || KNIVES[0]).n.toUpperCase() : '/ ' + (st.mag > 900 ? '∞' : st.mag));
-  setStyle($('reloadFill'), 'width', me.reload > 0 ? ((1 - me.reload / st.reload) * 100).toFixed(1) + '%' : '0%');
+  const gs = gst(me);
+  setText('ammoMax', me.knifeOut ? (KNIVES[me.knifeKind] || KNIVES[0]).n.toUpperCase() : '/ ' + (gs.mag > 900 ? '∞' : gs.mag));
+  drawWeapons();
+  setStyle($('reloadFill'), 'width', me.reload > 0 ? ((1 - me.reload / gs.reload) * 100).toFixed(1) + '%' : '0%');
   // abilities
   const ab = [];
   if (st.throwN > 0) ab.push(['Q', 'gun', me.throwCd / st.throwCd, 'Throw gun ×' + st.throwN]);
@@ -2550,10 +2681,11 @@ function updateHUD(dt) {
   }
   ab.forEach((a, i) => { const el = $('abilities').children[i]; if (el) el.querySelector('.cd').style.height = (clamp(a[2], 0, 1) * 100).toFixed(0) + '%'; });
   // crosshair
-  const gap = 7 + st.spread * 260 + recoilKick * 10 + (me.sprinting ? 6 : 0) + Math.min(14, (st.pellets - 1) * 1.5);
+  const gap = 7 + gs.spread * 260 + recoilKick * 10 + (me.sprinting ? 6 : 0) + (me.gun === SNIPER ? 13 * st.snSteady : 0) + (me.gun === SHOTGUN ? 4 : Math.min(14, (st.pellets - 1) * 1.5));
   setStyle($('crosshair'), '--gap', gap.toFixed(1) + 'px');
   setStyle($('crosshair'), 'opacity', aimK > 0.6 || me.emote >= 0 ? '0' : '1');
   $('scope').classList.toggle('on', aimK > 0.6);
+  $('scope').classList.toggle('sniper', me.gun === SNIPER);
   setStyle($('crosshair'), 'display', me.alive ? 'block' : 'none');
   // net status
   let players = 1;
@@ -2572,6 +2704,19 @@ function updateHUD(dt) {
   // damage direction
   dmgDirT -= dt;
   $('dmgDir').style.opacity = Math.max(0, dmgDirT).toFixed(2);
+}
+// the weapons you have, in the corner (click-free: number keys, mouse wheel or X; on phones the gun button)
+function drawWeapons() {
+  const l = weapons(me), now0 = weaponNow(me);
+  const key = l.map((w) => w + ':' + (w === KNIFE_SLOT ? me.knifeKind : me.gunKinds[w])).join() + '|' + now0;
+  if (hudCache.weapons !== key) {
+    hudCache.weapons = key;
+    $('weapons').innerHTML = l.length < 2 ? '' : l.map((w) => {
+      const K = w === KNIFE_SLOT ? KNIVES[me.knifeKind] || KNIVES[0] : gunInfo(w, me.gunKinds[w]);
+      return `<div class="wp${w === now0 ? ' on' : ''}" style="--wc:${K.c}"><kbd>${w + 1}</kbd>${SVG[['gun', 'shotgun', 'sniper', 'knife'][w]]}<span>${esc(K.n)}</span></div>`;
+    }).join('');
+    if (touchMode) $('tG').innerHTML = SVG[['gun', 'shotgun', 'sniper'][me.gun]];
+  }
 }
 let dmgDirT = 0;
 function showDamageDir(src) {
@@ -2617,6 +2762,8 @@ const SVG = {
   zap: '<svg viewBox="0 0 100 100"><path d="M58 4 22 56h24l-8 40 40-56H54l10-36z" fill="currentColor"/></svg>',
 };
 SVG.knife = '<svg viewBox="0 0 100 100"><path d="M18 82 70 22q14-12 18-8-2 16-12 26L30 90z" fill="currentColor"/><path d="M10 76l16 16-6 6-16-16z" fill="currentColor"/></svg>';
+SVG.shotgun = '<svg viewBox="0 0 100 100"><path d="M4 44h62v7H4zM4 53h62v7H4z" fill="currentColor"/><path d="M58 42h18l20 16v18l-24-14H58z" fill="currentColor"/><path d="M28 60h24v8H28z" fill="currentColor"/></svg>';
+SVG.sniper = '<svg viewBox="0 0 100 100"><path d="M2 50h58v5H2z" fill="currentColor"/><path d="M46 46h26l24 8v18l-24-10H46z" fill="currentColor"/><rect x="42" y="32" width="32" height="8" rx="3" fill="currentColor"/><path d="M50 40h4v6h-4zM63 40h4v6h-4zM22 55l-6 18h4l6-18z" fill="currentColor"/></svg>';
 SVG.shot = SVG.gun; SVG.orb = SVG.zap; SVG.thorns = SVG.boom;
 function addKillfeed(m) {
   const el = document.createElement('div');
@@ -2645,11 +2792,16 @@ function showDeath(msg, lost) {
   deathPos = new V3().fromArray(msg.p);
   const d = $('death');
   const by = msg.killer
-    ? `<div class="by">eliminated by <b style="color:${esc(msg.kc)}">${esc(msg.kn)}</b>${msg.how === 'fell' ? ' (knocked off the roof)' : msg.how === 'head' ? ' (headshot)' : msg.how === 'knife' ? ' (knifed)' : ''}</div>`
+    ? `<div class="by">eliminated by <b style="color:${esc(msg.kc)}">${esc(msg.kn)}</b>${msg.how === 'fell' ? ' (knocked off the roof)' : msg.how === 'head' ? ' (headshot)' : ({ knife: ' (knifed)', shotgun: ' (shotgun)', sniper: ' (sniped)' })[msg.how] || ''}</div>`
     : `<div class="by">${msg.how === 'burn' ? 'you burned to a crisp' : 'you fell off the roof'}</div>`;
   const icons = lost.slice(0, 18).map((id) => `<img src="${iconURL(UPGRADES[id].icon, UPGRADES[id].rarity, 64)}">`).join('');
   d.innerHTML = `<h1>ELIMINATED</h1>${by}<div class="lost">${lost.length ? `<span>${lost.length} upgrade${lost.length > 1 ? 's' : ''} lost</span><div class="icons">${icons}</div>` : ''}</div><div class="resp">respawning in <b id="deathTimer">5</b></div>`;
   d.classList.remove('hidden');
+}
+// a card that would give you a gun you don't have yet says so
+function newWeapon(u) {
+  const w = [['shotgun', 'SHOTGUN'], ['sniper', 'SNIPER'], ['knife', 'KNIFE']].filter(([k]) => !(me.stats[k] > 0) && u.mods.some((x) => x[0] === k && x[2] > 0)).map((x) => x[1]);
+  return w.length ? `<div class="nw">NEW: ${w.join(' + ')}</div>` : '';
 }
 function renderChoices() {
   const c = $('choices');
@@ -2657,7 +2809,7 @@ function renderChoices() {
   const ids = me.pending[0];
   c.innerHTML = `<div class="ctitle">CHOOSE AN UPGRADE ${me.pending.length > 1 ? `<span>+${me.pending.length - 1} more</span>` : ''}</div><div class="cards">` + ids.map((id, i) => {
     const u = UPGRADES[id], R = RARITY[u.rarity];
-    return `<div class="card r-${u.rarity}" style="--rc:${R.color}" data-i="${i}"><div class="key">${i + 1}</div><img src="${iconURL(u.icon, u.rarity, 128)}"><div class="rar">${R.name}</div><div class="nm">${esc(u.name)}</div><div class="ds">${esc(u.desc)}</div></div>`;
+    return `<div class="card r-${u.rarity}" style="--rc:${R.color}" data-i="${i}"><div class="key">${i + 1}</div><img src="${iconURL(u.icon, u.rarity, 128)}"><div class="rar">${R.name}</div>${newWeapon(u)}<div class="nm">${esc(u.name)}</div><div class="ds">${esc(u.desc)}</div></div>`;
   }).join('') + '</div>';
   c.classList.add('show');
   c.querySelectorAll('.card').forEach((el) => el.addEventListener('click', () => pickUpgrade(+el.dataset.i)));
@@ -2668,9 +2820,12 @@ function pickUpgrade(i) {
   if (id === undefined) return;
   me.pending.shift();
   me.upgrades.push(id);
+  const had = me.gunSt || [];
   applyStats(me);
+  const gotGun = [SHOTGUN, SNIPER].filter((g) => me.gunSt[g] && !had[g]).map((g) => gunInfo(g, me.gunKinds[g]).n).join(' and a ');
   const u = UPGRADES[id], R = RARITY[u.rarity];
   sfx.pick(R.idx);
+  if (gotGun) addChatLine('', '#ffd23f', `You got a ${gotGun}! ${touchMode ? 'Tap the gun button' : 'Mouse wheel, X or 1-4'} to switch weapons`);
   fx.burst(center(me), R.color, 40 + R.idx * 20, 6, 0.3, 0.8, -3, 2);
   fx.ring(me.pos.clone().add(new V3(0, 0.1, 0)), R.color, 0.3, 4 + R.idx, 0.6);
   if (R.idx >= 3) { fx.confetti(center(me), 40); announce(R.name.toUpperCase() + '!', R.color); }
@@ -2800,7 +2955,7 @@ function tutTick(dt) {
     }
     if (onPad(M.resetPad) && T.padCd <= 0 && (me.upgrades.length || me.pending.length)) {
       me.upgrades = []; me.pending = []; applyStats(me);
-      me.hp = me.stats.maxHp; me.ammo = me.stats.mag; me.reload = 0;
+      me.hp = me.stats.maxHp; refillGuns(me);
       if (me.knifeOut) toggleKnife(me);
       renderOwned(); renderChoices(); announce('UPGRADES RESET', '#94a3b8'); T.padCd = 1.5;
     }
@@ -2816,11 +2971,11 @@ function tutTick(dt) {
     b.upgrades = [];
     for (let i = 0; i < 5; i++) { const c = rollChoices(3); b.upgrades.push(c[(Math.random() * c.length) | 0]); }
     applyStats(b);
-    b.hp = b.stats.maxHp; b.ammo = b.stats.mag; b.shieldHp = b.stats.shield; b.skill = 0.55;
+    b.hp = b.stats.maxHp; refillGuns(b); b.shieldHp = b.stats.shield; b.skill = 0.55;
     b.pos.copy(M.duelBot); b.vel.set(0, 0, 0); b.yaw = Math.PI / 2; b.spawnProt = 3.2;
     b.aware.set(me.id, now() + 1e6); // it knows you are there
     me.pos.copy(M.duelMe); me.vel.set(0, 0, 0); me.yaw = -Math.PI / 2; me.pitch = 0;
-    me.hp = me.stats.maxHp; me.ammo = me.stats.mag; me.reload = 0; me.shieldHp = me.stats.shield; me.spawnProt = 3.2;
+    me.hp = me.stats.maxHp; refillGuns(me); me.shieldHp = me.stats.shield; me.spawnProt = 3.2;
     fx.spawnBeam(me.pos, me.color); fx.spawnBeam(b.pos, b.color);
     D.phase = 'count'; D.t = 3.2; D.bot = b; D.shown = 4;
     const names = b.upgrades.map((id) => UPGRADES[id].name).join(', ');
@@ -3051,13 +3206,13 @@ function frame(t) {
     if (e !== me) { e.avatar.inner.visible = !e.cloaked; e.avatar.label.visible = !e.cloaked; }
     else e.avatar.inner.visible = e.emote >= 0; // you only see your own body in the emote camera
     e.avatar.setEmote(e.emote);
-    e.avatar.update(dt, { pos: e.pos, yaw: e.yaw, pitch: e.pitch, speed: e.moveSpeed, onGround: e.onGround, sprint: e.sprinting, gunAway: e.gunAway > 0, shield: e.spawnProt > 0, knifeOut: e.knifeOut, kind: e.knifeKind, swap: 0.5 * e.stats.knifeSwap });
+    e.avatar.update(dt, { pos: e.pos, yaw: e.yaw, pitch: e.pitch, speed: e.moveSpeed, onGround: e.onGround, sprint: e.sprinting, gunAway: e.gunAway > 0, shield: e.spawnProt > 0, knifeOut: e.knifeOut, kind: e.knifeKind, swap: 0.5 * e.stats.knifeSwap, gun: heldKey(e) });
     orbDamage(e);
   }
   if (tut) updateDummies(dt);
   updateCamera(dt);
   camera.updateMatrixWorld();
-  vm.update(dt, { camera, sunDir: SUN_DIR, speed: me.moveSpeed, onGround: me.onGround, sprint: me.sprinting, gunAway: me.gunAway > 0, reloading: me.reload > 0, aim: aimK, visible: inGame && me.alive && me.emote < 0, knifeOut: me.knifeOut, kind: me.knifeKind, swap: 0.5 * me.stats.knifeSwap });
+  vm.update(dt, { camera, sunDir: SUN_DIR, speed: me.moveSpeed, onGround: me.onGround, sprint: me.sprinting, gunAway: me.gunAway > 0, reloading: me.reload > 0, aim: aimK, visible: inGame && me.alive && me.emote < 0, knifeOut: me.knifeOut, kind: me.knifeKind, swap: 0.5 * me.stats.knifeSwap, gun: heldKey(me), scoped: me.gun === SNIPER });
   if (inGame) { knifeAuras(dt); knifeTrails(); }
   if (inGame && me.alive) computeAim();
   updateBullets(dt);
@@ -3095,7 +3250,7 @@ function frame(t) {
 }
 
 buildMenu();
-window.__game = { renderer, scene, warmUp, net, setLook: (e, m) => { e.avatar.setLook(m); if (e === me) vm.setLook(m); }, setBodyLook: (e, m) => e.avatar.setBodyLook(m), setAim: (v) => { aiming = v; }, fire: () => shoot(me, muzzlePos(me), aimDirFromMuzzle()), holeMesh, caseMesh, vm, me, bots, others, bullets, shoot, onKill, pickUpgrade, applyStats, explodeAt, throwGun, killEntity, UPGRADES, toggleKnife, knifeSwipe, thrown, holes, fires, waves, roundTimers, fx, mines, receiveHit, startReload, world, startEmote, sendChat, get tut() { return tut; } };
+window.__game = { renderer, scene, warmUp, net, setLook: (e, m) => { e.avatar.setLook(m); if (e === me) vm.setLook(m); }, setBodyLook: (e, m) => e.avatar.setBodyLook(m), setAim: (v) => { aiming = v; }, fire: () => shoot(me, muzzlePos(me), aimDirFromMuzzle()), holeMesh, caseMesh, vm, me, bots, others, bullets, shoot, onKill, pickUpgrade, applyStats, explodeAt, throwGun, killEntity, UPGRADES, toggleKnife, selectWeapon, cycleWeapon, gst, renderChoices, refillGuns, rollChoices, knifeSwipe, thrown, holes, fires, waves, roundTimers, fx, mines, receiveHit, startReload, world, startEmote, sendChat, get tut() { return tut; } };
 // IUArena.storage may answer later: put the saved profile on the menu once it arrives (unless a game already started)
 let profileHere = typeof loadedProfile.then !== 'function';
 const profileReady = Promise.resolve(loadedProfile).then((p) => {
@@ -3139,7 +3294,7 @@ globalThis.IUArenaTest = {
 // ---------------------------------------------------------------- IU Arena demo (video recording only)
 if (DEMO) installDemo({
   me, bots, world, camera, renderer, fx, UPGRADES, EMOTES, emoteCam,
-  applyStats, spawnEntity, addBot, removeBot, startEmote, toggleKnife, pickUpgrade, renderChoices, renderOwned, warmUp,
+  applyStats, refillGuns, spawnEntity, addBot, removeBot, startEmote, toggleKnife, selectWeapon, pickUpgrade, renderChoices, renderOwned, warmUp,
   get shown3D() { return shown3D; },
   begin() { // like PLAY, without network, saving, pointer lock or sound
     me.name = 'You'; quality = 'high'; $('quality').value = quality; applyQuality();

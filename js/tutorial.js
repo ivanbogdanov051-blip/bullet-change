@@ -132,6 +132,7 @@ export function buildTutorial(world, mainScene) {
     [84, -14, Y0 + 2, 0.3, 'UPGRADES', 'Stand on the green pad to get upgrade cards, pick with 1-5 (or tap). In a match every kill gives you one. You lose them when you die!', '#4ade80'],
     [84, 14, Y0 + 2, -0.3, 'SHOOTING', 'LEFT CLICK shoots, RIGHT CLICK zooms, R reloads. The dummies show your average DAMAGE and KNOCKBACK per second.', '#ff4d6d'],
     [104, -16, Y0 + 2, 0.15, 'KNIFE & ABILITIES', 'Got a knife upgrade? F draws the knife, click to slash. Some upgrades unlock abilities on Q, E and C.', '#e8f4ff'],
+    [104, 16, Y0 + 2, -0.15, 'SHOTGUN & SNIPER', 'Their upgrades give you new guns! MOUSE WHEEL, X or 1-4 switches: rifle, shotgun, sniper, knife. Zoom with the sniper.', '#ffcf7a'],
     [134, -7, Y0 + 2, 0.45, 'DUEL A BOT', 'Step on the red pad: you pick 5 upgrades, the bot gets 5 too, then you fight 1 on 1!', '#ff4d6d'],
     [134, 7, Y0 + 2, -0.45, 'CHAT & EMOTES', 'ENTER (or T) to chat: your text shows above your head. B opens the emotes: wave, dance and more.', '#f472b6'],
     [144, -7, Y0 + 2, 0.6, 'READY?', 'Press Esc and click EXIT TUTORIAL at the top to go back to the menu and play for real.', '#22d3ee'],
