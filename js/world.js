@@ -24,6 +24,15 @@ function tex(c, srgb = true) {
   return t;
 }
 
+// The big city textures take about a second to paint. In the Arena build the 3D view is first drawn after the page has
+// loaded (warmUp in main.js), so they are painted then, one after another, and the menu is there sooner. Same pixels.
+const PAINT_LATER = typeof __ARENA__ !== 'undefined' && __ARENA__ === true && globalThis.IUArenaRecording !== true;
+const jobs = [];
+const paint = (fn) => { if (PAINT_LATER) jobs.push(fn); else fn(); };
+export async function paintTextures() {
+  while (jobs.length) { jobs.shift()(); await new Promise((r) => setTimeout(r, 0)); }
+}
+
 const STYLES = [
   { base: '#8a95a6', slab: '#59616e', glassA: '#b4d6f5', glassB: '#2f5b8f', lit: 0.12, lights: ['#ffe7b0', '#fff4d6'], pad: 5, padTop: 6 },
   { base: '#c2ae93', slab: '#85725c', glassA: '#a3c3e0', glassB: '#33475e', lit: 0.1, lights: ['#ffe7b0', '#fff4d6'], pad: 8, padTop: 8 },
@@ -42,13 +51,23 @@ function makeNoise(seed, n) {
     return a + (b - a) * tx + (c + (d - c) * tx - a - (b - a) * tx) * ty;
   };
 }
+// the same noise for every pixel (x, y) of an S*S texture: what depends only on the column or the row is worked out once
+function pixelNoise(seed, n, S) {
+  const r = mulberry32(seed), grid = new Float32Array(n * n).map(() => r());
+  const i0 = new Int32Array(S), i1 = new Int32Array(S), t = new Float64Array(S);
+  for (let x = 0; x < S; x++) { const gx = x / S * n, x0 = Math.floor(gx), f = gx - x0; i0[x] = x0 % n; i1[x] = (x0 + 1) % n; t[x] = f * f * (3 - 2 * f); }
+  return (x, y) => {
+    const l = i0[x], m = i1[x], p = i0[y] * n, q = i1[y] * n, tx = t[x], a = grid[l + p], b = grid[m + p], c = grid[l + q], d = grid[m + q];
+    return a + (b - a) * tx + (c + (d - c) * tx - a - (b - a) * tx) * t[y];
+  };
+}
 // height field (Float32Array S*S, 0..1) -> tangent-space normal map texture (wraps at edges)
-function normalTex(h, S, strength) {
-  const c = makeCanvas(S, S), g = c.getContext('2d'), img = g.createImageData(S, S), d = img.data;
+function normalTex(h, S, strength, c = makeCanvas(S, S)) {
+  const g = c.getContext('2d'), img = g.createImageData(S, S), d = img.data;
   for (let y = 0; y < S; y++) {
     const yu = ((y - 1 + S) % S) * S, yd = ((y + 1) % S) * S, yc = y * S;
     for (let x = 0; x < S; x++) {
-      const xl = (x - 1 + S) % S, xr = (x + 1) % S;
+      const xl = x ? x - 1 : S - 1, xr = x + 1 < S ? x + 1 : 0;
       const dx = (h[yc + xr] - h[yc + xl]) * strength, dy = (h[yd + x] - h[yu + x]) * strength;
       const l = 1 / Math.sqrt(dx * dx + dy * dy + 1), i = (yc + x) * 4;
       d[i] = (-dx * l * 0.5 + 0.5) * 255; d[i + 1] = (dy * l * 0.5 + 0.5) * 255; d[i + 2] = (l * 0.5 + 0.5) * 255; d[i + 3] = 255;
@@ -64,22 +83,26 @@ function hRect(h, S, x, y, w, hh, v) {
 }
 
 function facadeTextures(seed, st, S = 1024) {
+  const mc = makeCanvas(S, S), ec = makeCanvas(S, S), oc = makeCanvas(S, S), nc = makeCanvas(S, S);
+  paint(() => paintFacade(seed, st, S, mc, ec, oc, nc));
+  return { map: tex(mc), emissive: tex(ec), orm: tex(oc, false), normal: tex(nc, false) };
+}
+function paintFacade(seed, st, S, mc, ec, oc, nc) {
   const r = mulberry32(seed);
   const C = 16, cell = S / C, k = S / 512;
   const pad = st.pad * k, padTop = st.padTop * k, bot = 6 * k, fr = 1.5 * k;
-  const mc = makeCanvas(S, S), ec = makeCanvas(S, S), oc = makeCanvas(S, S);
   const g = mc.getContext('2d'), e = ec.getContext('2d'), o = oc.getContext('2d');
   const h = new Float32Array(S * S).fill(0.6);
   o.fillStyle = 'rgb(255,215,15)'; o.fillRect(0, 0, S, S); // G = roughness, B = metalness
   g.fillStyle = st.base; g.fillRect(0, 0, S, S);
   // weathered wall: blotches + fine grain + rain streaks
-  const nz = makeNoise(seed * 7 + 1, 16), nf = makeNoise(seed * 7 + 2, 128);
+  const nz = pixelNoise(seed * 7 + 1, 16, S), nf = pixelNoise(seed * 7 + 2, 128, S);
   {
     const img = g.getImageData(0, 0, S, S), d = img.data;
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-      const u = x / S, v = y / S, n = nz(u, v) * 0.7 + nf(u, v) * 0.3, f = 0.86 + n * 0.24 + (Math.random() - 0.5) * 0.05;
+      const fine = nf(x, y), n = nz(x, y) * 0.7 + fine * 0.3, f = 0.86 + n * 0.24 + (Math.random() - 0.5) * 0.05;
       const i = (y * S + x) * 4; d[i] *= f; d[i + 1] *= f; d[i + 2] *= f;
-      h[y * S + x] = 0.58 + nf(u, v) * 0.04;
+      h[y * S + x] = 0.58 + fine * 0.04;
     }
     g.putImageData(img, 0, 0);
   }
@@ -149,17 +172,21 @@ function facadeTextures(seed, st, S = 1024) {
   }
   // pilasters every 4 windows
   g.fillStyle = st.slab; for (let x = 0; x < C; x += 4) { g.fillRect(x * cell, 0, 3 * k, S); hRect(h, S, x * cell, 0, 3 * k, S, 0.95); }
-  return { map: tex(mc), emissive: tex(ec), orm: tex(oc, false), normal: normalTex(h, S, S / 64) };
+  normalTex(h, S, S / 64, nc);
 }
 
 function roofTexture(S = 1024) {
+  const c = makeCanvas(S, S), nc = makeCanvas(S, S);
+  paint(() => paintRoof(S, c, nc));
+  return { map: tex(c), normal: tex(nc, false) };
+}
+function paintRoof(S, c, nc) {
   // tar / gravel membrane, 8 m per tile
-  const c = makeCanvas(S, S), g = c.getContext('2d'), img = g.createImageData(S, S), d = img.data;
+  const g = c.getContext('2d'), img = g.createImageData(S, S), d = img.data;
   const h = new Float32Array(S * S);
-  const n1 = makeNoise(77, 6), n2 = makeNoise(78, 48), n3 = makeNoise(79, 256);
+  const n1 = pixelNoise(77, 6, S), n2 = pixelNoise(78, 48, S), n3 = pixelNoise(79, 256, S);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const u = x / S, v = y / S;
-    const big = n1(u, v), mid = n2(u, v), fine = n3(u, v), grit = Math.random();
+    const big = n1(x, y), mid = n2(x, y), fine = n3(x, y), grit = Math.random();
     const stone = grit > 0.86 ? (grit - 0.86) * 4 : 0; // pebbles
     let val = 92 + (big - 0.5) * 34 + (mid - 0.5) * 22 + (fine - 0.5) * 26 + stone * 60 - (grit < 0.08 ? 18 : 0);
     const i = (y * S + x) * 4;
@@ -185,7 +212,7 @@ function roofTexture(S = 1024) {
       h[j * S + a] += fall; h[a * S + j] += fall;
     }
   }
-  return { map: tex(c), normal: normalTex(h, S, S / 160) };
+  normalTex(h, S, S / 160, nc);
 }
 
 // plank crate and brushed-metal panel textures for the rooftop props

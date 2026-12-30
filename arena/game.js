@@ -25734,6 +25734,18 @@ Hunting Rifle|\u041E\u0445\u043E\u0442\u043D\u0438\u0447\u044C\u044F \u0432\u043
     t2.anisotropy = 8;
     return t2;
   }
+  var PAINT_LATER = globalThis.IUArenaRecording !== true;
+  var jobs = [];
+  var paint = (fn) => {
+    if (PAINT_LATER) jobs.push(fn);
+    else fn();
+  };
+  async function paintTextures() {
+    while (jobs.length) {
+      jobs.shift()();
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  }
   var STYLES = [
     { base: "#8a95a6", slab: "#59616e", glassA: "#b4d6f5", glassB: "#2f5b8f", lit: 0.12, lights: ["#ffe7b0", "#fff4d6"], pad: 5, padTop: 6 },
     { base: "#c2ae93", slab: "#85725c", glassA: "#a3c3e0", glassB: "#33475e", lit: 0.1, lights: ["#ffe7b0", "#fff4d6"], pad: 8, padTop: 8 },
@@ -25750,12 +25762,26 @@ Hunting Rifle|\u041E\u0445\u043E\u0442\u043D\u0438\u0447\u044C\u044F \u0432\u043
       return a2 + (b - a2) * tx + (c + (d - c) * tx - a2 - (b - a2) * tx) * ty;
     };
   }
-  function normalTex(h, S2, strength) {
-    const c = makeCanvas(S2, S2), g = c.getContext("2d"), img = g.createImageData(S2, S2), d = img.data;
+  function pixelNoise(seed, n, S2) {
+    const r = mulberry32(seed), grid = new Float32Array(n * n).map(() => r());
+    const i0 = new Int32Array(S2), i1 = new Int32Array(S2), t2 = new Float64Array(S2);
+    for (let x = 0; x < S2; x++) {
+      const gx = x / S2 * n, x0 = Math.floor(gx), f = gx - x0;
+      i0[x] = x0 % n;
+      i1[x] = (x0 + 1) % n;
+      t2[x] = f * f * (3 - 2 * f);
+    }
+    return (x, y) => {
+      const l = i0[x], m = i1[x], p = i0[y] * n, q = i1[y] * n, tx = t2[x], a2 = grid[l + p], b = grid[m + p], c = grid[l + q], d = grid[m + q];
+      return a2 + (b - a2) * tx + (c + (d - c) * tx - a2 - (b - a2) * tx) * t2[y];
+    };
+  }
+  function normalTex(h, S2, strength, c = makeCanvas(S2, S2)) {
+    const g = c.getContext("2d"), img = g.createImageData(S2, S2), d = img.data;
     for (let y = 0; y < S2; y++) {
       const yu = (y - 1 + S2) % S2 * S2, yd = (y + 1) % S2 * S2, yc = y * S2;
       for (let x = 0; x < S2; x++) {
-        const xl = (x - 1 + S2) % S2, xr = (x + 1) % S2;
+        const xl = x ? x - 1 : S2 - 1, xr = x + 1 < S2 ? x + 1 : 0;
         const dx = (h[yc + xr] - h[yc + xl]) * strength, dy = (h[yd + x] - h[yu + x]) * strength;
         const l = 1 / Math.sqrt(dx * dx + dy * dy + 1), i = (yc + x) * 4;
         d[i] = (-dx * l * 0.5 + 0.5) * 255;
@@ -25772,26 +25798,30 @@ Hunting Rifle|\u041E\u0445\u043E\u0442\u043D\u0438\u0447\u044C\u044F \u0432\u043
     for (let j = y0; j < y1; j++) h.fill(v, j * S2 + x0, j * S2 + x1);
   }
   function facadeTextures(seed, st, S2 = 1024) {
+    const mc4 = makeCanvas(S2, S2), ec = makeCanvas(S2, S2), oc = makeCanvas(S2, S2), nc = makeCanvas(S2, S2);
+    paint(() => paintFacade(seed, st, S2, mc4, ec, oc, nc));
+    return { map: tex(mc4), emissive: tex(ec), orm: tex(oc, false), normal: tex(nc, false) };
+  }
+  function paintFacade(seed, st, S2, mc4, ec, oc, nc) {
     const r = mulberry32(seed);
     const C = 16, cell = S2 / C, k = S2 / 512;
     const pad = st.pad * k, padTop = st.padTop * k, bot = 6 * k, fr = 1.5 * k;
-    const mc4 = makeCanvas(S2, S2), ec = makeCanvas(S2, S2), oc = makeCanvas(S2, S2);
     const g = mc4.getContext("2d"), e = ec.getContext("2d"), o = oc.getContext("2d");
     const h = new Float32Array(S2 * S2).fill(0.6);
     o.fillStyle = "rgb(255,215,15)";
     o.fillRect(0, 0, S2, S2);
     g.fillStyle = st.base;
     g.fillRect(0, 0, S2, S2);
-    const nz = makeNoise(seed * 7 + 1, 16), nf = makeNoise(seed * 7 + 2, 128);
+    const nz = pixelNoise(seed * 7 + 1, 16, S2), nf = pixelNoise(seed * 7 + 2, 128, S2);
     {
       const img = g.getImageData(0, 0, S2, S2), d = img.data;
       for (let y = 0; y < S2; y++) for (let x = 0; x < S2; x++) {
-        const u = x / S2, v = y / S2, n = nz(u, v) * 0.7 + nf(u, v) * 0.3, f = 0.86 + n * 0.24 + (Math.random() - 0.5) * 0.05;
+        const fine = nf(x, y), n = nz(x, y) * 0.7 + fine * 0.3, f = 0.86 + n * 0.24 + (Math.random() - 0.5) * 0.05;
         const i = (y * S2 + x) * 4;
         d[i] *= f;
         d[i + 1] *= f;
         d[i + 2] *= f;
-        h[y * S2 + x] = 0.58 + nf(u, v) * 0.04;
+        h[y * S2 + x] = 0.58 + fine * 0.04;
       }
       g.putImageData(img, 0, 0);
     }
@@ -25909,15 +25939,19 @@ Hunting Rifle|\u041E\u0445\u043E\u0442\u043D\u0438\u0447\u044C\u044F \u0432\u043
       g.fillRect(x * cell, 0, 3 * k, S2);
       hRect(h, S2, x * cell, 0, 3 * k, S2, 0.95);
     }
-    return { map: tex(mc4), emissive: tex(ec), orm: tex(oc, false), normal: normalTex(h, S2, S2 / 64) };
+    normalTex(h, S2, S2 / 64, nc);
   }
   function roofTexture(S2 = 1024) {
-    const c = makeCanvas(S2, S2), g = c.getContext("2d"), img = g.createImageData(S2, S2), d = img.data;
+    const c = makeCanvas(S2, S2), nc = makeCanvas(S2, S2);
+    paint(() => paintRoof(S2, c, nc));
+    return { map: tex(c), normal: tex(nc, false) };
+  }
+  function paintRoof(S2, c, nc) {
+    const g = c.getContext("2d"), img = g.createImageData(S2, S2), d = img.data;
     const h = new Float32Array(S2 * S2);
-    const n1 = makeNoise(77, 6), n2 = makeNoise(78, 48), n3 = makeNoise(79, 256);
+    const n1 = pixelNoise(77, 6, S2), n2 = pixelNoise(78, 48, S2), n3 = pixelNoise(79, 256, S2);
     for (let y = 0; y < S2; y++) for (let x = 0; x < S2; x++) {
-      const u = x / S2, v = y / S2;
-      const big = n1(u, v), mid = n2(u, v), fine = n3(u, v), grit = Math.random();
+      const big = n1(x, y), mid = n2(x, y), fine = n3(x, y), grit = Math.random();
       const stone = grit > 0.86 ? (grit - 0.86) * 4 : 0;
       let val2 = 92 + (big - 0.5) * 34 + (mid - 0.5) * 22 + (fine - 0.5) * 26 + stone * 60 - (grit < 0.08 ? 18 : 0);
       const i = (y * S2 + x) * 4;
@@ -25949,7 +25983,7 @@ Hunting Rifle|\u041E\u0445\u043E\u0442\u043D\u0438\u0447\u044C\u044F \u0432\u043
         h[a2 * S2 + j] += fall;
       }
     }
-    return { map: tex(c), normal: normalTex(h, S2, S2 / 160) };
+    normalTex(h, S2, S2 / 160, nc);
   }
   function crateTexture(S2 = 256) {
     const c = makeCanvas(S2, S2), g = c.getContext("2d"), h = new Float32Array(S2 * S2).fill(0.5), r = mulberry32(5);
@@ -35248,6 +35282,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     if (warming) return warming;
     warming = (async () => {
       try {
+        await paintTextures();
         camera.updateMatrixWorld();
         if (ARENA_BUILD || DEMO) await compileStepByStep();
         else if (renderer.compileAsync) {

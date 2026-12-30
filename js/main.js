@@ -11,7 +11,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { Lensflare, LensflareElement } from 'three/addons/objects/Lensflare.js';
-import { World } from './world.js';
+import { paintTextures, World } from './world.js';
 import { FX } from './fx.js';
 import { UPGRADES, RARITY, RARITY_ORDER, computeStats, rollChoices, highestRarity, BASE } from './upgrades.js';
 import { iconURL } from './icons.js';
@@ -682,6 +682,7 @@ function warmUp() {
   if (warming) return warming;
   warming = (async () => {
     try {
+      await paintTextures();
       camera.updateMatrixWorld();
       if (ARENA_BUILD || DEMO) await compileStepByStep(); // (a recording needs the same number of steps every time)
       else if (renderer.compileAsync) { await renderer.compileAsync(scene, camera); await renderer.compileAsync(vm.scene, camera); }
