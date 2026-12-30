@@ -22,14 +22,18 @@ const S_KEYS = ['q', 'id', 'n', 'c', 'b', 'p', 'v', 'ya', 'pi', 'hp', 'mh', 'al'
 const enc = new TextEncoder();
 const bytes = (x) => enc.encode(JSON.stringify(x)).length;
 const idOf = (p) => (p && typeof p === 'object' ? p.id : p);
+const isBot = (id) => /^bot-/.test(id);
+// a nickname from IU: text to show, nothing else
+const cleanName = (n) => (typeof n === 'string' ? n.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 32) : '');
 const isColor = (c) => typeof c === 'string' && /^#[0-9a-f]{3,8}$/i.test(c);
 const isVec = (a) => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite);
 
-function enterRoom(onRoom, onAction, onOffline) {
+function enterRoom(onRoom, onAction, onOffline, onRoomError) {
   if (!iu) return false;
   iu.on('room', onRoom);
   iu.on('message', onAction);
   iu.on('offline', onOffline);
+  iu.on('roomError', onRoomError);
   iu.join();
   return true;
 }
@@ -67,6 +71,7 @@ export class Net {
     this.started = false;
     this.self = null;
     this.players = new Set();  // other IU ids in the room
+    this.names = new Map();    // IU id -> nickname from the IU profile (room.players[].playerName)
     this.owner = new Map();    // player id (or a bot's player id) -> IU id that speaks for it
     this.ents = new Map();     // entity id (player or bot) -> IU id, to announce who left
     this.lastSeq = new Map();  // IU id -> {e, n} of the last batch taken
@@ -80,51 +85,71 @@ export class Net {
     this.received = 0;         // messages from other players taken into the game
     this.rejected = 0;
     this.statusKey = '';
+    this.tries = 0; this.retryT = 0;
   }
 
   start() {
     if (this.started) return !!iu;
     this.started = true;
-    if (!iu || typeof iu.join !== 'function') { this.offline = true; this.status('offline', 'Offline — playing with bots'); return false; }
-    this.status('connecting', 'Joining a room…');
-    enterRoom((r) => this.onRoom(r), (m) => this.onAction(m), () => this.onOffline());
+    if (!iu || typeof iu.join !== 'function') { this.offline = true; this.status('offline', 'net.offline'); return false; }
+    this.status('connecting', 'net.joining');
+    enterRoom((r) => this.onRoom(r), (m) => this.onAction(m), () => this.onOffline(), () => this.onRoomError());
     // no room after a while: play with bots meanwhile (the room still joins when it answers)
-    setTimeout(() => { if (this.self === null && !this.offline) { this.offline = true; this.status('offline', 'No room yet — playing with bots…'); } }, 5000);
+    setTimeout(() => { if (this.self === null && !this.offline) { this.offline = true; this.status('offline', 'net.noRoom'); } }, 5000);
     setInterval(() => this.tick(), 50);
     setInterval(() => this.elect(), 1000);
     return true;
   }
   join() { return this.start(); }
 
-  status(s, txt) {
-    const key = s + '|' + txt;
-    if (key === this.statusKey) return;
-    this.statusKey = key;
-    this.onStatus(s, txt);
+  // key = a text in lang/text.js, n = its number (every player reads the status in their own language)
+  status(s, key, n) {
+    const k = [s, key, n].join('|');
+    if (k === this.statusKey) return;
+    this.statusKey = k;
+    this.onStatus(s, key, { n });
   }
 
   onRoom(room) {
     const self = idOf(room && room.self);
     if (self === undefined || self === null) return;
     this.self = String(self);
-    this.offline = false; this.connected = true;
+    this.offline = false; this.connected = true; this.tries = 0; clearTimeout(this.retryT);
     const list = Array.isArray(room.players) ? room.players : [];
     const now = new Set(list.map(idOf).filter((x) => x !== undefined && x !== null).map(String).filter((x) => x !== this.self));
     for (const old of this.players) if (!now.has(old)) this.dropPlayer(old);
     this.players = now;
+    for (const p of list) if (p && typeof p === 'object' && p.id !== undefined && p.id !== null) this.names.set(String(p.id), cleanName(p.playerName));
     this.elect();
   }
 
   onOffline() {
     this.connected = false; this.offline = true; this.isHost = false;
-    this.status('offline', 'Connection lost — playing with bots, reconnecting…');
+    this.status('offline', 'net.lost');
+  }
+
+  // the room could not be entered: say so, play with bots and ask again after a pause (5 s, 10 s, 20 s, then every 30 s)
+  onRoomError() {
+    this.connected = false; this.offline = true; this.isHost = false;
+    this.status('offline', 'net.roomError');
+    clearTimeout(this.retryT);
+    this.retryT = setTimeout(() => { try { iu.join(); } catch (e) {} }, Math.min(30000, 5000 * 2 ** this.tries++));
   }
 
   // a player left the room: remove their avatar and their bots, forget their ids
   dropPlayer(from) {
     for (const [id, f] of [...this.ents]) if (f === from) { this.ents.delete(id); this.onMessage({ t: 'leave', id }); }
     for (const [k, f] of [...this.owner]) if (f === from) this.owner.delete(k);
-    this.lastSeq.delete(from); this.activeAt.delete(from);
+    this.lastSeq.delete(from); this.activeAt.delete(from); this.names.delete(from);
+  }
+
+  // The name shown for a player is the nickname IU gives for their place in the room, never the one in a message
+  // (empty = unknown, the game writes "Player" in the reader's language). Bots keep the names their runner gave them.
+  nameFor(id, said) {
+    if (typeof id !== 'string') return '';
+    if (isBot(id)) return typeof said === 'string' ? said.slice(0, 16) : '';
+    const from = this.owner.get(id);
+    return (from !== undefined && this.names.get(from)) || '';
   }
 
   // the bot runner: lowest IU id among the players who are playing right now
@@ -136,7 +161,7 @@ export class Net {
     cands.sort();
     this.isHost = cands.length > 0 && cands[0] === this.self;
     const n = this.players.size + 1;
-    this.status(this.isHost ? 'host' : 'client', 'Online · room of ' + n + (this.isHost ? ' · you run the bots' : ''));
+    this.status(this.isHost ? 'host' : 'client', this.isHost ? 'net.roomBots' : 'net.room', n);
   }
 
   // may this IU id speak for this player / bot id? The first sender of an id owns it.
@@ -155,14 +180,19 @@ export class Net {
       case 's':
         if (!this.claim(m.id, from) || !isVec(m.p) || (m.v !== undefined && !isVec(m.v)) || !isColor(m.c) || (m.g !== undefined && !isColor(m.g))) return false;
         if (typeof m.n !== 'string' || ![m.ya, m.pi, m.hp, m.mh].every(Number.isFinite)) return false;
-        m.n = m.n.slice(0, 16);
+        m.b = isBot(m.id) ? 1 : 0;
+        m.n = this.nameFor(m.id, m.n);
         if (m.sc !== undefined) m.sc = Math.min(4, Math.max(0.3, +m.sc || 1));
         if (m.o !== undefined) m.o = Math.min(12, Math.max(0, m.o | 0));
         this.ents.set(m.id, from);
         return true;
       case 'shot': return this.claim(m.o, from) && Array.isArray(m.b) && m.b.every((a) => Array.isArray(a) && a.length >= 9 && [0, 1, 2, 3, 4, 5, 6, 8].every((i) => Number.isFinite(a[i])) && isColor(a[7]));
-      case 'death': return this.claim(m.id, from) && isVec(m.p) && isColor(m.c) && (m.killer === null || typeof m.killer === 'string');
-      case 'chat': return this.claim(m.id, from) && typeof m.x === 'string';
+      case 'death':
+        if (!this.claim(m.id, from) || !isVec(m.p) || !isColor(m.c) || !(m.killer === null || typeof m.killer === 'string')) return false;
+        m.n = this.nameFor(m.id, m.n);
+        m.kn = m.killer === null ? null : this.nameFor(m.killer, m.kn);
+        return true;
+      case 'chat': return this.claim(m.id, from) && typeof m.x === 'string' && (m.b === undefined || /^[kd][0-7]$/.test(m.b));
       case 'leave': { const ok = this.claim(m.id, from); if (ok) this.ents.delete(m.id); return ok; }
       case 'hit': return typeof m.to === 'string' && Number.isFinite(m.dmg) && Math.abs(m.dmg) <= 5000 && (m.from === undefined || this.claim(m.from, from)) && (m.kb === undefined || isVec(m.kb));
       case 'fx': return typeof m.k === 'string' && (m.o === undefined || typeof m.o !== 'string' || this.claim(m.o, from)) && (m.p === undefined || isVec(m.p));

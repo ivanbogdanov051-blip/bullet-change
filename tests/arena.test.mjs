@@ -1,6 +1,6 @@
 // IU Arena checks for BULLET CHANGE. Run: npm run test:arena   (builds arena/ first)
 // Test a clean copy of a commit:  node tests/arena.test.mjs --root <folder with that commit's files>
-// Only some groups:               node tests/arena.test.mjs --only static,launch,fonts,progress,net,weapons,tutorial,parity,episode,lock
+// Only some groups:               node tests/arena.test.mjs --only static,launch,fonts,progress,lang,full,net,weapons,tutorial,parity,episode,lock
 //
 // Everything runs in clean Playwright Chromium contexts. The Arena page is served from arena/ with every other
 // request blocked. The original (index.html at the root) is served from the same folder and may load its CDN
@@ -182,10 +182,12 @@ await group('static', async () => {
   assert(!/https?:\/\//.test(html) && !/fonts\.googleapis|unpkg|jsdelivr|peerjs/i.test(html), 'external address in HTML');
   assert(!/rel="(icon|manifest|apple-touch-icon|preconnect)"/.test(html), 'icons / manifest / preconnect left in the Arena page');
   assert(html.includes('data-iu-start'), 'start button not marked');
+  const head = html.slice(html.indexOf('<head>'));
+  for (const l of ['ru', 'en', 'ar']) { const m = head.match(new RegExp('<meta name="iu:title:' + l + '" content="([^"]+)">')); assert(m && m.index < 700 && [...m[1]].length >= 2 && [...m[1]].length <= 54, 'iu:title:' + l + ': ' + (m && m[1])); }
   const js = fs.readFileSync(path.join(ARENA, 'game.js'), 'utf8');
   const bad = [[/^\s*(import|export)\s/m, 'import/export'], [/\bimport\s*\(/, 'import()'], [/\beval\s*\(/, 'eval'], [/new\s+Function\s*\(/, 'new Function'],
     [/\bfetch\s*\(/, 'fetch'], [/XMLHttpRequest/, 'XMLHttpRequest'], [/WebSocket/, 'WebSocket'], [/new\s+(Shared)?Worker\s*\(/, 'Worker'], [/serviceWorker/, 'serviceWorker'],
-    [/sendBeacon/, 'sendBeacon'], [/\bPeer\s*\(/, 'PeerJS'], [/window\.open\s*\(/, 'window.open'], [/fonts\.googleapis|unpkg\.com|cdn\.jsdelivr/, 'CDN address'], [/setTimeout\s*\(\s*['"`]/, 'string timer'],
+    [/sendBeacon/, 'sendBeacon'], [/\b(localStorage|sessionStorage|indexedDB)\b|document\.cookie/, 'browser storage (only IUArena.storage)'], [/\.reload\s*\(/, '.reload()'], [/\bPeer\s*\(/, 'PeerJS'], [/window\.open\s*\(/, 'window.open'], [/fonts\.googleapis|unpkg\.com|cdn\.jsdelivr/, 'CDN address'], [/setTimeout\s*\(\s*['"`]/, 'string timer'],
     [/location\s*\.\s*(reload|assign|replace)\s*\(|\b(window|document|self|top|parent|globalThis)\.location(\.href)?\s*=[^=]|(^|[^.\w(])location(\.href)?\s*=[^=]/m, 'page reload / navigation']];
   for (const [re, what] of bad) assert(!re.test(js), 'game.js contains ' + what);
   // the authors' notices of the bundled code and fonts travel with the package
@@ -241,11 +243,11 @@ await group('fonts', async () => {
 // ------------------------------------------------------------------ LOCAL SIMULATION of IUArena (storage + rooms)
 // Not the real IU service: it follows the API in the IU instructions (on/join/send/storage, 'room', 'message',
 // 'offline', 'saved') so that the game's own code can be exercised. storage answers asynchronously on purpose.
-function iuSimScript() {
+function iuSimScript(opts = {}) {
   const handlers = {};
   globalThis.__iuEmit = (ev, data) => { for (const f of handlers[ev] || []) f(data); };
   globalThis.IUArena = {
-    simulated: true,
+    simulated: true, ...opts, // playerName, language
     on(ev, f) { (handlers[ev] = handlers[ev] || []).push(f); },
     join() { window.__iuHub('join', null); },
     send(data) { window.__iuHub('send', JSON.parse(JSON.stringify(data))); },
@@ -259,23 +261,25 @@ function makeHub() {
   const members = new Map(); // id -> page
   const store = new Map();
   let rev = 0;
+  const names = new Map(); // id -> nickname of the IU profile
   const log = [];
   const hub = {
-    members, store, log, lastFrom: new Map(),
+    members, store, log, names, joins: 0, lastFrom: new Map(),
     answer: null, // a promise that holds back every storage read until it resolves
-    async attach(page, id) {
+    async attach(page, id, opts = {}) {
+      names.set(id, opts.playerName);
       await page.exposeFunction('__iuHub', async (op, data) => {
-        if (op === 'join') { members.set(id, page); await hub.room(); }
+        if (op === 'join') { hub.joins++; members.set(id, page); await hub.room(); }
         if (op === 'send' && members.has(id)) { hub.lastFrom.set(id, data); log.push([id, data]); for (const [oid, p] of members) if (oid !== id) await p.evaluate((m) => globalThis.__iuEmit('message', m), { from: id, data }).catch(() => {}); }
       });
       await page.exposeFunction('__iuStore', async (op, k, v) => {
         if (op === 'get') { await hub.answer; return store.has(k) ? store.get(k) : null; }
         store.set(k, v); return ++rev;
       });
-      await page.addInitScript(iuSimScript);
+      await page.addInitScript(iuSimScript, opts);
     },
     async room() {
-      const players = [...members.keys()].map((id) => ({ id }));
+      const players = [...members.keys()].map((id) => ({ id, playerName: names.get(id) }));
       for (const [id, p] of members) await p.evaluate((r) => globalThis.__iuEmit('room', r), { self: id, players }).catch(() => {});
     },
     async leave(id) { members.delete(id); await hub.room(); },
@@ -287,12 +291,12 @@ function makeHub() {
 // ------------------------------------------------------------------ 4. saved progress survives a new window (with IUArena) and works without it
 await group('progress', async () => {
   const hub = makeHub();
-  const open = async () => {
+  const open = async (playerName = 'Nick One', account = hub) => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, offline: true, serviceWorkers: 'block' });
     await serve(ctx, 'arena.local', ARENA);
     const page = await ctx.newPage();
     const errs = []; page.on('pageerror', (e) => errs.push(e.message));
-    await hub.attach(page, 'solo');
+    await account.attach(page, 'solo', { playerName });
     await page.goto('http://arena.local/index.html');
     await waitMenu(page);
     return { ctx, page, errs };
@@ -310,28 +314,48 @@ await group('progress', async () => {
   const savedText = hub.store.get('progress.v1');
   assert(savedText && JSON.parse(savedText).v === 1, 'nothing saved under progress.v1: ' + savedText);
   await A.ctx.close();
-  const B = await open(); // clean window, same IU storage, before any input
+  const B = await open('Новый Ник'); // clean window, same IU storage, before any input; the player has a new nickname by now
   const p2 = await B.page.evaluate(() => IUArenaTest.progress());
   const nameShown = await B.page.inputValue('#nameInput');
   await B.ctx.close();
   assert(p2 === p1, `progress after reopening: ${p2} expected ${p1}`);
-  assert(nameShown === p1.split('|')[2], 'menu shows name ' + nameShown);
+  assert(nameShown === 'Новый Ник' && !/name|Nick/.test(savedText), 'menu shows name ' + nameShown + ', saved ' + savedText);
   assert(!A.errs.length && !B.errs.length, 'page errors: ' + [...A.errs, ...B.errs].join('; '));
   // bad data in storage is ignored (version, types, ranges)
   hub.store.set('progress.v1', JSON.stringify({ v: 1, name: 5, color: 'red', outfit: -3, quality: 'ultra', sens: 99 }));
   const C = await open();
   const p3 = await C.page.evaluate(() => IUArenaTest.progress());
   await C.ctx.close();
+  // a second account sees nothing of the first one, and the first one still finds its own progress afterwards
+  hub.store.set('progress.v1', savedText);
+  const other = makeHub(), D = await open('Second', other);
+  const p4 = await D.page.evaluate(() => IUArenaTest.progress());
+  await D.page.locator('#swatches .swatch').nth(1).click(); await tapOrClick(D.page, '#custBtn', false); await tapOrClick(D.page, '#wardItems button >> nth=2', false); await sleep(300); await D.ctx.close();
+  assert(p4 !== p1 && p4.startsWith('0|') && hub.store.get('progress.v1') === savedText && other.store.get('progress.v1') !== savedText, 'accounts are not separate: ' + p4);
+  // the same account open twice: the older tab saves one thing and must not bring back its old values of the rest
+  const old = await open(), fresh = await open();
+  await tapOrClick(fresh.page, '#custBtn', false); await tapOrClick(fresh.page, '#wardItems button >> nth=' + ((+p1.split('|')[0] & 15) === 4 ? 5 : 4), false); await sleep(300);
+  const outfit = JSON.parse(hub.store.get('progress.v1')).outfit;
+  await old.page.selectOption('#quality', 'low'); await tapOrClick(old.page, '#playBtn', false); await waitInGame(old.page);
+  const both = JSON.parse(hub.store.get('progress.v1'));
+  assert(outfit !== +p1.split('|')[0] && both.outfit === outfit && both.quality === 'low', 'old tab: ' + JSON.stringify(both) + ', outfit of the new tab ' + outfit);
+  // and a profile written by a later version of the game is left alone
+  const later = JSON.stringify({ v: 2, outfit: 5, gems: 7 }); hub.store.set('progress.v1', later);
+  await old.page.evaluate(() => IUArenaTest.save()); assert(hub.store.get('progress.v1') === later, 'a newer save was overwritten');
+  await old.ctx.close(); await fresh.ctx.close(); assert(!old.errs.length && !fresh.errs.length && !D.errs.length, 'page errors: ' + [...old.errs, ...fresh.errs, ...D.errs].join('; '));
+  // no nickname from IU: the neutral word, in the player's language
+  const anon = await open(null); const an = [await anon.page.inputValue('#nameInput')]; await anon.page.evaluate(() => IUArenaTest.setLanguage('ru')); an.push(await anon.page.inputValue('#nameInput')); await anon.ctx.close();
+  assert(an.join() === 'Player,Игрок', 'without a nickname: ' + an);
   assert(!/red|-3/.test(p3) && !C.errs.length, 'invalid saved data was used: ' + p3);
-  // without IUArena (website / preview): the profile still saves for the visit and nothing breaks
+  // without IUArena (website / preview): the profile lasts for the visit, nothing breaks and nothing is written to the browser
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, offline: true, serviceWorkers: 'block' });
   await serve(ctx, 'arena.local', ARENA);
   const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message));
   await page.goto('http://arena.local/index.html'); await waitMenu(page);
   await page.fill('#nameInput', 'NoIU'); await tapOrClick(page, '#playBtn', false); await waitInGame(page);
-  const ls = await page.evaluate(() => localStorage.getItem('bc_profile'));
+  const ls = await page.evaluate(() => localStorage.length + '|' + __game.me.name);
   await ctx.close();
-  assert(ls && JSON.parse(ls).name === 'NoIU' && !errs.length, 'profile without IUArena: ' + ls + ' ' + errs.join(';'));
+  assert(ls === '0|NoIU' && !errs.length, 'profile without IUArena: ' + ls + ' ' + errs.join(';'));
   // storage that answers late: PLAY pressed before the answer must not write the defaults over the saved profile
   const slow = makeHub();
   const kept = { v: 1, name: 'Keeper', color: '#a855f7', quality: 'medium', sens: 1.5, outfit: 3 };
@@ -340,7 +364,7 @@ await group('progress', async () => {
     const c2 = await browser.newContext({ viewport: touch ? { width: 390, height: 844 } : { width: 1280, height: 720 }, hasTouch: touch, isMobile: touch, offline: true, serviceWorkers: 'block' });
     await serve(c2, 'arena.local', ARENA);
     let answer; slow.answer = new Promise((r) => { answer = r; });
-    const pg = await c2.newPage(); await slow.attach(pg, 'slow-' + touch);
+    const pg = await c2.newPage(); await slow.attach(pg, 'slow-' + touch, { playerName: 'Keeper II' });
     await pg.goto('http://arena.local/index.html');
     await pg.waitForFunction(() => globalThis.IUArenaTest);
     await tapOrClick(pg, '#playBtn', touch); await sleep(500);
@@ -349,23 +373,177 @@ await group('progress', async () => {
     await waitInGame(pg);
     const got = JSON.parse(slow.store.get('progress.v1')), nm = await pg.evaluate(() => __game.me.name);
     await c2.close();
-    assert(JSON.stringify(Object.entries(got).sort()) === JSON.stringify(Object.entries(kept).sort()) && nm === 'Keeper', (touch ? 'phone' : 'computer') + ': saved profile overwritten: ' + JSON.stringify(got) + ', playing as ' + nm);
+    assert(JSON.stringify(Object.entries(got).sort()) === JSON.stringify(Object.entries(kept).sort()) && nm === 'Keeper II', (touch ? 'phone' : 'computer') + ': saved profile overwritten: ' + JSON.stringify(got) + ', playing as ' + nm);
   }
   console.log(`   before ${p0} -> saved ${p1} -> new window ${p2}`);
+});
+
+// ------------------------------------------------------------------ 4b. the four languages (the dictionaries themselves: tests/i18n.test.mjs)
+// visible translated labels, exactly as the player sees them
+const labels = (f) => f.evaluate(() => [...document.querySelectorAll('[data-iu-i18n]')].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map((e) => (e.tagName === 'CANVAS' ? e.getAttribute('aria-label') : e.innerText.trim())).filter(Boolean));
+// texts that are cut off or stick out of the screen (single-line boxes that hide what does not fit)
+const cut = (f) => f.evaluate(() => {
+  const out = [], w = innerWidth, seen = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  for (const e of document.querySelectorAll('#menu *, #hud *, #wardrobe *')) {
+    if (!seen(e) || e.closest('#killfeed, #touch, svg') || ![...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) continue;
+    const r = document.createRange(); r.selectNodeContents(e); const b = r.getBoundingClientRect(), cs = getComputedStyle(e);
+    if (b.width && (b.left < -1 || b.right > w + 1)) out.push('off screen: ' + e.textContent.trim().slice(0, 40));
+    else if (cs.overflowX !== 'visible' && cs.textOverflow !== 'ellipsis' && e.scrollWidth > e.clientWidth + 1 && e.tagName !== 'OPTION') out.push('cut: ' + e.textContent.trim().slice(0, 40));
+  }
+  return out;
+});
+const DIR = { en: 'ltr', ru: 'ltr', ar: 'rtl', es: 'ltr' };
+await group('lang', async () => {
+  for (const touch of [false, true]) {
+    const vp = touch ? { width: 390, height: 844 } : { width: 1280, height: 720 }, tag = vp.width + 'x' + vp.height;
+    // --- in the sandboxed frame, as Arena shows the game: setLanguage() in the menu, in a match and on the result screen
+    {
+      const ctx = await browser.newContext({ viewport: vp, hasTouch: touch, isMobile: touch, offline: true, serviceWorkers: 'block' });
+      const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+      await page.setContent('<meta name="viewport" content="width=device-width, initial-scale=1"><body style="margin:0"><iframe sandbox="allow-scripts allow-pointer-lock" style="border:0;width:100vw;height:100vh"></iframe>');
+      await page.locator('iframe').evaluate((f, code) => { f.srcdoc = code; }, INLINE);
+      await sleep(1500);
+      const f = page.frames()[1];
+      await f.waitForFunction(() => globalThis.IUArenaTest && !Loader.active, null, { timeout: 60000 });
+      const all = async (screen, order) => {
+        const got = {};
+        for (const l of order) {
+          const before = await f.evaluate(() => IUArenaTest.progress());
+          await f.evaluate((c) => IUArenaTest.setLanguage(c), l);
+          const d = await f.evaluate(() => ({ lang: document.documentElement.lang, dir: document.documentElement.dir, canvas: document.getElementById('game').getAttribute('aria-label'), sel: [...document.querySelectorAll('.langSel')].map((s) => s.value + s.options.length).join() }));
+          assert(d.lang === l && d.dir === DIR[l] && d.sel.split(',').every((x) => x === l + '5'), `${tag} ${screen} ${l}: ${JSON.stringify(d)}`);
+          got[l] = await labels(f); got[l].canvas = d.canvas;
+          assert(new Set(got[l]).size >= 2, `${tag} ${screen} ${l}: labels ${got[l].join(' | ')}`);
+          const c = await cut(f); assert(!c.length, `${tag} ${screen} ${l}: ${c.join('; ')}`);
+          assert(await f.evaluate(() => IUArenaTest.progress()) === before, tag + ' ' + screen + ': setLanguage changed the progress');
+          await page.screenshot({ path: path.join(OUT, `lang-${vp.width}-${screen}-${l}.png`) });
+        }
+        for (const a of order) for (const b of order) if (a < b) {
+          const same = got[a].filter((x) => got[b].includes(x));
+          assert(same.length <= got[a].length / 4 && got[a].canvas !== got[b].canvas, `${tag} ${screen}: ${a} and ${b} show the same: ${same.join(' | ')}`);
+        }
+        return got;
+      };
+      await all('menu', ['en', 'es', 'ru', 'ar']);
+      const b = await f.locator('#playBtn').boundingBox();
+      if (touch) await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); else await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+      await f.waitForFunction(() => IUArenaTest.state() === 'game' && !Loader.active, null, { timeout: 90000 });
+      await f.evaluate(() => { window.__shield = setInterval(() => { __game.me.spawnProt = 2; }, 100); const g = __game; g.me.upgrades = [3, 50, 700]; g.applyStats(g.me); });
+      const p0 = await f.evaluate(() => ({ ups: __game.me.upgrades.join(), id: __game.me.id, mark: (window.__mark = 1) }));
+      const inGame = await all('pause', ['en', 'es', 'ru', 'ar']);
+      assert(await f.evaluate(() => document.getElementById('clickToPlay').checkVisibility() && document.documentElement.dataset.iuPlaying === 'false'), tag + ': setLanguage did not open the pause');
+      const p1 = await f.evaluate(() => ({ ups: __game.me.upgrades.join(), id: __game.me.id, mark: window.__mark }));
+      assert(JSON.stringify(p0) === JSON.stringify(p1) && await f.evaluate(() => IUArenaTest.state()) === 'game', tag + ': the match did not survive the change of language');
+      // the pause closes with a tap / click and the match goes on in the new language
+      await sleep(1300);
+      if (touch) await page.touchscreen.tap(195, 300); else await page.mouse.click(640, 200);
+      await f.waitForFunction(() => document.documentElement.dataset.iuPlaying === 'true', null, { timeout: 10000 });
+      // upgrade cards and the scoreboard
+      await f.evaluate(() => { const g = __game; g.me.pending = [[0, 150, 900, 1500, 2100], [1, 2, 3, 4, 5]]; g.renderChoices(); });
+      await all('cards', ['es', 'ru', 'ar', 'en']);
+      await f.evaluate(() => { const g = __game; g.me.pending = []; g.renderChoices(); clearInterval(window.__shield); });
+      await f.evaluate(() => { const g = __game; g.me.spawnProt = 0; g.killEntity(g.me, null, 'fell'); });
+      await sleep(600); // the title has flown in
+      await all('result', ['ru', 'ar', 'es', 'en']);
+      await f.waitForFunction(() => IUArenaTest.state() === 'game', null, { timeout: 90000 });
+      await ctx.close();
+      assert(!errs.length, tag + ' page errors: ' + errs.join('; '));
+      console.log(`   ${tag}: menu, pause, cards, result in 4 languages; pause says ${['en', 'es', 'ru', 'ar'].map((l) => inGame[l].find((x) => /./.test(x))).join(' / ')}`);
+    }
+    // --- the player's own choice (LOCAL IU SIMULATION): Auto = the language of Arena from the first frame, a choice is kept, Auto forgets it
+    const hub = makeHub();
+    const open = async (language) => {
+      const ctx = await browser.newContext({ viewport: vp, hasTouch: touch, isMobile: touch, offline: true, serviceWorkers: 'block', locale: 'en-US' });
+      await serve(ctx, 'arena.local', ARENA);
+      const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+      await page.addInitScript(() => { const look = () => { const el = document.querySelector('.ldTitle'); if (el && el.textContent) window.__first = [document.documentElement.lang, el.textContent]; else requestAnimationFrame(look); }; look(); });
+      await hub.attach(page, 'lang', { language });
+      await page.goto('http://arena.local/index.html'); await waitMenu(page);
+      return { ctx, page, errs, lang: () => page.evaluate(() => document.documentElement.lang), first: await page.evaluate(() => window.__first) };
+    };
+    const pick = async (P, where, v) => { await P.page.selectOption(where + ' .langSel', v); await sleep(200); };
+    const A = await open('es');
+    assert(A.first[0] === 'es' && A.first[1] === 'CARGANDO' && await A.lang() === 'es' && !hub.store.has('lang.v1'), tag + ' auto: ' + A.first);
+    await pick(A, '#menu', 'ru');
+    assert(await A.lang() === 'ru' && hub.store.get('lang.v1') === 'ru' && !hub.store.has('progress.v1'), tag + ' choice not stored on its own: ' + JSON.stringify([...hub.store]));
+    await A.page.evaluate(() => IUArenaTest.setLanguage('ar'));
+    assert(hub.store.get('lang.v1') === 'ru', 'setLanguage changed the stored choice');
+    await tapOrClick(A.page, '#playBtn', touch); await waitInGame(A.page);
+    const room = () => hub.members.size + '/' + hub.joins;
+    const r0 = room();
+    await A.page.evaluate(() => IUArenaTest.setLanguage('en')); // (opens the pause)
+    await pick(A, '#clickToPlay', 'ar');
+    assert(await A.lang() === 'ar' && hub.store.get('lang.v1') === 'ar' && room() === r0 && await A.page.evaluate(() => document.getElementById('clickToPlay').checkVisibility()), tag + ' choice in the pause: ' + await A.lang() + ' ' + room());
+    await A.ctx.close(); hub.members.clear();
+    const B = await open('es'); // after a restart
+    await B.page.waitForFunction(() => document.documentElement.lang === 'ar', null, { timeout: 5000 });
+    assert(await B.page.evaluate(() => document.querySelector('#menu .langSel').value) === 'ar', 'the menu does not show the choice');
+    await pick(B, '#menu', 'auto');
+    assert(await B.lang() === 'es' && !hub.store.get('lang.v1'), tag + ' Auto: ' + await B.lang() + ' ' + hub.store.get('lang.v1'));
+    await B.ctx.close();
+    const C = await open('ru'); assert(C.first[0] === 'ru' && await C.lang() === 'ru', tag + ' Auto after a restart: ' + C.first); await C.ctx.close();
+    assert(![A, B, C].some((P) => P.errs.length), 'page errors: ' + [A, B, C].flatMap((P) => P.errs).join('; '));
+  }
+  // outside Arena: the first language of the browser that the game has, otherwise English
+  for (const [locale, want] of [['es-MX', 'es'], ['ru-RU', 'ru'], ['ar-EG', 'ar'], ['fr-FR', 'en']]) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, offline: true, serviceWorkers: 'block', locale });
+    await serve(ctx, 'arena.local', ARENA);
+    const page = await ctx.newPage(); await page.goto('http://arena.local/index.html', { waitUntil: 'domcontentloaded' });
+    const got = await page.evaluate(() => document.documentElement.lang); await ctx.close();
+    assert(got === want, `browser ${locale}: ${got} instead of ${want}`);
+  }
+});
+
+// ------------------------------------------------------------------ 4c. the FULL SCREEN button in the menu and in the pause
+await group('full', async () => {
+  for (const touch of [false, true]) {
+    const ctx = await browser.newContext({ viewport: touch ? { width: 390, height: 844 } : { width: 1280, height: 720 }, hasTouch: touch, isMobile: touch, offline: true, serviceWorkers: 'block' });
+    await serve(ctx, 'arena.local', ARENA);
+    const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+    await page.goto('http://arena.local/index.html'); await waitMenu(page);
+    const full = (want, what) => page.waitForFunction((w) => !!document.fullscreenElement === w, want, { timeout: 8000 }).catch(() => { throw Error((touch ? 'touch ' : 'desktop ') + what); });
+    const text = (id) => page.evaluate((i) => document.getElementById(i).textContent, id);
+    await page.locator('#fullBtn').scrollIntoViewIfNeeded();
+    await tapOrClick(page, '#fullBtn', touch); await full(true, 'menu button does not open full screen'); await sleep(200);
+    assert(await text('fullBtn') === 'EXIT FULL SCREEN' && await st(page) === 'menu', 'menu button: ' + await text('fullBtn'));
+    await page.locator('#fullBtn').scrollIntoViewIfNeeded();
+    await tapOrClick(page, '#fullBtn', touch); await full(false, 'menu button does not leave full screen'); await sleep(200);
+    assert(await text('fullBtn') === 'FULL SCREEN', 'menu button after leaving: ' + await text('fullBtn'));
+    // chosen by the player: it stays when the tutorial ends
+    await page.locator('#fullBtn').scrollIntoViewIfNeeded();
+    await tapOrClick(page, '#fullBtn', touch); await full(true, 'menu button, second time');
+    await page.locator('#tutBtn').scrollIntoViewIfNeeded();
+    await tapOrClick(page, '#tutBtn', touch); await waitInGame(page);
+    await page.evaluate(() => IUArenaTest.setLanguage('en')); // (opens the pause)
+    await tapOrClick(page, '#pauseFull', touch); await full(false, 'pause button does not leave full screen'); await sleep(200);
+    assert(await page.evaluate(() => document.getElementById('clickToPlay').checkVisibility()), 'the button closed the pause');
+    await tapOrClick(page, '#pauseFull', touch); await full(true, 'pause button does not open full screen'); await sleep(200);
+    await tapOrClick(page, '#tutExit', touch); await page.waitForFunction(() => IUArenaTest.state() === 'menu', null, { timeout: 8000 }); await sleep(400);
+    await full(true, 'full screen chosen by the player was closed with the tutorial');
+    await ctx.close(); assert(!errs.length, 'page errors: ' + errs.join('; '));
+  }
+  // in a frame that does not allow full screen there is no dead button
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, offline: true, serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  await page.setContent('<body style="margin:0"><iframe sandbox="allow-scripts allow-pointer-lock" style="border:0;width:100vw;height:100vh"></iframe>');
+  await page.locator('iframe').evaluate((f, code) => { f.srcdoc = code; }, INLINE); await sleep(1500);
+  const f = page.frames()[1]; await f.waitForFunction(() => globalThis.IUArenaTest && !Loader.active, null, { timeout: 60000 });
+  const shown = await f.evaluate(() => [document.fullscreenEnabled, document.getElementById('fullBtn').checkVisibility()]); await ctx.close();
+  assert(!shown[0] && !shown[1], 'button in a frame without full screen: ' + shown);
 });
 
 // ------------------------------------------------------------------ 5. two players in a (simulated) IU room
 await group('net', async () => {
   const hub = makeHub();
-  const mk = async (id) => {
+  const mk = async (id, opts) => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, offline: true, serviceWorkers: 'block' });
     await serve(ctx, 'arena.local', ARENA);
     const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message));
-    await hub.attach(page, id);
+    await hub.attach(page, id, opts);
     await page.goto('http://arena.local/index.html'); await waitMenu(page);
     return { ctx, page, errs, id };
   };
-  const A = await mk('iu-a'), B = await mk('iu-b');
+  const A = await mk('iu-a', { playerName: 'Аня <b>', language: 'ru' }), B = await mk('iu-b', { playerName: 'أحمد', language: 'es' });
   assert(await A.page.evaluate(() => IUArenaTest.join()) === true, 'join() A');
   assert(await B.page.evaluate(() => IUArenaTest.join()) === true, 'join() B');
   await sleep(300);
@@ -391,6 +569,15 @@ await group('net', async () => {
   assert(runner.bots >= 2 && other.bots === 0, 'bots: runner ' + runner.bots + ' other ' + other.bots);
   assert(other.others.filter((x) => x.endsWith(':bot')).length === runner.bots, 'the other player sees ' + other.others.length + ' entities');
   assert(runner.others.includes(other.me) && other.others.includes(runner.me), 'players do not see each other');
+  // names: everyone sees the IU nicknames of the room, as text; bots and the rest are in the reader's own language
+  const board = async (P) => { await P.page.keyboard.down('Tab'); await sleep(300); const x = await P.page.locator('#scoreboard').innerText(); await P.page.screenshot({ path: path.join(OUT, 'net-names-' + P.id + '.png') }); await P.page.keyboard.up('Tab'); return x; };
+  const ba = await board(A), bb = await board(B);
+  assert(ba.includes('Аня <b>') && ba.includes('أحمد') && /Победы/i.test(ba) && ba.includes('[БОТ]'), 'scoreboard of A: ' + ba);
+  assert(bb.includes('Аня <b>') && bb.includes('أحمد') && /Victorias/i.test(bb) && bb.includes('[BOT]') && !/БОТ/.test(bb), 'scoreboard of B: ' + bb);
+  hub.names.set('iu-a', 'Анна'); await hub.room(); await sleep(1500);
+  assert((await board(B)).includes('Анна'), 'new nickname not shown');
+  hub.names.set('iu-a', undefined); await hub.room(); await sleep(1500);
+  const noName = await board(B); assert(noName.includes('Jugador') && !noName.includes('Анна'), 'no nickname: ' + noName);
   // B gets a shotgun and draws it: A sees that gun in B's hands, and the shot arrives (pellets and all)
   await B.page.evaluate(() => { const g = __game; g.me.upgrades.push(g.UPGRADES.findIndex((u) => u.name === 'Stormbreaker')); g.applyStats(g.me); g.selectWeapon(g.me, 1); });
   await sleep(1200);
@@ -421,6 +608,17 @@ await group('net', async () => {
   hub.members.set('iu-a', A.page); await hub.room(); await sleep(1500);
   const back = await info(B);
   assert(back.others.includes(ia.me), 'A not shown after coming back');
+  // the room refuses: the game says so in the player's language, goes on with bots and asks again by itself
+  const joins = hub.joins; hub.members.delete('iu-b');
+  await B.page.evaluate(() => globalThis.__iuEmit('roomError', { code: 'full' })); await sleep(300);
+  const refused = await B.page.locator('#netText').innerText();
+  assert(/No se pudo|sala/i.test(refused) && !hub.members.has('iu-b'), 'roomError: ' + refused);
+  for (let i = 0; i < 60 && !hub.members.has('iu-b'); i++) await sleep(200);
+  const tBack = Date.now();
+  await B.page.waitForFunction(() => /En línea/.test(document.getElementById('netText').textContent), null, { timeout: 15000 }).catch(() => {});
+  console.log(`   after roomError: back in the room, shown after ${Date.now() - tBack} ms`);
+  const again = await B.page.locator('#netText').innerText();
+  assert(hub.joins === joins + 1 && hub.members.has('iu-b') && /En línea/.test(again), 'no retry after roomError: ' + again + ', joins ' + joins + ' -> ' + hub.joins);
   const sends = hub.log.filter(([id]) => id === 'iu-a').length;
   const maxBytes = Math.max(...hub.log.map(([, d]) => new TextEncoder().encode(JSON.stringify(d)).length));
   await A.ctx.close(); await B.ctx.close();
@@ -542,12 +740,12 @@ await group('tutorial', async () => {
       const ctx = await browser.newContext({ viewport: vp, hasTouch: touch, isMobile: touch, offline: true, serviceWorkers: 'block' });
       await serve(ctx, 'arena.local', ARENA);
       const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message)); page.on('console', (m) => { if (m.type() === 'error' && !KNOWN.test(m.text())) errs.push(m.text()); });
-      await hub.attach(page, id); await page.goto('http://arena.local/index.html'); await waitMenu(page);
+      await hub.attach(page, id, { playerName: 'Learner' }); await page.goto('http://arena.local/index.html'); await waitMenu(page);
       return { ctx, page, errs };
     };
     const { ctx, page, errs } = await open('tut');
     const state = () => st(page);
-    await page.fill('#nameInput', 'Learner'); await page.locator('#swatches .swatch').nth(4).click();
+    await page.locator('#swatches .swatch').nth(4).click();
     await tapOrClick(page, '#custBtn', touch); await tapOrClick(page, '#wardItems button >> nth=3', touch); await tapOrClick(page, '#wardDone', touch);
     await page.waitForFunction(() => !document.querySelector('#wardrobe').checkVisibility());
     await page.evaluate(() => { window.__mark = 1; });
@@ -567,7 +765,7 @@ await group('tutorial', async () => {
       const at1 = JSON.stringify(await quiet()); assert(at1 === want, `${what}, 1.6 s after leaving: ${at1}`);
       same(base, await world(page), '1.6 s after leaving while ' + what);
       const p = await page.evaluate(() => IUArenaTest.progress()); progress = progress || p;
-      assert(p === progress && /Learner$/.test(p), 'profile changed by leaving: ' + p);
+      assert(p === progress && await page.inputValue('#nameInput') === 'Learner', 'profile changed by leaving: ' + p);
       assert(!hub.log.length, 'the tutorial sent messages to the room');
     };
     // 1: move and shoot with real input, then leave with everything a round can leave behind still in the air

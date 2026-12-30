@@ -1,19 +1,22 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <meta name="iu:title:ru" content="Bullet Change — битва на крышах">
+  <meta name="iu:title:en" content="Bullet Change — Rooftop Battle">
+  <meta name="iu:title:ar" content="Bullet Change — معركة فوق الأسطح">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <meta name="theme-color" content="#0b0614">
-  <title>Bullet Change — Rooftop Free-For-All</title>
+  <title>Bullet Change — Rooftop Battle</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <canvas id="game"></canvas>
+  <canvas id="game" role="img" data-iu-i18n="page.title"></canvas>
   <div id="loader">
     <canvas id="loaderFx"></canvas>
     <div class="ldSign">
       <div class="ldBrand">BULLET <b>CHANGE</b></div>
-      <div class="ldTitle">LOADING</div>
+      <div class="ldTitle"></div>
       <div class="ldBar"><i></i></div>
       <div class="ldStatus"></div>
     </div>
@@ -26,7 +29,7 @@
     <div id="killfeed"></div>
     <div id="announce"></div>
     <div id="scope"><i></i><s></s></div>
-    <div id="cloakTag" class="hidden">CLOAKED</div>
+    <div id="cloakTag" class="hidden" data-iu-i18n="hud.cloaked">CLOAKED</div>
     <div id="crosshair"><i></i><i></i><i></i><i></i><b></b></div>
     <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
     <div id="dmgDir"><svg viewBox="0 0 100 40"><path d="M10 38 Q50 -6 90 38 Q50 14 10 38z" fill="#ff3b3b"/></svg></div>
@@ -71,13 +74,21 @@
       <div class="tb hidden" id="tG"><svg viewBox="0 0 100 100"><path d="M8 32h80v14H46l-6 8-6 28H16l8-36H8z" fill="currentColor"/></svg></div>
       <div class="tb small" id="tChat"><svg viewBox="0 0 100 100"><path d="M16 22h68a8 8 0 0 1 8 8v34a8 8 0 0 1-8 8H44L26 88V72H16a8 8 0 0 1-8-8V30a8 8 0 0 1 8-8z" fill="#fff"/></svg></div>
       <div class="tb small" id="tEmote"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="38" fill="#ffd23f"/><circle cx="37" cy="42" r="5" fill="#1b1030"/><circle cx="63" cy="42" r="5" fill="#1b1030"/><path d="M32 58q18 18 36 0" stroke="#1b1030" stroke-width="7" fill="none" stroke-linecap="round"/></svg></div>
+      <div class="tb small" id="tPause"><svg viewBox="0 0 100 100"><path d="M26 18h18v64H26zM56 18h18v64H56z" fill="#fff"/></svg></div>
       <div class="tb small" id="tScore"><svg viewBox="0 0 100 100"><path d="M20 28h60M20 50h60M20 72h60" stroke="#fff" stroke-width="9" stroke-linecap="round"/></svg></div>
     </div>
     <div id="chatLog"></div>
-    <input id="chatInput" class="hidden" maxlength="80" placeholder="Say something… (Enter sends, Esc cancels)" autocomplete="off" spellcheck="false">
+    <input id="chatInput" class="hidden" maxlength="80" data-i18n-ph="hud.chatPh" placeholder="Say something… (Enter sends, Esc cancels)" autocomplete="off" spellcheck="false">
     <div id="emoteMenu" class="hidden"></div>
-    <button id="tutExit" class="hidden">EXIT TUTORIAL</button>
-    <div id="clickToPlay" class="hidden"><div>CLICK TO RESUME</div><small>Esc frees the mouse · Tab = scoreboard · Enter = chat · B = emotes</small></div>
+    <button id="tutExit" class="hidden" data-iu-i18n="hud.exit">EXIT TUTORIAL</button>
+    <div id="clickToPlay" class="hidden">
+      <b class="pauseTitle" data-iu-i18n="hud.paused">PAUSE</b>
+      <div class="keysHint" data-iu-i18n="hud.resume">CLICK TO RESUME</div>
+      <div class="touchHint" data-iu-i18n="hud.resumeTap">TAP TO RESUME</div>
+      <small class="keysHint" data-iu-i18n="hud.resumeHint">Esc frees the mouse · Tab = scoreboard · Enter = chat · B = emotes</small>
+      <label class="langRow"><span data-iu-i18n="lang.label">Language</span><select class="langSel"></select></label>
+      <button id="pauseFull" class="fullBtn hidden" data-iu-i18n="full.on">FULL SCREEN</button>
+    </div>
   </div>
 
   <!-- ================= MENU ================= -->
@@ -85,31 +96,41 @@
     <div class="menuInner">
       <div class="logo">
         <span class="l1">BULLET</span><span class="l2">CHANGE</span>
-        <div class="tag">rooftop free-for-all · every kill changes your gun</div>
+        <div class="tag" data-iu-i18n="menu.tag">rooftop free-for-all · every kill changes your gun</div>
       </div>
       <div class="panel">
-        <label>Name</label>
+        <label class="langRow"><span data-iu-i18n="lang.label">Language</span><select class="langSel"></select></label>
+        <label data-iu-i18n="menu.name">Name</label>
         <input id="nameInput" maxlength="16" autocomplete="off" spellcheck="false">
-        <label>Color</label>
+        <label data-iu-i18n="menu.color">Color</label>
         <div id="swatches"></div>
         <div class="row">
-          <div><label>Graphics</label>
-            <select id="quality"><option value="high">High (best look)</option><option value="medium">Medium</option><option value="low">Low (phones / old PCs)</option></select>
+          <div><label data-iu-i18n="menu.graphics">Graphics</label>
+            <select id="quality"><option value="high" data-iu-i18n="menu.high">High (best look)</option><option value="medium" data-iu-i18n="menu.medium">Medium</option><option value="low" data-iu-i18n="menu.low">Low (phones / old PCs)</option></select>
           </div>
-          <div><label>Mouse sensitivity</label><input id="sens" type="range" min="0.2" max="3" step="0.05"></div>
+          <div><label data-iu-i18n="menu.sens">Mouse sensitivity</label><input id="sens" type="range" min="0.2" max="3" step="0.05"></div>
         </div>
-        <button id="playBtn" data-iu-start>PLAY</button>
-        <button id="tutBtn">TUTORIAL</button>
-        <button id="custBtn">CUSTOMIZATION</button>
-        <div class="note">One public lobby · no codes · just jump in</div>
+        <button id="playBtn" data-iu-start data-iu-i18n="menu.play">PLAY</button>
+        <button id="tutBtn" data-iu-i18n="menu.tutorial">TUTORIAL</button>
+        <button id="custBtn" data-iu-i18n="menu.custom">CUSTOMIZATION</button>
+        <button id="fullBtn" class="fullBtn hidden" data-iu-i18n="full.on">FULL SCREEN</button>
+        <div class="note" data-iu-i18n="menu.lobby">One public lobby · no codes · just jump in</div>
       </div>
-      <div class="controls touchHint">Left thumb: move · right thumb: look · lightning button: run · ring button: zoom · knife button: put the gun away and draw the knife (with a knife upgrade), then fire button swings it · gun button: rifle, shotgun, sniper (with their upgrades)</div>
+      <div class="controls touchHint" data-iu-i18n="menu.touch">Left thumb: move · right thumb: look · lightning button: run · ring button: zoom · knife button: put the gun away and draw the knife (with a knife upgrade), then the fire button swings it · gun button: rifle, shotgun, sniper (with their upgrades)</div>
       <div class="controls keysHint">
-        <div><kbd>WASD</kbd> move</div><div><kbd>Shift</kbd> tap to run / walk (uses stamina)</div><div><kbd>Space</kbd> jump · again in the air to double jump</div>
-        <div><kbd>LMB</kbd> shoot · <kbd>RMB</kbd> hold (or click) to zoom</div><div><kbd>R</kbd> reload</div><div><kbd>1</kbd>–<kbd>5</kbd> pick upgrade</div>
-        <div><kbd>Q</kbd> <kbd>E</kbd> <kbd>C</kbd> abilities (unlocked by upgrades)</div><div><kbd>F</kbd> draw knife / back to gun (knife upgrades), click to swing</div><div><kbd>Mouse wheel</kbd> <kbd>X</kbd> or <kbd>1</kbd>–<kbd>4</kbd> rifle · shotgun · sniper · knife</div><div><kbd>Tab</kbd> scoreboard</div><div><kbd>Enter</kbd> chat · <kbd>B</kbd> emotes</div>
+        <div data-iu-i18n="menu.k.move" data-caps><kbd>WASD</kbd> move</div>
+        <div data-iu-i18n="menu.k.run" data-caps><kbd>Shift</kbd> tap to run / walk (uses stamina)</div>
+        <div data-iu-i18n="menu.k.jump" data-caps><kbd>Space</kbd> jump · again in the air to double jump</div>
+        <div data-iu-i18n="menu.k.shoot" data-caps><kbd>LMB</kbd> shoot · <kbd>RMB</kbd> hold (or click) to zoom</div>
+        <div data-iu-i18n="menu.k.reload" data-caps><kbd>R</kbd> reload</div>
+        <div data-iu-i18n="menu.k.pick" data-caps><kbd>1</kbd>–<kbd>5</kbd> pick upgrade</div>
+        <div data-iu-i18n="menu.k.abil" data-caps><kbd>Q</kbd> <kbd>E</kbd> <kbd>C</kbd> abilities (unlocked by upgrades)</div>
+        <div data-iu-i18n="menu.k.knife" data-caps><kbd>F</kbd> draw knife / back to gun (knife upgrades), click to swing</div>
+        <div data-iu-i18n="menu.k.weapons" data-caps><kbd>Mouse wheel</kbd> <kbd>X</kbd> or <kbd>1</kbd>–<kbd>4</kbd> rifle · shotgun · sniper · knife</div>
+        <div data-iu-i18n="menu.k.tab" data-caps><kbd>Tab</kbd> scoreboard</div>
+        <div data-iu-i18n="menu.k.chat" data-caps><kbd>Enter</kbd> chat · <kbd>B</kbd> emotes</div>
       </div>
-      <div class="galleryTitle"><b id="upCount">200</b> upgrades to discover — lose them all when you die</div>
+      <div class="galleryTitle" id="galleryTitle" data-iu-i18n="menu.gallery" data-i18n-own></div>
       <div id="gallery"></div>
     </div>
   </div>
@@ -117,16 +138,16 @@
   <!-- ================= CUSTOMIZATION ================= -->
   <div id="wardrobe" class="hidden">
     <div class="wardInner">
-      <div class="wardHead"><b>CUSTOMIZATION</b><button id="wardDone">DONE</button></div>
+      <div class="wardHead"><b data-iu-i18n="ward.title">CUSTOMIZATION</b><button id="wardDone" data-iu-i18n="ward.done">DONE</button></div>
       <div class="wardBody">
         <canvas id="wardCanvas"></canvas>
         <div class="wardSide">
           <div id="wardTabs"></div>
           <div id="wardItems"></div>
-          <button id="wardRandom">RANDOM OUTFIT</button>
+          <button id="wardRandom" data-iu-i18n="ward.random">RANDOM OUTFIT</button>
         </div>
       </div>
-      <div class="note">Drag the player to turn them · everyone in the lobby sees your outfit</div>
+      <div class="note" data-iu-i18n="ward.note">Drag the player to turn them · everyone in the lobby sees your outfit</div>
     </div>
   </div>
   <script src="game.js"></script>

@@ -1,9 +1,12 @@
 // ============================================================
 //  STORE: the player's profile (name, colour, outfit, graphics, mouse sensitivity).
 //  In IU Arena (globalThis.IUArena) it is saved in IUArena.storage under "progress.v1".
-//  Everywhere else (GitHub Pages, local) it stays in localStorage "bc_profile" as before.
-//  If neither works (for example a sandboxed page with no storage) it lives in memory for this visit.
+//  On the website (GitHub Pages, local) it stays in the browser's own storage under "bc_profile" as before.
+//  If neither works (for example a preview without storage) it lives in memory for this visit.
+//  The language is stored separately, see window.Lang in loader.js.
 // ============================================================
+import { siteStore } from './site-store.js'; // (left out of the Arena build: there only IUArena.storage is used)
+
 const iu = globalThis.IUArena;
 const IU_KEY = 'progress.v1';
 const LOCAL_KEY = 'bc_profile';
@@ -40,10 +43,10 @@ function parse(text, needVersion) {
 }
 
 function localGet() {
-  try { return localStorage.getItem(LOCAL_KEY); } catch (e) { return memory.get(LOCAL_KEY) ?? null; }
+  try { return siteStore.getItem(LOCAL_KEY); } catch (e) { return memory.get(LOCAL_KEY) ?? null; }
 }
 function localSet(text) {
-  try { localStorage.setItem(LOCAL_KEY, text); } catch (e) { memory.set(LOCAL_KEY, text); }
+  try { siteStore.setItem(LOCAL_KEY, text); } catch (e) { memory.set(LOCAL_KEY, text); }
 }
 
 // Returns the saved profile right away, or a Promise of it when IUArena.storage answers later.
@@ -60,13 +63,24 @@ export function loadProfile() {
   return (profile = parse(localGet(), false));
 }
 
+// The same account can be open in an older tab or on another device. So before writing, read what is stored now and
+// put only what the player changed here on top of it: an old tab never brings its old values back. A profile written
+// by a newer version of the game is left alone.
+let writing = Promise.resolve(); // one write after another
+async function writeIU(changed) {
+  let now = null;
+  try { now = await iu.storage.getItem(IU_KEY); } catch (e) {}
+  try { if (JSON.parse(now).v > VERSION) return; } catch (e) {}
+  await iu.storage.setItem(IU_KEY, JSON.stringify({ v: VERSION, ...profile, ...parse(now, true), ...changed }));
+}
+
 // Merge a change into the profile and save it. Returns a Promise that settles when the save went through.
 export function saveProfile(patch) {
   if (loading) return loading.then(() => saveProfile(patch)); // never write over a profile we have not read yet
-  profile = cleanProfile({ ...profile, ...patch });
-  if (iu && iu.storage) {
-    try { return Promise.resolve(iu.storage.setItem(IU_KEY, JSON.stringify({ v: VERSION, ...profile }))).catch(() => {}); } catch (e) { return Promise.resolve(); }
-  }
+  const next = cleanProfile({ ...profile, ...patch }), changed = {};
+  for (const k in next) if (next[k] !== profile[k]) changed[k] = next[k];
+  profile = next;
+  if (iu && iu.storage) return (writing = writing.then(() => writeIU(changed)).catch(() => {}));
   localSet(JSON.stringify(profile));
   return Promise.resolve();
 }

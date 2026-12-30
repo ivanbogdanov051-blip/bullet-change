@@ -2,10 +2,11 @@
 //   arena/index.html  the page (index.html without PWA icons, manifest, preconnect, CDN scripts, service worker)
 //   arena/style.css   local @font-face (fonts/*.woff2) + css/style.css
 //   arena/game.js     js/loader.js + js/main.js and every module it imports, three.js 0.160.0 included,
-//                     one plain script with no imports; js/net.js (PeerJS) is swapped for js/net-iu.js (IU rooms)
-//   arena/fonts/      Rubik and Russo One (SIL Open Font License), latin + cyrillic
+//                     one plain script with no imports; js/net.js (PeerJS) is swapped for js/net-iu.js (IU rooms),
+//                     js/site-store.js (localStorage of the website) is left out: only IUArena.storage is used
+//   arena/fonts/      Rubik (latin + cyrillic + arabic) and Russo One (latin + cyrillic), SIL Open Font License
 // Run: npm run build:arena
-import { build } from 'esbuild';
+import { build, transform } from 'esbuild';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -20,7 +21,7 @@ fs.mkdirSync(path.join(out, 'fonts'), { recursive: true });
 // ---------- fonts: copy the woff2 files and write their @font-face rules
 const FONTS = [
   ['russo-one', 'Russo One', [400], ['cyrillic', 'latin']],
-  ['rubik', 'Rubik', [400, 600, 800], ['cyrillic', 'latin']],
+  ['rubik', 'Rubik', [400, 600, 800], ['arabic', 'cyrillic', 'latin']],
 ];
 let fontCss = '/* Local fonts (SIL Open Font License 1.1, see fonts/LICENSE-*.txt). No font service is contacted. */\n';
 for (const [pkg, family, weights, subsets] of FONTS) {
@@ -43,6 +44,10 @@ const swapNet = {
   name: 'iu-net',
   setup(b) {
     b.onResolve({ filter: /^\.\/net\.js$/ }, (a) => (path.resolve(a.resolveDir) === r('js') ? { path: r('js', 'net-iu.js') } : undefined));
+    b.onResolve({ filter: /^\.\/site-store\.js$/ }, () => ({ path: 'site-store', namespace: 'arena' }));
+    b.onLoad({ filter: /^site-store$/, namespace: 'arena' }, () => ({ contents: 'export const siteStore = null; // no IUArena.storage (preview): the profile stays in memory' }));
+    // three.js: web addresses in its comments and warnings (nothing is ever requested from them) stay out of the package
+    b.onLoad({ filter: /three[\\/](build|examples)[\\/].*\.js$/ }, (a) => ({ contents: fs.readFileSync(a.path, 'utf8').replace(/https?:\/\/(?!www\.w3\.org\/1999\/)[^\s'"`)]+/g, '(link)'), loader: 'js' }));
   },
 };
 const res = await build({
@@ -61,10 +66,19 @@ const res = await build({
 const used = Object.keys(res.metafile.inputs);
 if (used.some((f) => /js[\\/]net\.js$/.test(f))) throw Error('net.js (PeerJS) must not be in the Arena build');
 if (!used.some((f) => /net-iu\.js$/.test(f))) throw Error('net-iu.js missing from the Arena build');
-const loader = fs.readFileSync(r('js', 'loader.js'), 'utf8');
+const loader = (await transform(fs.readFileSync(r('js', 'loader.js'), 'utf8'), { define: { __ARENA__: 'true' }, minifySyntax: true, target: 'es2020' })).code; // (drops the website-only storage)
 fs.writeFileSync(path.join(out, 'game.js'),
   '// BULLET CHANGE for IU Arena. Built by tools/build-arena.mjs from js/*.js and three.js 0.160.0 (MIT). Do not edit: edit js/ and rebuild.\n' +
   loader + '\n' + res.outputFiles[0].text);
+
+// ---------- nothing in the script may reach the network, another page or the browser's own storage
+const code = fs.readFileSync(path.join(out, 'game.js'), 'utf8');
+for (const [re, what] of [[/\b(local|session)Storage\b/, 'browser storage'], [/\bindexedDB\b/, 'indexedDB'], [/\bdocument\.cookie\b/, 'cookies'], [/\.reload\s*\(/, 'reload()'], [/\blocation\s*\.\s*(href|assign|replace|reload|search|hash)\b/, 'page navigation'], [/\bwindow\.open\b/, 'window.open'],
+  [/\bfetch\s*\(/, 'fetch'], [/\bXMLHttpRequest\b/, 'XMLHttpRequest'], [/\bWebSocket\b/, 'WebSocket'], [/\bEventSource\b/, 'EventSource'], [/\bsendBeacon\b/, 'sendBeacon'], [/\bnew\s+(Shared)?Worker\b/, 'workers'], [/\bnew\s+Peer\b/, 'PeerJS'], [/\beval\s*\(|\bnew Function\b/, 'eval'],
+  [/https?:\/\/(?!www\.w3\.org\/1999\/)/, 'a web address']]) {
+  const m = re.exec(code);
+  if (m) throw Error('arena/game.js contains ' + what + ': ' + code.slice(Math.max(0, m.index - 60), m.index + 60).replace(/\s+/g, ' '));
+}
 
 // ---------- index.html: the website page without what Arena does not allow
 let html = fs.readFileSync(r('index.html'), 'utf8');
@@ -87,7 +101,7 @@ cut(/\s*<script>\s*\/\/ installable app[\s\S]*?<\/script>/, 'service worker scri
 cut(/\s*<button id="installBtn"[^>]*>[^<]*<\/button>/, 'install button');
 cut(/\s*<div id="installHint"[^>]*>[\s\S]*?<\/div>/, 'install hint');
 html = html.replace('<link rel="stylesheet" href="css/style.css">', '<link rel="stylesheet" href="style.css">');
-html = html.replace('<button id="playBtn">', '<button id="playBtn" data-iu-start>');
+html = html.replace('<button id="playBtn"', '<button id="playBtn" data-iu-start');
 html = html.replace(/\s*<\/body>/, '\n  <script src="game.js"></script>\n</body>');
 if (!html.includes('data-iu-start') || !html.includes('href="style.css"')) throw Error('index.html transform failed');
 if (/https?:\/\//.test(html)) throw Error('external URL left in arena/index.html: ' + html.match(/https?:\/\/\S+/)[0]);

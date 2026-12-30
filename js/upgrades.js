@@ -1,10 +1,10 @@
 // ============================================================
 //  UPGRADES — 2240 gun / body modifications with rarities (packs 1-9 here, pack 10 in upgrades2.js)
-//  Format: [name, rarity, icon, description, mods]
+//  Format: [name, rarity, icon, English description, mods] (other languages: written from the mods, see upText() in i18n.js)
 //  mods: "stat*mult stat+add stat=value" (applied in pick order)
 // ============================================================
 
-import { ROWS2, describe } from './upgrades2.js';
+import { ROWS2 } from './upgrades2.js';
 
 export const RARITY = {
   c: { key: 'c', name: 'Common',    color: '#c9d4e3', w: 52,  idx: 0 },
@@ -132,8 +132,8 @@ const RAW = [
   ['Grenade Gun', 'r', 'bomb', 'Bullets arc with gravity, bounce once, explode big', 'bgrav+25 explode+3.5 bounce+1'],
   ['Mortar', 'e', 'bomb', 'Heavy arcing shells with huge explosions', 'bgrav+40 explode+6 dmg*1.5 speed*0.7 rate*0.6'],
   ['Hot Potato', 'r', 'fire', 'Burn 10/s and explode when range ends', 'burn+10 expireBoom+1 explode+2'],
-  ['Kamikaze', 'e', 'bomb', 'Triple death explosion, +25% damage', 'deathBomb+3 dmg*1.25'],
-  ['Martyrdom', 'u', 'skull', 'Explode when you die', 'deathBomb+1'],
+  ['Loud Exit', 'e', 'bomb', 'Triple death explosion, +25% damage', 'deathBomb+3 dmg*1.25'],
+  ['Farewell Boom', 'u', 'skull', 'Explode when you die', 'deathBomb+1'],
   ['Spite', 'r', 'bomb', 'Huge explosion when you die', 'deathBomb+2'],
 
   // ---------- bounce / pierce / ghost ----------
@@ -159,7 +159,7 @@ const RAW = [
   ['Boomerang', 'r', 'homing', 'Bullets fly back to you, pierce 1', 'boomerang+1 pierce+1'],
   ['Return to Sender', 'e', 'homing', 'Boomerang, pierce 3, +25% damage', 'boomerang+1 pierce+3 dmg*1.25'],
   ['Zigzag', 'c', 'bolt', 'Bullets wiggle, +10% damage', 'wave+1 dmg*1.1'],
-  ['Drunk Bullets', 'u', 'dice', 'Bullets wobble wildly, +25% damage', 'wave+3 dmg*1.25'],
+  ['Dizzy Bullets', 'u', 'dice', 'Bullets wobble wildly, +25% damage', 'wave+3 dmg*1.25'],
   ['Snake Shot', 'r', 'vortex', 'Big S-curves, pierce 2', 'wave+2 pierce+2'],
   ['Accelerator', 'u', 'rocket', 'Bullets speed up as they fly', 'accel+1.5'],
   ['Light Speed', 'e', 'bolt', 'Bullets accelerate massively, +30% damage', 'accel+4 dmg*1.3'],
@@ -557,11 +557,11 @@ const RAW = [
   ['Meteor Boots', 'r', 'boom', 'Big ground pound (C), +2 air jumps', 'slam+2 jumps+2'],
   ['Flicker Step', 'r', 'ghost', 'Double dash (E), +15% move speed', 'dash+2 move*1.15'],
   ['Twin Turbo', 'r', 'battery', 'x1.6 fire rate, -40% reload time', 'rate*1.6 reload*0.6'],
-  ['Execution', 'r', 'skull', 'Crits deal x3.5, +15% crit chance', 'critMult+1.5 crit+0.15'],
+  ['Finishing Move', 'r', 'skull', 'Crits deal x3.5, +15% crit chance', 'critMult+1.5 crit+0.15'],
   ['Saw Blades', 'r', 'saw', 'Pierce 3, bounce 2, +20% bullet size', 'pierce+3 bounce+2 size*1.2'],
   ['Sparkler Finale', 'r', 'confetti', 'Bursts into 5, explosive, rainbow', 'cluster+5 explode+1 rainbow+1 confetti+1'],
   ['Supernova Lite', 'r', 'star', 'Kills release a ring of bullets, +15% damage', 'nova+1 dmg*1.15'],
-  ['Martyr Vest', 'r', 'bomb', 'Explode on death, +30 max HP', 'deathBomb+1 maxHp+30'],
+  ['Surprise Vest', 'r', 'bomb', 'Explode on death, +30 max HP', 'deathBomb+1 maxHp+30'],
   ['Hand Grenade', 'r', 'bomb', 'Q: throw your gun (12 bullets), -20% cooldown', 'throwN+12 throwCd*0.8'],
   ['Pocket Singularity', 'r', 'vortex', 'Small black holes on impact, slow 15%', 'hole+0.6 freeze+0.15'],
   ['Bunker Down', 'r', 'gun', '+90% damage while standing still, +15 magazine', 'stillDmg+0.9 mag+15'],
@@ -706,7 +706,7 @@ const RAW = [
   ['Belly Flop', 'r', 'boom', 'Slam down from the air (crouch)', 'slam+1'],
   ['Spiked Shell', 'r', 'shield', 'Attackers take 20 thorn damage, 8% armor', 'thorns+20 armor+0.08'],
   ['Payday', 'r', 'clover', '+20% luck: rarer upgrade cards', 'luck+0.2'],
-  ['Execution Style', 'r', 'skull', '+1x headshot damage, +10% crit', 'headMult+1 crit+0.1'],
+  ['Finishing Style', 'r', 'skull', '+1x headshot damage, +10% crit', 'headMult+1 crit+0.1'],
   ['Rocket Rounds', 'r', 'rocket', 'Bullets speed up, +25% damage', 'accel+1 dmg*1.25'],
   ['Snowball Rounds', 'r', 'moon', 'Bullets grow as they fly, +15% damage', 'grow+1 dmg*1.15'],
 
@@ -1242,7 +1242,7 @@ const RAW = [
   ['Absolute Zero Aura', 'e', 'ice', 'Cold aura 45%, bullets slow 20%', 'coldAura+0.45 freeze+0.2'],
   ['Phoenix Trail', 'e', 'fire', 'Fire trail burn 16, burn 8', 'fireTrail+16 burn+8'],
   ['Railgun Fifth', 'e', 'sniper', 'Big shot +300% damage, pierce 2', 'bigShot+3 pierce+2'],
-  ['Death Sentence', 'e', 'skull', 'Execute under 22% HP, +15% crit', 'execute+0.22 crit+0.15'],
+  ['Final Sentence', 'e', 'skull', 'Execute under 22% HP, +15% crit', 'execute+0.22 crit+0.15'],
   ['Zeus Crits', 'e', 'bolt', 'Thunder crits +70, +12% crit, chain 1', 'thunder+70 crit+0.12 chain+1'],
   ['Predator Camo', 'e', 'eye', 'Cloak: invisible after 0.75s still, +50% damage when still, +20% headshot', 'cloak+3 stillDmg+0.5 headMult+0.2'],
   ['Gravity Grave', 'e', 'vortex', 'Kill hole (large), black hole bullets', 'killHole+1.5 hole+0.6'],
@@ -1381,7 +1381,7 @@ export const UPGRADES = RAW.map((r, i) => ({
 }));
 for (const r of ROWS2) {
   const mods = parseMods(r[4]);
-  UPGRADES.push({ id: UPGRADES.length, name: r[0], rarity: r[1], icon: r[2], desc: describe(mods) + (r[3] ? '. ' + r[3] : ''), mods });
+  UPGRADES.push({ id: UPGRADES.length, name: r[0], rarity: r[1], icon: r[2], desc: r[3], mods });
 }
 
 export function computeStats(ids) {

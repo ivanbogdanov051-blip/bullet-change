@@ -30,16 +30,16 @@ export class Net {
   }
 
   start() {
-    if (typeof Peer === 'undefined') { this.offline = true; this.onStatus('offline', 'PeerJS failed to load — playing offline'); return; }
+    if (typeof Peer === 'undefined') { this.offline = true; this.onStatus('offline', 'net.offline'); return; }
     this.tryHost();
     setInterval(() => this.watchdog(), 1000);
   }
 
-  status(s, txt) { this.onStatus(s, txt); }
+  status(s, key) { this.onStatus(s, key); } // key = a text in lang/text.js
 
   tryHost() {
     if (!this.canHost()) { this.becomeClient(); return; } // idle (menu / background): just watch, don't host
-    this.status('connecting', 'Connecting to the city…');
+    this.status('connecting', 'net.connecting');
     let p;
     try { p = new Peer(HOST_ID, { debug: 0 }); } catch (e) { this.fail(); return; }
     p.on('open', () => {
@@ -47,7 +47,7 @@ export class Net {
       this.isHost = true; this.connected = true; this.offline = false; this.fails = 0;
       if (this.clientPeer) { try { this.clientPeer.destroy(); } catch (e) {} this.clientPeer = null; }
       this.hostConn = null;
-      this.status('host', 'Online · you are hosting the lobby');
+      this.status('host', 'net.hosting');
       p.on('connection', (c) => this.accept(c));
     });
     p.on('disconnected', () => { if (this.hostPeer === p && !p.destroyed) setTimeout(() => { try { p.reconnect(); } catch (e) {} }, 1000); });
@@ -78,7 +78,7 @@ export class Net {
       opened = true;
       this.hostConn = c; this.isHost = false; this.connected = true; this.offline = false; this.fails = 0;
       this.lastRecv = performance.now();
-      this.status('client', 'Online · connected to lobby');
+      this.status('client', 'net.client');
       // second, unordered channel just for 's' state packets
       const f = this.clientPeer.connect(HOST_ID, { serialization: 'json', reliable: false, metadata: { fast: 1 } });
       f.on('open', () => { if (this.hostConn === c) this.hostFast = f; });
@@ -96,14 +96,14 @@ export class Net {
     if (this.hostFast) { try { this.hostFast.close(); } catch (e) {} }
     this.hostFast = null;
     this.hostConn = null; this.connected = false;
-    this.status('connecting', 'Host left — migrating lobby…');
+    this.status('connecting', 'net.hostLeft');
     this.onMessage({ t: 'hostlost' });
     this.scheduleRetry(200 + Math.random() * 1200);
   }
 
   fail() {
     this.fails++;
-    if (this.fails >= 3) { this.offline = true; this.status('offline', 'Offline — playing with bots, retrying…'); }
+    if (this.fails >= 3) { this.offline = true; this.status('offline', 'net.retry'); }
     this.scheduleRetry(1500 + Math.random() * 2000);
   }
 
@@ -121,7 +121,7 @@ export class Net {
     for (const f of this.fast.values()) { try { f.close(); } catch (e) {} }
     this.conns.clear(); this.fast.clear(); this.connPlayer.clear();
     try { hp.destroy(); } catch (e) {}
-    this.status('connecting', 'Handing the lobby to an active player…');
+    this.status('connecting', 'net.handover');
     this.scheduleRetry(2500);
   }
 

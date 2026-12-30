@@ -1,34 +1,35 @@
 // ============================================================
 //  UPGRADES, pack 10 — 1000 more: shotguns, snipers, knives and new mechanics
-//  One per line:  Name|rarity|icon|mods|flavour (optional)
-//  The description on the card is written from the mods by describe(), so it always says what the upgrade really does.
+//  One per line:  Name|rarity|icon|mods
+//  The text on the card is written from the mods (upText() in i18n.js), so it always says what the upgrade really does.
+//  A new name needs its translations in lang/names.js; an extra remark goes to lang/text.js as note.<name>.
 // ============================================================
 const LIST = `
-Sawed-Off|r|shotgun|shotgun+30|Huge damage up close, 2 shells, quick reload.
-Over-Under|r|shotgun|shotgun+40|Two quick blasts, the kick throws you backwards.
-Street Sweeper|r|shotgun|shotgun+50|Fully automatic with a drum of 14 shells.
-Slug Cannon|r|shotgun|shotgun+45|One huge slug, accurate at long range.
-Frostbiter|e|shotgun|shotgun+55|Freezing pellets slow enemies.
-Dragon's Roar|e|shotgun|shotgun+60|A cone of fire that keeps burning.
-Pinball Blaster|e|shotgun|shotgun+65|Pellets bounce 3 times.
-Stormbreaker|e|shotgun|shotgun+70|Every blast chains lightning to 3 more enemies.
-Flak Cannon|l|shotgun|shotgun+80|Shells explode on impact and at the end of their range.
-Void Mauler|l|shotgun|shotgun+90|Homing pellets that drag enemies toward you.
-Judgement Day|m|shotgun|shotgun+140|Four barrels, 20 pellets, nobody left standing.
-Longwatch|r|sniper|sniper+35|Bolt action, brutal headshots.
-Rapid Marksman|r|sniper|sniper+45|Semi-automatic, 14 rounds.
-Silent Crossbow|r|sniper|sniper+40|Silent: bots do not hear it.
-Cryo Lance|r|sniper|sniper+30|Hits freeze enemies almost solid.
-Phoenix Rifle|e|sniper|sniper+55|Hits set enemies ablaze.
-Trickshot Rifle|e|sniper|sniper+50|Bounces 5 times, +40% damage per bounce.
-Tesla Longbow|e|sniper|sniper+60|Lightning jumps to 5 more enemies.
-Fifty Caliber|e|sniper|sniper+65|Enormous damage and knockback, goes through 2 enemies.
-Seeker Rifle|e|sniper|sniper+70|Bullets chase their target.
-Wraith Rifle|l|sniper|sniper+80|Shoots straight through walls.
-Siegebreaker|l|sniper|sniper+85|Every hit is a big explosion.
-Railspike|l|sniper|sniper+95|Almost instant, goes through everyone in line.
-Starpiercer|m|sniper|sniper+150|Shots burst into 6 shards on hit.
-Birdshot|c|shotgun|shotgun+12|For birds. Big ones.
+Sawed-Off|r|shotgun|shotgun+30
+Over-Under|r|shotgun|shotgun+40
+Street Sweeper|r|shotgun|shotgun+50
+Slug Cannon|r|shotgun|shotgun+45
+Frostbiter|e|shotgun|shotgun+55
+Dragon's Roar|e|shotgun|shotgun+60
+Pinball Blaster|e|shotgun|shotgun+65
+Stormbreaker|e|shotgun|shotgun+70
+Flak Cannon|l|shotgun|shotgun+80
+Void Mauler|l|shotgun|shotgun+90
+Judgement Day|m|shotgun|shotgun+140
+Longwatch|r|sniper|sniper+35
+Rapid Marksman|r|sniper|sniper+45
+Silent Crossbow|r|sniper|sniper+40
+Cryo Lance|r|sniper|sniper+30
+Phoenix Rifle|e|sniper|sniper+55
+Trickshot Rifle|e|sniper|sniper+50
+Tesla Longbow|e|sniper|sniper+60
+Fifty Caliber|e|sniper|sniper+65
+Seeker Rifle|e|sniper|sniper+70
+Wraith Rifle|l|sniper|sniper+80
+Siegebreaker|l|sniper|sniper+85
+Railspike|l|sniper|sniper+95
+Starpiercer|m|sniper|sniper+150
+Birdshot|c|shotgun|shotgun+12
 Red Shells|c|shotgun|shotgun+8 sgMag+1
 Shell Loop|c|shotgun|shotgun+5 sgMag+2
 Greased Pump|c|shotgun|shotgun+8 sgRate*1.1
@@ -36,19 +37,19 @@ Quick Thumb|c|shotgun|shotgun+8 sgReload*0.85
 Wide Mouth|c|shotgun|shotgun+14 sgSpread*1.2
 Modified Choke|c|shotgun|shotgun+8 sgSpread*0.85
 Longer Barrels|c|shotgun|shotgun+8 sgRange*1.2
-Door Knocker|c|shotgun|shotgun+8 sgKb*1.25|Knock knock.
+Door Knocker|c|shotgun|shotgun+8 sgKb*1.25
 Walnut Stock|c|shotgun|shotgun+10 kbRes+0.1
 Rock Salt|c|shotgun|shotgun+6 freeze+0.12
 Hot Shells|c|shotgun|shotgun+6 burn+3
-Porch Defender|c|shotgun|shotgun+8 sgArmor+0.06|Get off my roof.
+Porch Defender|c|shotgun|shotgun+8 sgArmor+0.06
 Farmhand|c|shotgun|shotgun+8 sgSpd*1.06
 Extra Pellet|c|shotgun|shotgun+4 sgPellets+1
 Duck Season|c|shotgun|shotgun+8 airDmg+0.15
 Shell Bandolier|c|shotgun|shotgun+5 mag+3 sgMag+1
 Snap Barrel|c|shotgun|shotgun+6 sgReload*0.9 sgRate*1.05
-Close Talker|c|shotgun|shotgun+6 nearDmg+0.1|Personal space is overrated.
+Close Talker|c|shotgun|shotgun+6 nearDmg+0.1
 Tin Can Practice|c|shotgun|shotgun+7 crit+0.05
-Barn Door|c|shotgun|shotgun+16 sgRange*0.9|You cannot miss it.
+Barn Door|c|shotgun|shotgun+16 sgRange*0.9
 Steel Shot|c|shotgun|shotgun+9 pierce+1
 Rubber Shot|c|shotgun|shotgun+7 bounce+1
 Shoulder Rest|c|shotgun|shotgun+11 sgRate*1.04
@@ -73,10 +74,10 @@ Slam Fire|u|shotgun|shotgun+12 sgRate*1.2
 Incendiary Shells|u|shotgun|shotgun+14 burn+6
 Chilled Buckshot|u|shotgun|shotgun+14 freeze+0.2
 Trick Pellets|u|shotgun|shotgun+13 bounce+2
-Quarter Shells|u|shotgun|shotgun+12 sgMag+2 sgReload*0.9|Loaded with loose change.
+Quarter Shells|u|shotgun|shotgun+12 sgMag+2 sgReload*0.9
 Wallop|u|shotgun|shotgun+28 sgRate*0.92
 Shell Game|u|shotgun|shotgun+14 refund+0.05
-Angry Goose|u|shotgun|shotgun+15 sgSpd*1.06 sgKb*1.2|HONK.
+Angry Goose|u|shotgun|shotgun+15 sgSpd*1.06 sgKb*1.2
 Garage Gunsmith|u|shotgun|shotgun+15 dmg*1.06
 Boom Box|u|shotgun|shotgun+12 explode+1
 Tag Team|u|shotgun|shotgun+14 swapDmg+0.2
@@ -104,7 +105,7 @@ Rubber Riot|r|shotgun|shotgun+24 bounce+3 sgRange*1.4
 Breach and Clear|r|shotgun|shotgun+25 opener+0.35 dash+1
 Trench Runner|r|shotgun|shotgun+24 sgSpd*1.2
 Nose to Nose|r|shotgun|shotgun+25 nearDmg+0.35
-Bulletproof Barkeep|r|shotgun|shotgun+24 sgArmor+0.2|Last call.
+Bulletproof Barkeep|r|shotgun|shotgun+24 sgArmor+0.2
 Double Pump|r|shotgun|shotgun+22 echo+0.1
 Combo Breacher|r|shotgun|shotgun+24 combo+0.03
 Quick Change|r|shotgun|shotgun+22 swapDmg+0.35 knifeSwap*0.7
@@ -114,7 +115,7 @@ Homing Pellets|r|shotgun|shotgun+22 homing+2
 Finish Line|r|shotgun|shotgun+24 execute+0.08
 Iron Curtain|r|shotgun|shotgun+22 shield+25 sgArmor+0.08
 Critical Buck|r|shotgun|shotgun+24 crit+0.15
-Overloaded Shells|r|shotgun|shotgun+55 sgMag+-1 sgReload*1.1|Do not try this at home.
+Overloaded Shells|r|shotgun|shotgun+55 sgMag+-1 sgReload*1.1
 Lead Wall|r|shotgun|shotgun+20 sgPellets+4 sgSpread*1.2
 Shell Shocker|r|shotgun|shotgun+24 reloadNova+10
 Meat Tenderizer|e|shotgun|shotgun+60 sgKb*1.4
@@ -126,11 +127,11 @@ Avalanche Shells|e|shotgun|shotgun+40 freeze+0.5 vsSlow+0.2
 Thunder Shells|e|shotgun|shotgun+38 chain+2 crit+0.1
 Mortar Shells|e|shotgun|shotgun+38 explode+3
 Phantom Shells|e|shotgun|shotgun+40 ghost+1
-Bloodbath|e|shotgun|shotgun+42 sgLeech+0.18
+Red Flood|e|shotgun|shotgun+42 sgLeech+0.18
 Walking Bunker|e|shotgun|shotgun+42 sgArmor+0.3 kbRes+0.3
 Face to Face|e|shotgun|shotgun+44 nearDmg+0.5 sgSpd*1.15
 Instant Reload Glove|e|shotgun|shotgun+38 sgReload*0.4
-Sniper Shotgun|e|shotgun|shotgun+42 sgSpread*0.3 sgRange*2|Best of both worlds.
+Sniper Shotgun|e|shotgun|shotgun+42 sgSpread*0.3 sgRange*2
 Echoing Boom|e|shotgun|shotgun+38 echo+0.2
 Rampage Shells|e|shotgun|shotgun+38 killRage+0.4 killReload+1
 Two for One|e|shotgun|shotgun+38 refund+0.15 sgMag+3
@@ -139,7 +140,7 @@ Sledgehammer Shells|e|shotgun|shotgun+70 sgKb*2 sgRate*0.85
 Splitshot|e|shotgun|shotgun+36 split+3 sgRange*1.2
 Demolisher|l|shotgun|shotgun+85 explode+4 sgKb*1.5
 Buckshot Blizzard|l|shotgun|shotgun+70 freeze+0.6 sgPellets+8
-Hell's Doorbell|l|shotgun|shotgun+75 burn+25 opener+0.4|Ding dong.
+Hell's Doorbell|l|shotgun|shotgun+75 burn+25 opener+0.4
 Full Auto Buckshot|l|shotgun|shotgun+65 sgRate*2.2 sgMag+10
 Zero Distance|l|shotgun|shotgun+75 nearDmg+0.9
 Immortal Bouncer|l|shotgun|shotgun+70 sgArmor+0.35 sgLeech+0.15
@@ -182,14 +183,14 @@ Marksman's Coin|c|sniper|sniper+7 snCrit+0.06
 Overwatch|u|sniper|sniper+18 stillDmg+0.2
 Hollow Point Match|u|sniper|sniper+26
 Quick Scope|u|sniper|sniper+16 snSteady*0.4 snRate*1.05
-No Scope|u|sniper|sniper+18 snSteady*0.15|Montage not included.
+No Scope|u|sniper|sniper+18 snSteady*0.15
 Speed Bolt|u|sniper|sniper+15 snRate*1.2
 Box Magazine|u|sniper|sniper+15 snMag+4
 One in the Chamber|u|sniper|sniper+16 firstShot+0.4
 Held Breath|u|sniper|sniper+15 snCharge+0.2
 Brainstorm|u|sniper|sniper+15 snHead*1.2
 Long Distance Call|u|sniper|sniper+15 farDmg+0.2
-Kebab|u|sniper|sniper+15 snPierce+2|With extra sauce.
+Kebab|u|sniper|sniper+15 snPierce+2
 Kebab Deluxe|u|sniper|sniper+14 snPierce+1 pierceDmg+0.2
 Freeze Frame|u|sniper|sniper+14 freeze+0.25
 Hot Barrel Match|u|sniper|sniper+14 burn+7
@@ -235,7 +236,7 @@ Anti-Air Rifle|r|sniper|sniper+24 airDmg+0.5 snSpeed*1.3
 Heavy Caliber|r|sniper|sniper+48 snRate*0.9 kb*1.4
 Quickdraw Scope|r|sniper|sniper+24 snSteady*0.25 swapDmg+0.3
 Guided Reticle|r|sniper|sniper+22 homing+3.5
-Two Birds|r|sniper|sniper+22 echo+0.12|One stone.
+Two Birds|r|sniper|sniper+22 echo+0.12
 Mirror Shot|r|sniper|sniper+22 bounce+3 bounceDmg+0.2
 Spotter Drone|r|sniper|sniper+22 orbit+1 snCrit+0.08
 Longer Longwatch|r|sniper|sniper+28 life*1.5 farDmg+0.2
@@ -244,7 +245,7 @@ Mind Reader|e|sniper|sniper+42 snHead*1.6
 Sniper Swarm|e|sniper|sniper+36 pellets+2 spread+0.01
 Full Moon Shot|e|sniper|sniper+42 snCharge+0.7
 Horizon Hunter|e|sniper|sniper+42 farDmg+0.7 snSpeed*1.4
-Gatling Sniper|e|sniper|sniper+36 snRate*1.8 snMag+8|Who approved this?
+Gatling Sniper|e|sniper|sniper+36 snRate*1.8 snMag+8
 Everything Skewer|e|sniper|sniper+40 snPierce+10 pierceDmg+0.3
 Ice Tomb|e|sniper|sniper+42 freeze+0.6 opener+0.2
 Dragon Eye|e|sniper|sniper+42 burn+20 snCrit+0.1
@@ -257,7 +258,7 @@ Blood Contract|e|sniper|sniper+42 snLeech+0.22
 Loaded Dice Scope|e|sniper|sniper+42 snCrit+0.35
 Trophy Wall|e|sniper|sniper+40 killShield+40 killSpeed+0.2
 Echo Shot|e|sniper|sniper+38 echo+0.22
-Gravity Rifle|e|sniper|sniper+42 kb*-2 vsSlow+0.2|Come here.
+Gravity Rifle|e|sniper|sniper+42 kb*-2 vsSlow+0.2
 Trigger Discipline|e|sniper|sniper+65 snRate*0.85 snHead*1.3
 Swift Falcon|e|sniper|sniper+42 snSpd*1.4 snSteady*0.3
 Moonshot|l|sniper|sniper+75 farDmg+1.1
@@ -277,11 +278,11 @@ The Last Word|m|sniper|sniper+150 execute+0.3 hpDmg+0.1
 `.trim().split('\n');
 
 const MORE = `
-Combo Meter|c|fist|combo+0.015|Keep it going.
+Combo Meter|c|fist|combo+0.015
 Jab Jab Hook|c|fist|combo+0.012 rate*1.05
 Drum Solo|c|gun|combo+0.01 mag+3
 Rubber Physics|c|bounce|bounce+1 bounceDmg+0.1
-Billiard Chalk|c|bounce|bounceDmg+0.2 bounce+1|Corner pocket.
+Billiard Chalk|c|bounce|bounceDmg+0.2 bounce+1
 Tile Sliders|c|bounce|bounce+1 speed*1.1
 Toothpick|c|saw|pierce+1 pierceDmg+0.1
 Needle Rounds|c|saw|pierce+1 size*0.8 dmg*1.06
@@ -314,7 +315,7 @@ Air Guitar|c|feather|airRate+0.1 airDmg+0.06
 Jump Rope Champ|c|spring|airRate+0.08 jump*1.06
 Penny Saved|c|gun|refund+0.04
 Boomerang Ammo Bag|c|gun|refund+0.03 mag+3
-Recycling Bin|c|gun|refund+0.05 mag+1|Reduce, reuse, reload.
+Recycling Bin|c|gun|refund+0.05 mag+1
 Stutter Step|c|clock|echo+0.03
 Hiccups|c|bullets|echo+0.025 rate*1.03
 Copy Paste|c|bullets|echo+0.035 spread+0.004
@@ -327,14 +328,14 @@ Pat on the Back|c|heart|killShield+8 regen+0.5
 Paper Tiger|c|skull|hpDmg+0.008
 Termite Rounds|c|skull|hpDmg+0.006 rate*1.05
 Corn Flakes|c|heart|maxHp+12
-Banana|c|heart|maxHp+6 stam+15|Potassium!
+Banana|c|heart|maxHp+6 stam+15
 Blueberry Muffin|c|heart|maxHp+8 move*1.02
 Pancake Stack|c|heart|maxHp+16 move*0.99
 Bubble Tea|c|heart|regen+0.8 jump*1.04
 Oven Mitts|c|shield|armor+0.03 burn+1
 Cardboard Cutout|c|shield|dodge+0.03
 Slippery Fish|c|shield|dodge+0.025 move*1.02
-Tin Bucket|c|shield|armor+0.05 move*0.98|Fits like a helmet.
+Tin Bucket|c|shield|armor+0.05 move*0.98
 Toy Shield|c|shield|shield+8
 Soap Bubble|c|shield|shield+6 jump*1.03
 Pinecone|c|saw|thorns+0.08
@@ -386,7 +387,7 @@ Birthday Candle|c|star|critMult+0.15
 Bullseye Sticker|c|target|headMult+0.12
 Dart Board|c|target|headMult+0.1 spread*0.95
 Cannon Confetti|c|confetti|confetti+1 dmg*1.05
-Crayon Box|c|confetti|rainbow+1 rate*1.05|64 colours.
+Crayon Box|c|confetti|rainbow+1 rate*1.05
 Finger Guns|c|confetti|confetti+1 rate*1.04 luck+0.02
 Bubble Wand|c|bullet|size*1.2 bgrav+-2
 Kazoo|c|star|kb*1.15 confetti+1
@@ -422,12 +423,12 @@ Tuning Fork|c|knife|knife+11 waveSpeed*1.15
 Pocket Comb|c|knife|knife+9 knifeCd*0.95 move*1.02
 Icicle Pick|c|knife|knife+11 freeze+0.1
 Hot Spatula|c|knife|knife+11 burn+3
-Swiss Army Tool|c|knife|knife+10 shotgun+6 sniper+6|Something for everyone.
+Swiss Army Tool|c|knife|knife+10 shotgun+6 sniper+6
 Prom Night|u|confetti|confetti+1 rainbow+1 dmg*1.14
 Streak Keeper|u|fist|combo+0.025
 Speed Bag|u|fist|combo+0.02 rate*1.1
 Piano Hands|u|fist|combo+0.018 reload*0.85
-Rhythm Game|u|star|combo+0.02 crit+0.05|Perfect! Perfect! Good.
+Rhythm Game|u|star|combo+0.02 crit+0.05
 Rally Points|u|star|combo+0.018 stamOnHit+3
 Geometry Homework|u|bounce|bounce+2 bounceDmg+0.2
 Pinball Tilt|u|bounce|bounceDmg+0.35 bounce+1
@@ -480,7 +481,7 @@ Change Jar|u|gun|refund+0.06 crit+0.05
 Spare Me|u|gun|refund+0.06 mag+5
 Boomerang Budget|u|gun|refund+0.07 reload*0.9
 Stereo Sound|u|bullets|echo+0.07
-Deja Vu|u|bullets|echo+0.06 dmg*1.06|Deja vu.
+Deja Vu|u|bullets|echo+0.06 dmg*1.06
 Parrot|u|bullets|echo+0.05 rate*1.08
 Kick Drum|u|bullets|echo+0.06 kb*1.25
 Victory Lap|u|boot|killSpeed+0.25
@@ -491,7 +492,7 @@ Spoils of War|u|shield|killShield+20
 Fan Mail|u|heart|killShield+15 killSpeed+0.1
 Acid Drops|u|drop|hpDmg+0.015
 Woodpecker|u|skull|hpDmg+0.012 rate*1.1
-Tax Collector|u|skull|hpDmg+0.013 luck+0.05|He always comes back.
+Tax Collector|u|skull|hpDmg+0.013 luck+0.05
 Sunday Roast|u|heart|maxHp+25
 Garlic Knots|u|heart|maxHp+16 lifesteal+0.03
 Stew Pot|u|heart|maxHp+18 regen+1
@@ -520,7 +521,7 @@ Bike Pump|u|drop|sprintCost*0.75 stam+15
 Marching Band|u|boot|sprintDmg+0.2 stamRegen*1.15
 Drive-Thru|u|boot|sprintDmg+0.18 hpOnHit+0.8
 Bench Warmer|u|target|stillDmg+0.3
-Garden Gnome|u|target|stillDmg+0.25 armor+0.04|Do not blink.
+Garden Gnome|u|target|stillDmg+0.25 armor+0.04
 Cornered Badger|u|fist|berserk+0.2 lifesteal+0.03
 Bee Keeper|u|homing|homing+2 rate*1.06
 Lost and Found|u|homing|homing+1.5 life*1.3
@@ -528,7 +529,7 @@ Homing Pigeon|u|homing|homing+2.2 speed*0.92 dmg*1.08
 Gift Wrap|u|bomb|explode+2 confetti+1
 Soda Shake|u|boom|explode+1.8 kb*1.2
 Baking Soda|u|boom|explode+1.6 rate*1.06
-Whoopee Cushion|u|boom|explode+1.4 kb*1.4|Classy.
+Whoopee Cushion|u|boom|explode+1.4 kb*1.4
 Sparkler|u|fire|explode+1.2 burn+4
 Christmas Lights|u|bolt|chain+1 rainbow+1 dmg*1.05
 Loose Wiring|u|bolt|chain+1 echo+0.03
@@ -547,7 +548,7 @@ Electric Toothbrush|u|battery|rate*1.18
 Turbo Fan|u|battery|rate*1.16 kb*1.15
 Leaf Spring|u|spring|kb*1.3 dmg*1.1
 Bowling Shoes|u|boot|kb*1.2 kbRes+0.15 move*1.03
-Frying Pan|u|fist|dmg*1.2 kb*1.2 rate*0.96|Bonk.
+Frying Pan|u|fist|dmg*1.2 kb*1.2 rate*0.96
 Paint Roller|u|bullet|size*1.5 dmg*1.08
 Cinder Block|u|bullet|dmg*1.28 speed*0.88
 Anvil Rounds|u|bullet|dmg*1.35 bgrav+6
@@ -560,7 +561,7 @@ Kite Tail|u|bullet|life*1.4 speed*1.1
 Magnifying Glass|u|eye|crit+0.1
 Loaded Coin|u|clover|crit+0.08 critMult+0.15
 Four Aces|u|clover|luck+0.12
-Magic Eight Ball|u|dice|luck+0.08 crit+0.05|Outlook good.
+Magic Eight Ball|u|dice|luck+0.08 crit+0.05
 Diamond Dust|u|star|critMult+0.35
 Papercut Special|u|star|critMult+0.25 rate*1.05
 Apple on a Head|u|target|headMult+0.3
@@ -575,11 +576,11 @@ Zipper Pouch|u|clock|reload*0.75
 Magician's Sleeve|u|clock|reload*0.8 echo+0.03
 Second Magazine|u|clock|reload*0.82 mag+5
 Popcorn Reload|u|vortex|reloadNova+8 cluster+1
-Smoke Break|u|vortex|reloadNova+6 calmFast+0.4
+Short Break|u|vortex|reloadNova+6 calmFast+0.4
 Leftover Mines|u|bomb|mine+1 kbRes+0.1
 Tin Mines|u|bomb|mine+1 maxHp+10
 Firefly|u|orbit|orbit+1 burn+3
-Pet Rock|u|orbit|orbit+1 armor+0.04|Loyal.
+Pet Rock|u|orbit|orbit+1 armor+0.04
 Ladybug|u|orbit|orbit+1 luck+0.05
 Trampoline Park|u|spring|jumpBoom+14 jump*1.06
 Double Bounce|u|spring|jumpBoom+16 bounce+1
@@ -620,7 +621,7 @@ Sickle|u|knife|knife+20 combo+0.02
 Harvest Moon|u|knife|knife+18 waveSize*1.3
 Whistle Cut|u|knife|knife+18 waveSpeed*1.3 waveDmg*1.1
 Bone Saw|u|knife|knife+22 hpDmg+0.01
-Meat Hook|u|knife|knife+26 knifeKb*0.4|Stay.
+Meat Hook|u|knife|knife+26 knifeKb*0.4
 Kitchen Nightmare|u|knife|knife+20 berserk+0.18
 Spin Class|u|knife|knife+18 knifeCd*0.92 stamRegen*1.2
 Triple Threat Kit|u|star|knife+14 shotgun+14 sniper+14
@@ -645,7 +646,7 @@ Winter Olympics|r|ice|freeze+0.25 move*1.1
 Snow Leopard|r|ice|freeze+0.25 dodge+0.06 killSpeed+0.15
 Bear Hug|r|fist|nearDmg+0.4 maxHp+20
 Knuckle Sandwich|r|fist|nearDmg+0.35 kb*1.6
-Headbutt|r|fist|nearDmg+0.3 stomp+40|Not recommended.
+Headbutt|r|fist|nearDmg+0.3 stomp+40
 Satellite Dish|r|target|farDmg+0.4 homing+1
 Longitude|r|target|farDmg+0.45 life*1.4
 Message in a Bottle|r|target|farDmg+0.35 pierce+2
@@ -659,7 +660,7 @@ Weapon Master|r|star|swapDmg+0.45
 Arsenal Dance|r|star|swapDmg+0.35 knifeSwap*0.5
 Trick Holster|r|clock|swapDmg+0.3 echo+0.08
 Mountain Roots|r|shield|kbRes+0.5
-Immovable Object|r|shield|kbRes+0.4 armor+0.1|Meets no force it dislikes.
+Immovable Object|r|shield|kbRes+0.4 armor+0.1
 Stone Garden|r|shield|kbRes+0.3 maxHp+30
 Monk Mode|r|moon|calmFast+1.8
 Inner Peace|r|moon|calmFast+1.4 armor+0.06
@@ -670,12 +671,12 @@ Sky Barrage|r|wing|airRate+0.3 pellets+1
 Coupon Book|r|gun|refund+0.15
 Investment Banker|r|gun|refund+0.1 mag+12
 Loop Pedal|r|gun|refund+0.1 echo+0.06
-Xerox|r|bullets|echo+0.14|PC LOAD LETTER.
+Xerox|r|bullets|echo+0.14
 Doppelganger|r|bullets|echo+0.1 cloak+0.4
 Double Feature|r|bullets|echo+0.1 pellets+1 dmg*0.92
 Afterparty|r|confetti|killSpeed+0.35 confetti+1 dmg*1.12
 Predator Sprint|r|boot|killSpeed+0.4 sprintMult*1.06
-Killing Spree|r|fist|killRage+0.4
+Winning Spree|r|fist|killRage+0.4
 Chain Reaction|r|fist|killRage+0.3 explode+1.8
 War Drums|r|fist|killRage+0.25 momentum+0.03
 War Bonds|r|shield|killShield+35
@@ -694,7 +695,7 @@ Knight's Oath|r|shield|armor+0.09 knife+25
 Static Shield|r|shield|shield+22 chain+1
 Mirror Bubble|r|shield|shield+20 reflect+0.12
 Shadow Boxing|r|boot|dodge+0.08 rate*1.12
-Drunken Master|r|boot|dodge+0.1 wave+0.5 dmg*1.12|Wobbly but effective.
+Wobbly Master|r|boot|dodge+0.1 wave+0.5 dmg*1.12
 Porcupine Parade|r|saw|thorns+0.35
 Iron Maiden|r|saw|thorns+0.28 armor+0.06
 Karma|r|shield|reflect+0.15 opener+0.2
@@ -724,13 +725,13 @@ Bouquet|r|bullets|pellets+3 fan+1 dmg*0.85
 Two-Faced|r|bullets|back+1 dmg*1.2
 Octopus Arms|r|bullets|pellets+3 homing+1 dmg*0.8
 Fractal Seeds|r|split|split+4 homing+1
-Matryoshka|r|split|split+3 cluster+3|There is always a smaller one.
+Matryoshka|r|split|split+3 cluster+3
 Pomegranate|r|split|cluster+6 burn+4
 Woodchipper|r|gun|rate*1.45 dmg*0.92
 Jet Engine|r|gun|rate*1.35 speed*1.2
 Knitting Circle|r|gun|rate*1.3 homing+1.5
 Hydraulic Press|r|bullet|dmg*1.5 rate*0.9
-Tungsten Cube|r|bullet|dmg*1.45 speed*0.9 kb*1.3|It is so heavy.
+Tungsten Cube|r|bullet|dmg*1.45 speed*0.9 kb*1.3
 Obsidian Core|r|bullet|dmg*1.35 burn+4
 Gemstone Rounds|r|star|dmg*1.3 crit+0.08
 Bank Vault|r|gun|mag+25 armor+0.05
@@ -741,12 +742,12 @@ Fireworks Reload|r|vortex|reloadNova+14 burn+3
 Reload Minefield|r|bomb|mine+2 reload*0.85
 Mine Craftsman|r|bomb|mine+2 explode+1.2
 Lucky Streak|r|clover|luck+0.18 killRage+0.12
-Casino Night|r|dice|luck+0.2 critMult+0.2
+Lucky Night|r|dice|luck+0.2 critMult+0.2
 Rabbit's Revenge|r|clover|luck+0.15 jump*1.12
 Surgeon|r|star|crit+0.2
 Heartbreaker|r|star|critMult+0.7
 Shattered Diamond|r|star|critMult+0.5 split+2
-Dentist Appointment|r|target|headMult+0.55|Open wide.
+Dentist Appointment|r|target|headMult+0.55
 Crown Remover|r|target|headMult+0.45 opener+0.15
 Mirage|r|ghost|cloak+0.8 dodge+0.04
 Smoke and Mirrors|r|ghost|cloak+0.6 reflect+0.1
@@ -767,9 +768,9 @@ Drumroll|r|star|bigShot+1.4 rate*1.08
 Fifth Avenue|r|star|bigShot+1.2 luck+0.1
 Snowball Fight|r|fist|momentum+0.06
 Undefeated|r|fist|momentum+0.045 killShield+15
-Overdose of Coffee|r|battery|adrenaline+0.3 rate*1.1|Decaf is for quitters.
+Too Much Coffee|r|battery|adrenaline+0.3 rate*1.1
 Zoom Call|r|battery|adrenaline+0.22 sprintDmg+0.15
-Mercy Killing|r|skull|execute+0.12
+Mercy Touch|r|skull|execute+0.12
 Bouncer's List|r|skull|execute+0.08 kb*1.4
 Magic Reload|r|skull|killReload+1 dmg*1.12
 Storm Finger|r|bolt|thunder+30 crit+0.08
@@ -811,7 +812,7 @@ Geometry Lord|e|bounce|bounceDmg+1 bounce+3
 Long Skewer|e|saw|pierce+8 pierceDmg+0.4
 Drill Sergeant|e|saw|pierceDmg+0.8 pierce+3
 Forest Fire|e|fire|burn+16 vsBurn+0.4
-Hell's Kitchen|e|fire|burn+14 nearDmg+0.35|It is RAW!
+Hell's Kitchen|e|fire|burn+14 nearDmg+0.35
 Ash Wednesday|e|fire|vsBurn+0.8 burn+8
 Glacial Epoch|e|ice|freeze+0.45 vsSlow+0.4
 Shatterpoint|e|ice|vsSlow+0.8 freeze+0.25
@@ -832,7 +833,7 @@ Sanctuary|e|moon|calmFast+2 shield+30
 Attack Helicopter|e|wing|airRate+0.7 glide+1
 Angel of Death|e|wing|airRate+0.5 airDmg+0.5
 Perpetual Motion|e|gun|refund+0.25
-Money Printer|e|gun|refund+0.2 rate*1.25|Brrrr.
+Money Printer|e|gun|refund+0.2 rate*1.25
 Hall of Echoes|e|bullets|echo+0.25
 Parallel Universe|e|bullets|echo+0.18 ghost+1 dmg*0.95
 Time Loop|e|clock|echo+0.18 reload*0.6
@@ -873,7 +874,7 @@ Machine Gun Nest|e|gun|rate*1.8 stillDmg+0.2
 Vulcan Cannon|e|gun|rate*2 spread+0.015 dmg*0.88
 Hydra Volley|e|bullets|pellets+4 dmg*0.85
 Pentagram|e|bullets|pellets+4 fan+1 burn+8 dmg*0.8
-Janus|e|bullets|back+2 pellets+1|Looks both ways.
+Janus|e|bullets|back+2 pellets+1
 Neutron Star Core|e|bullet|dmg*1.8 speed*0.9
 Meteorite Rounds|e|bullet|dmg*1.6 burn+8 bgrav+4
 Heavyweight Title|e|fist|dmg*1.65 kb*1.6 rate*0.92
@@ -883,11 +884,11 @@ Ammo Dump|e|gun|mag+60
 Weapons Depot|e|gun|mag+35 refund+0.08
 Hyperspeed Reload|e|clock|reload*0.25
 Dragon's Hoard|e|dice|luck+0.35
-House Always Wins|e|dice|luck+0.25 crit+0.15
+Luck Always Wins|e|dice|luck+0.25 crit+0.15
 Guaranteed Pain|e|star|crit+0.35
 Obliterate|e|star|critMult+1.2
 Brain Surgeon|e|target|headMult+1
-Puppet Master|e|vortex|kb*-2.5 nearDmg+0.3|Dance.
+Puppet Master|e|vortex|kb*-2.5 nearDmg+0.3
 Vanish|e|ghost|cloak+1.5
 Phase Shift|e|ghost|ghost+1 dodge+0.1
 Crimson Tide|e|heart|lifesteal+0.22
@@ -903,7 +904,7 @@ Fifth Symphony|e|star|bigShot+3
 Avalanche of Wins|e|fist|momentum+0.1
 Final Mercy|e|skull|execute+0.2
 Heavenly Wrath|e|bolt|thunder+70 crit+0.12
-Laser Pointer of Doom|e|star|strike+70|The cat will love it.
+Laser Pointer of Doom|e|star|strike+70
 Hoverboard|e|wing|glide+1 move*1.15 airRate+0.2
 Gun Rain|e|gun|throwN+40 throwCd*0.6
 Whirlpool Gun|e|vortex|hole+0.6 dmg*1.1
@@ -932,13 +933,13 @@ Gladiator King|l|fist|nearDmg+1.1 maxHp+50
 God's Telescope|l|target|farDmg+1.2 headMult+0.5
 One Punch|l|skull|opener+1.5
 Ambush of the Century|l|skull|opener+1 cloak+1
-All In|l|gun|lowAmmo+1.8|Push the chips forward.
+All In|l|gun|lowAmmo+1.8
 Master of Arms|l|star|swapDmg+1.2 knifeSwap*0.4
 World Tree|l|shield|kbRes+0.8 maxHp+80 regen+4
 Nirvana|l|moon|calmFast+3.5 regen+5
 Valkyrie|l|wing|airRate+1 airDmg+0.6 jumps+2
 Infinite Money|l|gun|refund+0.45
-Ouroboros|l|gun|refund+0.3 echo+0.2|It feeds itself.
+Ouroboros|l|gun|refund+0.3 echo+0.2
 Broken Record|l|bullets|echo+0.45
 Multiverse|l|bullets|echo+0.3 pellets+3 dmg*0.9
 Bloodlust|l|fist|killRage+1.2 killSpeed+0.5
@@ -967,7 +968,7 @@ Cambrian Explosion|l|split|split+14 homing+2
 Ammo Dimension|l|gun|mag+500 reload*0.8
 Loaded Universe|l|dice|luck+0.55 critMult+0.5
 Certain Death|l|star|crit+0.5 critMult+0.8
-Decapitator|l|target|headMult+1.8
+Terror of Helmets|l|target|headMult+1.8
 Nosferatu's Heir|l|heart|lifesteal+0.35 maxHp+30
 Ghost Protocol|l|ghost|cloak+2 opener+0.6 move*1.15
 Ninth Planet|l|orbit|orbit+8
@@ -975,7 +976,7 @@ Fifth Horseman|l|star|bigShot+5.5
 Snowball Avalanche|l|fist|momentum+0.18
 Merciless|l|skull|execute+0.3 crit+0.1
 Big Laser in the Sky|l|star|strike+140
-Black Friday|l|vortex|hole+0.9 kb*1.5|Everyone, one door.
+Black Friday|l|vortex|hole+0.9 kb*1.5
 Minefield Mogul|l|bomb|mine+5 explode+3 reload*0.7
 Legend of the Blade|l|knife|knife+140 knifeCd*0.75 combo+0.05
 Tsunami Edge|l|knife|knife+90 knifeWave+4 waveSize*1.4
@@ -990,7 +991,7 @@ Beyond the Horizon|m|target|farDmg+2 speed*1.8 pierce+5
 Fists of the Titan|m|fist|nearDmg+2 kb*2 armor+0.15
 The First Shot|m|skull|opener+2.5
 Master of All Weapons|m|star|swapDmg+2 knife+90 shotgun+90 sniper+90
-Eternal Magazine|m|gun|refund+0.7 rate*1.8|Reload? Never heard of it.
+Eternal Magazine|m|gun|refund+0.7 rate*1.8
 Endless Echo|m|bullets|echo+0.8
 Warbringer|m|fist|killRage+2 killSpeed+0.8 killShield+80
 God Eater|m|skull|hpDmg+0.15 lifesteal+0.15
@@ -1009,59 +1010,4 @@ Unbroken|m|shield|armor+0.4 shield+120 kbRes+0.5
 Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
 `.trim().split('\n');
 
-const pct = (v) => Math.round(Math.abs(v) * 100) + '%';
-const r1 = (v) => +(+v).toFixed(1);
-const S = (n, w) => n + ' ' + w + (Math.abs(n) === 1 ? '' : 's');
-// "+20% x" / "-20% x" for a multiplier or an added fraction
-const MUL = (t) => (op, v) => (op === '*' ? (v < 1 ? '-' + pct(1 - v) : '+' + pct(v - 1)) : (v < 0 ? '-' : '+') + pct(v)) + ' ' + t;
-const ADD = (t) => (op, v) => (op === '*' ? MUL(t)(op, v) : (v < 0 ? '-' : '+') + r1(Math.abs(v)) + ' ' + t);
-const LEV = (levels) => (op, v) => { let s = levels[0][1]; for (const [m, t] of levels) if (v >= m) s = t; return s; };
-// how each stat reads on a card
-const TEXT = {
-  dmg: MUL('damage'), rate: MUL('fire rate'), speed: MUL('bullet speed'), size: MUL('bullet size'), life: MUL('range'),
-  spread: (op, v) => (op === '*' ? '-' + pct(1 - v) + ' spread' : 'a bit more spread'),
-  pellets: (op, v) => '+' + S(v, 'bullet') + ' per shot', mag: ADD('magazine'), reload: (op, v) => (v < 1 ? pct(1 - v) + ' faster reload' : pct(v - 1) + ' slower reload'),
-  kb: (op, v) => (v < 0 ? 'bullets pull enemies toward you' : MUL('knockback')(op, v)),
-  bounce: (op, v) => '+' + S(v, 'bounce'), pierce: (op, v) => 'bullets go through ' + (v === 1 ? '1 more enemy' : v + ' more enemies'),
-  homing: LEV([[0, 'slight homing'], [1.2, 'light homing'], [2, 'homing bullets'], [3.5, 'strong homing'], [6, 'extreme homing']]),
-  explode: LEV([[0, 'small explosions on hit'], [2, 'explosions on hit'], [3, 'big explosions on hit'], [5, 'huge explosions on hit'], [8, 'gigantic explosions on hit']]),
-  split: (op, v) => 'bullets split into ' + v + ' on hit', cluster: (op, v) => 'bullets burst into ' + v + ' minis at the end of their range',
-  chain: (op, v) => 'hits chain lightning to ' + (v === 1 ? '1 enemy' : v + ' enemies'), burn: (op, v) => 'burns for ' + v + ' damage per second',
-  freeze: (op, v) => 'hits slow by ' + pct(v), lifesteal: (op, v) => 'heal ' + pct(v) + ' of the damage you deal', crit: MUL('crit chance'), critMult: MUL('crit damage'), headMult: MUL('headshot damage'),
-  bgrav: (op, v) => (v > 0 ? 'bullets drop' : 'bullets float upward'), wave: () => 'wobbly bullets', accel: () => 'bullets speed up in flight', grow: () => 'bullets grow in flight',
-  hole: (op, v) => (v < 0.7 ? 'small black holes on hit' : v < 1.2 ? 'black holes on hit' : 'giant black holes on hit'), recoil: () => 'every shot pushes you back', sticky: () => 'bullets stick, then explode',
-  move: MUL('move speed'), jump: MUL('jump height'), jumps: (op, v) => '+' + S(v, 'air jump'), maxHp: ADD('max HP'), regen: (op, v) => 'regenerate ' + v + ' HP per second',
-  stam: ADD('stamina'), stamRegen: MUL('stamina recovery'), sprintCost: (op, v) => (v < 1 ? 'running costs ' + pct(1 - v) + ' less stamina' : 'running costs ' + pct(v - 1) + ' more stamina'), sprintMult: MUL('running speed'),
-  grav: (op, v) => pct(Math.abs(1 - v)) + (v < 1 ? ' lower' : ' higher') + ' gravity', dash: (op, v) => (v === 1 ? 'dash (E)' : 'dash (E) with a much shorter cooldown'), throwN: (op, v) => 'throw your gun (Q): it bursts into ' + v + ' bullets', throwCd: (op, v) => pct(1 - v) + ' shorter throw cooldown',
-  armor: (op, v) => (v < 0 ? 'take ' + pct(v) + ' more damage' : 'take ' + pct(v) + ' less damage'), thorns: (op, v) => 'attackers take ' + pct(v) + ' of the damage', reflect: (op, v) => 'reflect ' + pct(v) + ' of incoming damage',
-  scale: (op, v) => 'you are ' + pct(Math.abs(1 - v)) + (v < 1 ? ' smaller' : ' bigger'), orbit: (op, v) => '+' + S(v, 'orb') + ' circling you', luck: (op, v) => pct(v) + ' chance to fire 4 bonus bullets',
-  rainbow: () => 'rainbow bullets', confetti: () => 'confetti on hit', ghost: () => 'bullets pass through walls', back: (op, v) => 'also fires ' + S(v, 'bullet') + ' backwards', fan: () => 'bullets fly in a fan',
-  glide: () => 'glide (hold Space)', slam: (op, v) => 'ground pound (C)' + (v > 1 ? ', extra strong' : ''), airDmg: MUL('damage in the air'), berserk: MUL('damage below 40% HP'), sprintDmg: MUL('damage while running'), stillDmg: MUL('damage while standing still'),
-  lastShot: MUL('damage on the last bullet of the magazine'), firstShot: MUL('damage on the first bullet of the magazine'), stamOnHit: (op, v) => 'hits give ' + v + ' stamina', hpOnHit: (op, v) => 'hits heal ' + v + ' HP', reloadNova: (op, v) => 'reloading fires a ring of ' + v + ' bullets',
-  mine: (op, v) => 'reloading drops ' + S(v, 'mine'), shield: (op, v) => '+' + v + ' shield that recharges', dodge: (op, v) => pct(v) + ' chance to dodge a hit', momentum: MUL('damage per kill this life'), adrenaline: (op, v) => 'hits make you ' + pct(v) + ' faster',
-  stomp: (op, v) => 'jumping on heads deals ' + v + ' damage', jumpBoom: (op, v) => 'air jumps send out a ' + v + ' damage shockwave', dashHit: (op, v) => 'dashing into enemies deals ' + v + ' damage', coldAura: (op, v) => 'enemies near you are ' + pct(v) + ' slower',
-  fireTrail: (op, v) => 'leave a burning trail (' + v + ' damage per second)', bigShot: (op, v) => 'every 5th shot is huge and deals +' + pct(v) + ' damage', execute: (op, v) => 'hits finish off enemies below ' + pct(v) + ' HP', thunder: (op, v) => 'crits call down lightning for ' + v + ' damage',
-  cloak: (op, v) => 'stand still' + (v >= 1 ? ' briefly' : '') + ' to turn invisible', killReload: () => 'kills reload your gun', killHole: () => 'kills open a black hole', strike: (op, v) => 'an orbital laser hits the nearest enemy for ' + v + ' every 6 s', extraLife: (op, v) => '+' + (v === 1 ? '1 extra life' : v + ' extra lives'),
-  // knife
-  knife: (op, v) => 'knife +' + v + ' damage', knifeKb: (op, v) => (v < 0 ? 'knife hits pull enemies in' : MUL('knife knockback')(op, v)), knifeCd: (op, v) => 'knife swings ' + pct(1 - v) + (v < 1 ? ' faster' : ' slower'), knifeRange: MUL('knife reach'), knifeSwap: (op, v) => 'switch weapons ' + pct(1 - v) + ' faster',
-  knifeSpd: MUL('speed with the knife out'), knifeWave: (op, v) => '+' + S(v, 'slash wave') + ' per swing', knifeCrit: MUL('knife crit chance'), knifeLeech: (op, v) => 'knife hits heal ' + pct(v) + ' of the damage', knifeArmor: (op, v) => 'take ' + pct(v) + ' less damage with the knife out',
-  waveDmg: MUL('slash wave damage'), waveSize: MUL('slash wave size'), waveSpeed: MUL('slash wave speed'),
-  // shotgun
-  shotgun: (op, v) => 'shotgun +' + v + ' damage', sgRate: MUL('shotgun fire rate'), sgReload: (op, v) => (v < 1 ? pct(1 - v) + ' faster' : pct(v - 1) + ' slower') + ' shotgun reload', sgMag: (op, v) => (v < 0 ? '-' : '+') + S(Math.abs(v), 'shell'), sgPellets: (op, v) => '+' + S(v, 'pellet') + ' per blast',
-  sgSpread: (op, v) => (v < 1 ? pct(1 - v) + ' tighter' : pct(v - 1) + ' wider') + ' blast', sgKb: MUL('shotgun knockback'), sgRange: MUL('shotgun range'), sgSpd: MUL('speed with the shotgun out'), sgArmor: (op, v) => 'take ' + pct(v) + ' less damage with the shotgun out', sgLeech: (op, v) => 'shotgun hits heal ' + pct(v) + ' of the damage',
-  // sniper
-  sniper: (op, v) => 'sniper +' + v + ' damage', snRate: MUL('sniper fire rate'), snReload: (op, v) => pct(1 - v) + ' faster sniper reload', snMag: (op, v) => '+' + S(v, 'sniper round'), snHead: MUL('sniper headshot damage'), snPierce: (op, v) => 'sniper shots go through ' + (v === 1 ? '1 more enemy' : v + ' more enemies'),
-  snSpeed: MUL('sniper bullet speed'), snCrit: MUL('sniper crit chance'), snSpd: MUL('speed with the sniper out'), snLeech: (op, v) => 'sniper hits heal ' + pct(v) + ' of the damage', snSteady: (op, v) => pct(1 - v) + ' steadier sniper shots without zoom', snCharge: MUL('sniper damage while zoomed in'),
-  // new mechanics
-  combo: (op, v) => '+' + r1(v * 100) + '% damage per hit in a row (up to 10 hits)', bounceDmg: MUL('damage per bounce'), pierceDmg: MUL('damage per enemy gone through'), vsBurn: MUL('damage to burning enemies'), vsSlow: MUL('damage to slowed enemies'),
-  hpDmg: (op, v) => 'hits also deal ' + r1(v * 100) + "% of the enemy's current HP", nearDmg: MUL('damage within 10 m'), farDmg: MUL('damage beyond 35 m'), killSpeed: (op, v) => '+' + pct(v) + ' speed for 5 s after a kill', killRage: (op, v) => '+' + pct(v) + ' fire rate for 5 s after a kill',
-  killShield: (op, v) => 'kills give ' + v + ' shield', echo: (op, v) => r1(v * 100) + '% chance to fire a shot twice', refund: (op, v) => pct(v) + ' chance that a hit gives the bullet back', opener: MUL('damage to enemies at full health'), lowAmmo: (op, v) => 'up to +' + pct(v) + ' damage as the magazine runs out',
-  swapDmg: (op, v) => '+' + pct(v) + ' damage for 3 s after switching weapons', kbRes: (op, v) => (v < 0 ? pct(v) + ' more' : pct(v) + ' less') + ' knockback on you', calmFast: (op, v) => 'heal back to full ' + v + ' s sooner', airRate: MUL('fire rate in the air'),
-  expireBoom: () => 'bullets explode at the end of their range',
-};
-export function describe(mods) {
-  const parts = mods.map(([k, op, v]) => { if (!TEXT[k]) throw new Error('no text for ' + k); return TEXT[k](op, v); });
-  const s = parts.join(', ');
-  return s[0].toUpperCase() + s.slice(1);
-}
-export const ROWS2 = [...LIST, ...MORE].map((l) => { const [n, r, i, m, f] = l.split('|'); return [n, r, i, f || '', m]; });
+export const ROWS2 = [...LIST, ...MORE].map((l) => { const [n, r, i, m] = l.split('|'); return [n, r, i, '', m]; });

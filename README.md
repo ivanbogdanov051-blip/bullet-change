@@ -93,6 +93,10 @@ Bots with these upgrades use them too: shotgun up close, sniper from far away.
 
 **Loading screen and performance:** while the game loads, tracer bullets fly across the screen and explode behind a glowing LOADING sign. Every shader is compiled behind that screen (on first load, and again when you press PLAY or TUTORIAL), so the game no longer stutters the first time an explosion or effect shows up mid-fight. If the game runs slowly it first lowers the resolution a little, and if it is still well under 30 fps it switches Graphics to Medium and then Low by itself and remembers that (you can change it back in the menu).
 
+**Full screen:** press **FULL SCREEN** in the menu or in the pause; Esc leaves it. The button is not shown where the browser does not allow it (iPhone, or a frame without permission).
+
+**Languages:** the whole game is in English, Russian, Arabic and Spanish: menu, HUD, upgrades, tutorial signs, billboards and network messages. Pick one in the menu or in the pause (Esc, or the pause button on phones); it changes at once, without leaving the match. **Auto** uses the language of IU Arena, or your browser's language on the website. Everyone in a lobby sees the game in their own language.
+
 **No install, no codes.** Open the page and you are in the one public lobby with everyone else.
 
 ## Controls
@@ -179,6 +183,10 @@ Then open http://localhost:8000 (open it in 2 tabs to test multiplayer).
 - `js/tutorial.js`: the tutorial rooftops, glowing signs, pads and duel arena
 - `js/emotes.js`: the emote list and their poses
 - `js/loader.js`: the loading screen (bullets, explosions and the LOADING sign)
+- `js/i18n.js`: the translation functions, and the upgrade descriptions written from their effects in each language
+- `js/lang/text.js`: every text of the game, the four languages side by side
+- `js/lang/names.js`: names of upgrades, weapons, outfits and emotes in the four languages
+- `js/site-store.js`: browser storage for the website only (left out of the Arena build)
 - `js/cosmetics.js`: hats, shirts, shoes, gloves and accessories for the CUSTOMIZATION menu
 - `manifest.webmanifest`, `sw.js`, `icons/`: what makes the game installable (app info, offline cache, app icons)
 - `js/upgrades.js`: 1240 upgrades and the stat system
@@ -199,13 +207,19 @@ The site (root `index.html`, GitHub Pages) stays as it is: ES modules, three.js 
 npm install
 npx playwright install chromium
 npm run build:arena          # rebuild arena/ after changing js/ or css/
-npm run test:arena           # build + launch, fonts offline, progress, network (local IU simulation), leaving the tutorial, parity with the site, pointer lock
+npm run test:i18n            # the four dictionaries: keys, parameters, plural forms, names, every upgrade description
+npm run test:arena           # build + dictionaries, launch, fonts offline, languages, full screen, progress, network (local IU simulation), leaving the tutorial, parity with the site, pointer lock
 node tools/record-demo.mjs --verify   # the trailer demo: two runs must give the same frames
 ```
 
 **Every release:** the site and Arena are built from the same `js/`, `css/` and `index.html`, but the files in `arena/` are build output. After any change to the sources run `npm run test:arena` (it rebuilds `arena/` first), then commit the sources **and** `arena/` together and push to `master`. A push without the rebuild updates the site but leaves the old game in Arena. Never edit `arena/` by hand.
 
+**Every change of a text or upgrade updates all four languages.** A new text is one line in `js/lang/text.js` (`key|English|Russian|Arabic|Spanish`), a new upgrade or item also needs its line in `js/lang/names.js`. `npm run test:i18n` fails when anything is missing; the game never falls back to another language.
+
 Rules the code keeps for Arena:
+- Saves go only to `IUArena.storage` (`progress.v1`, and `lang.v1` for a chosen language), multiplayer only through IU rooms. The build stops if browser storage, a page reload, navigation or a network request gets into `arena/game.js`.
+- Player names come from the IU profile (`IUArena.playerName`, `room.players[].playerName`) and are only shown, never saved.
+- Before writing, the profile is read again and only what changed is put on top, so an old tab does not bring old values back.
 - The game never reloads or leaves its page. `exitTutorial()` in `js/main.js` ends the training round in place; delayed actions of a round go through `later()` so that leaving cancels them.
 - `<html data-iu-playing>` is `true` while a round is played and `false` in the menu, after Esc and while the page is hidden.
 - The saved profile is never written before it has been read (`js/store.js`).

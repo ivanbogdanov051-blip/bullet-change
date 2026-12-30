@@ -8,6 +8,7 @@ import { applyOutfit, gloveColor, shirtColor } from './cosmetics.js';
 import { makeKnifeModel, animateKnife, GRIPS, KNIVES } from './knives.js';
 import { makeGunModel } from './guns.js';
 import { poseEmote } from './emotes.js';
+import { setDir } from './i18n.js';
 
 const geoCache = {};
 const G = (k, f) => geoCache[k] || (geoCache[k] = f());
@@ -580,7 +581,7 @@ function haloTexture() {
 function drawBubble(cv, text) {
   const g = cv.getContext('2d');
   g.clearRect(0, 0, cv.width, cv.height);
-  g.font = '600 34px Rubik, Arial, sans-serif';
+  g.font = '600 34px Rubik, Arial, sans-serif'; setDir(g, String(text));
   const words = String(text).split(' '), lines = [];
   let cur = '';
   for (const w0 of words) {
@@ -715,9 +716,11 @@ export class Avatar {
   drawLabel() {
     const g = this.labelCanvas.getContext('2d');
     g.clearRect(0, 0, 256, 72);
-    g.font = 'bold 28px Rubik, Arial, sans-serif'; g.textAlign = 'center';
+    g.textAlign = 'center';
     g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,.75)';
     const txt = this.name + (this.tag ? ' ' + this.tag : '');
+    setDir(g, txt);
+    let px = 28; do g.font = `bold ${px}px Rubik, Arial, sans-serif`; while (g.measureText(txt).width > 246 && --px > 12); // long names get smaller
     g.strokeText(txt, 128, 30); g.fillStyle = '#fff'; g.fillText(txt, 128, 30);
     const f = Math.max(0, Math.min(1, this.hp / this.maxHp));
     g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(38, 44, 180, 14);

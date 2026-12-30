@@ -1,7 +1,68 @@
 // Loading screen: tracer bullets fly across the screen in every direction and blow up,
 // behind a glowing LOADING sign. Plain script (not a module) so it shows up before the game has downloaded.
 // The game drives it through window.Loader: show(title, status), set(progress, status), hide().
+// It also decides the language (window.Lang), so the very first frame is already in the player's language.
+
+// ---------------------------------------------------------------- language
+//  choice: 'auto' or a language the player picked. Auto = the language of IU Arena (IUArena.language), elsewhere the
+//  first language of the browser that the game has, otherwise English. The pick is stored on its own, not in the
+//  profile: IUArena.storage "lang.v1" in IU Arena, localStorage "bc_lang" on the website. Auto removes it again.
+window.Lang = (() => {
+  const LIST = ['en', 'ru', 'ar', 'es'], iu = globalThis.IUArena, recording = globalThis.IUArenaRecording === true;
+  const known = (v) => { const c = String(v || '').toLowerCase().split(/[-_]/)[0]; return LIST.includes(c) ? c : null; };
+  function auto() {
+    if (iu && known(iu.language)) return known(iu.language);
+    for (const l of navigator.languages || [navigator.language]) if (known(l)) return known(l);
+    return 'en';
+  }
+  let store = null;
+  if (recording) store = null; // a video recording neither reads nor writes anything
+  else if (iu && iu.storage) {
+    store = {
+      get: () => iu.storage.getItem('lang.v1'),
+      set: (v) => (v ? iu.storage.setItem('lang.v1', v) : iu.storage.removeItem ? iu.storage.removeItem('lang.v1') : iu.storage.setItem('lang.v1', '')),
+    };
+  } else if (typeof __ARENA__ === 'undefined') {
+    store = {
+      get: () => localStorage.getItem('bc_lang'),
+      set: (v) => (v ? localStorage.setItem('bc_lang', v) : localStorage.removeItem('bc_lang')),
+    };
+  }
+  const listeners = [];
+  let picked = false;
+  const L = {
+    choice: 'auto', code: 'en', list: LIST,
+    // switch now, without saving
+    apply(choice) {
+      L.choice = known(choice) || 'auto';
+      L.code = known(choice) || auto();
+      const d = document.documentElement;
+      d.lang = L.code; d.dir = L.code === 'ar' ? 'rtl' : 'ltr';
+      for (const fn of listeners) fn(L.code);
+    },
+    // the player picked a language (or Auto) in the menu or pause
+    set(choice) {
+      picked = true;
+      L.apply(choice);
+      try { Promise.resolve(store && store.set(known(choice) || '')).catch(() => {}); } catch (e) {}
+    },
+    on(fn) { listeners.push(fn); },
+  };
+  let v = null;
+  try { v = store && store.get(); } catch (e) {}
+  if (v && typeof v.then === 'function') { L.apply('auto'); v.then((x) => { if (known(x) && !picked) L.apply(x); }, () => {}); } else L.apply(v);
+  return L;
+})();
+
 (() => {
+  // the few words shown before the game itself has arrived (everything else: js/lang/text.js)
+  const TEXT = {
+    en: { title: 'LOADING', get: 'Downloading the game', slow: 'Still loading… slow connection?' },
+    ru: { title: 'ЗАГРУЗКА', get: 'Скачиваем игру', slow: 'Всё ещё загружаем… медленный интернет?' },
+    ar: { title: 'جارٍ التحميل', get: 'نحمّل اللعبة', slow: 'ما زلنا نحمّل… هل الاتصال بطيء؟' },
+    es: { title: 'CARGANDO', get: 'Descargando el juego', slow: 'Seguimos cargando… ¿conexión lenta?' },
+  };
+  const word = (k) => TEXT[window.Lang.code][k];
   const root = document.getElementById('loader');
   const cv = document.getElementById('loaderFx');
   const ctx = cv.getContext('2d');
@@ -157,9 +218,12 @@
   }
   function stop() { running = false; cancelAnimationFrame(raf); }
 
+  let own = true; // showing the words above, not a text from the game
   const L = window.Loader = {
     active: true,
-    show(title = 'LOADING', status = '') {
+    texts: TEXT,
+    show(title = word('title'), status = '') {
+      own = false;
       clearTimeout(hideT);
       L.active = true;
       titleEl.textContent = title; statusEl.textContent = status;
@@ -169,7 +233,7 @@
     },
     set(p, status) {
       target = Math.max(target, p);
-      if (status != null) statusEl.textContent = status;
+      if (status != null) { statusEl.textContent = status; own = false; }
     },
     // fades out once it has been up for at least minMs, so the show isn't just a flicker
     hide(minMs = 1000) {
@@ -185,7 +249,9 @@
     },
   };
   resize(); start();
-  L.set(0.08, 'Downloading the game');
+  L.set(0.08);
+  const words = () => { if (own) { titleEl.textContent = word('title'); statusEl.textContent = word('get'); } };
+  words(); window.Lang.on(words);
   // if the game still isn't up after a long while, say so instead of looking frozen
-  slowT = setTimeout(() => { if (L.active) statusEl.textContent = 'Still loading… slow connection?'; }, 20000);
+  slowT = setTimeout(() => { if (L.active) statusEl.textContent = word('slow'); }, 20000);
 })();

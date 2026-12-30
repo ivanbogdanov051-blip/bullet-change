@@ -4,6 +4,7 @@
 // ============================================================
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { t as text, fitFont, setDir } from './i18n.js';
 
 export function mulberry32(a) {
   return function () {
@@ -224,8 +225,10 @@ function metalTexture(S = 256) {
   return { map: tex(c), normal: normalTex(h, S, 4) };
 }
 
-function billboardTexture(text, sub, hue) {
-  const c = makeCanvas(512, 224), g = c.getContext('2d');
+// (drawn again when the language changes, see World.drawTexts)
+function drawBillboard(c, text, sub, hue) {
+  const g = c.getContext('2d');
+  setDir(g, text + sub);
   if (!NIGHT) {
     // daytime: a printed poster, no glow
     const gr = g.createLinearGradient(0, 0, 0, 224);
@@ -234,24 +237,24 @@ function billboardTexture(text, sub, hue) {
     g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(0, 0, 512, 90);
     g.strokeStyle = '#e9e6df'; g.lineWidth = 10; g.strokeRect(5, 5, 502, 214);
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = 'bold 76px "Russo One", Impact, sans-serif'; g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillText(text, 259, 99);
+    fitFont(g, text, 76, 470); g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillText(text, 259, 99);
     g.fillStyle = '#f7f4ec'; g.fillText(text, 256, 96);
-    g.font = 'bold 32px "Rubik", Arial, sans-serif'; g.fillStyle = `hsl(${hue + 30},35%,88%)`; g.fillText(sub, 256, 168);
-    return tex(c);
+    fitFont(g, sub, 32, 470, false); g.fillStyle = `hsl(${hue + 30},35%,88%)`; g.fillText(sub, 256, 168);
+    return;
   }
   const gr = g.createLinearGradient(0, 0, 512, 224);
   gr.addColorStop(0, `hsl(${hue},90%,18%)`); gr.addColorStop(1, `hsl(${hue + 60},90%,10%)`);
   g.fillStyle = gr; g.fillRect(0, 0, 512, 224);
   g.globalAlpha = 0.25;
-  for (let i = 0; i < 12; i++) { g.fillStyle = `hsl(${hue + i * 20},100%,60%)`; g.beginPath(); g.arc(Math.random() * 512, Math.random() * 224, 10 + Math.random() * 60, 0, 7); g.fill(); }
+  for (let i = 0; i < 12; i++) { g.fillStyle = `hsl(${hue + i * 20},100%,60%)`; g.beginPath(); g.arc((i * 193 + hue * 7) % 512, (i * 97 + hue * 3) % 224, 10 + (i * 37) % 60, 0, 7); g.fill(); }
   g.globalAlpha = 1;
   g.strokeStyle = `hsl(${hue},100%,65%)`; g.lineWidth = 8; g.strokeRect(10, 10, 492, 204);
-  g.font = 'bold 76px "Russo One", Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  fitFont(g, text, 76, 460); g.textAlign = 'center'; g.textBaseline = 'middle';
   g.shadowColor = `hsl(${hue},100%,60%)`; g.shadowBlur = 24; g.fillStyle = '#fff';
   g.fillText(text, 256, 96);
-  g.font = 'bold 32px "Rubik", Arial, sans-serif'; g.shadowBlur = 10; g.fillStyle = `hsl(${hue + 40},100%,80%)`;
+  fitFont(g, sub, 32, 460, false); g.shadowBlur = 10; g.fillStyle = `hsl(${hue + 40},100%,80%)`;
   g.fillText(sub, 256, 168);
-  return tex(c);
+  g.shadowBlur = 0;
 }
 
 function helipadTexture() {
@@ -331,8 +334,15 @@ export class World {
     this.towers = [];
     this.killY = 92; // roofs are ~140 high: fall into the clouds and you're out
     this.time = 0;
+    this.billboards = []; // { k: text number, hue, bt: texture }
     this.build();
+    this.drawTexts();
   }
+  // the billboards in the current language
+  drawTexts() {
+    for (const { k, hue, bt } of this.billboards) { drawBillboard(bt.image, text(`bb.${k}.a`), text(`bb.${k}.b`), hue); bt.needsUpdate = true; }
+  }
+  texts() { return [...new Set(this.billboards.map((b) => b.k))].sort().map((k) => text(`bb.${k}.a`) + ' ' + text(`bb.${k}.b`)); }
 
   // ---------- collision ----------
   addCollider(x0, y0, z0, x1, y1, z1) {
@@ -630,10 +640,10 @@ export class World {
         }
         // billboard on an edge
         if (r() < 0.25) {
-          const texts = [['BULLET', 'CHANGE'], ['NO', 'FALLING PLEASE'], ['UPGRADE', 'OR DIE TRYING'], ['JUMP!', 'mind the gap'], ['ROOFTOP', 'FREE FOR ALL'], ['PEW PEW', 'certified fun']];
-          const [t1, t2] = texts[(r() * texts.length) | 0];
+          const k = (r() * 6) | 0; // texts bb.0 ... bb.5
           const hue = (r() * 360) | 0;
-          const bt = billboardTexture(t1, t2, hue);
+          const bt = tex(makeCanvas(512, 224));
+          this.billboards.push({ k, hue, bt });
           const along = r() < 0.5;
           const bw = 8, bh = 3.5;
           const bx = along ? cx + (r() - 0.5) * (w - bw - 4) : cx + (r() < 0.5 ? -1 : 1) * (w / 2 - 1.2);

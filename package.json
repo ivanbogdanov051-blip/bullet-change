@@ -4,7 +4,8 @@
   "description": "BULLET CHANGE. The site (index.html, js/, css/) runs as is on GitHub Pages; arena/ is the IU Arena package built from the same js/ sources.",
   "scripts": {
     "build:arena": "node tools/build-arena.mjs",
-    "test:arena": "node tools/build-arena.mjs && node tests/arena.test.mjs"
+    "test:arena": "node tools/build-arena.mjs && node tests/i18n.test.mjs && node tests/arena.test.mjs",
+    "test:i18n": "node tests/i18n.test.mjs"
   },
   "devDependencies": {
     "@fontsource/rubik": "5.3.1",

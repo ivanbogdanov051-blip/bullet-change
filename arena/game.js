@@ -1,194 +1,193 @@
 // BULLET CHANGE for IU Arena. Built by tools/build-arena.mjs from js/*.js and three.js 0.160.0 (MIT). Do not edit: edit js/ and rebuild.
-// Loading screen: tracer bullets fly across the screen in every direction and blow up,
-// behind a glowing LOADING sign. Plain script (not a module) so it shows up before the game has downloaded.
-// The game drives it through window.Loader: show(title, status), set(progress, status), hide().
-(() => {
-  const root = document.getElementById('loader');
-  const cv = document.getElementById('loaderFx');
-  const ctx = cv.getContext('2d');
-  const bar = root.querySelector('.ldBar i');
-  const titleEl = root.querySelector('.ldTitle');
-  const statusEl = root.querySelector('.ldStatus');
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const COLS = ['#00f0ff', '#ff2bd6', '#ffd23f', '#4ade80', '#ff7a1a', '#a78bfa'];
-  const rnd = (a, b) => a + Math.random() * (b - a);
-  const pick = (a) => a[(Math.random() * a.length) | 0];
-
+window.Lang = (() => {
+  const LIST = ["en", "ru", "ar", "es"], iu = globalThis.IUArena, recording = globalThis.IUArenaRecording === !0, known = (v2) => {
+    const c = String(v2 || "").toLowerCase().split(/[-_]/)[0];
+    return LIST.includes(c) ? c : null;
+  };
+  function auto() {
+    if (iu && known(iu.language)) return known(iu.language);
+    for (const l of navigator.languages || [navigator.language]) if (known(l)) return known(l);
+    return "en";
+  }
+  let store = null;
+  recording ? store = null : iu && iu.storage && (store = {
+    get: () => iu.storage.getItem("lang.v1"),
+    set: (v2) => v2 ? iu.storage.setItem("lang.v1", v2) : iu.storage.removeItem ? iu.storage.removeItem("lang.v1") : iu.storage.setItem("lang.v1", "")
+  });
+  const listeners = [];
+  let picked = !1;
+  const L = {
+    choice: "auto",
+    code: "en",
+    list: LIST,
+    // switch now, without saving
+    apply(choice) {
+      L.choice = known(choice) || "auto", L.code = known(choice) || auto();
+      const d = document.documentElement;
+      d.lang = L.code, d.dir = L.code === "ar" ? "rtl" : "ltr";
+      for (const fn of listeners) fn(L.code);
+    },
+    // the player picked a language (or Auto) in the menu or pause
+    set(choice) {
+      picked = !0, L.apply(choice);
+      try {
+        Promise.resolve(store && store.set(known(choice) || "")).catch(() => {
+        });
+      } catch {
+      }
+    },
+    on(fn) {
+      listeners.push(fn);
+    }
+  };
+  let v = null;
+  try {
+    v = store && store.get();
+  } catch {
+  }
+  return v && typeof v.then == "function" ? (L.apply("auto"), v.then((x) => {
+    known(x) && !picked && L.apply(x);
+  }, () => {
+  })) : L.apply(v), L;
+})(), (() => {
+  const TEXT = {
+    en: { title: "LOADING", get: "Downloading the game", slow: "Still loading\u2026 slow connection?" },
+    ru: { title: "\u0417\u0410\u0413\u0420\u0423\u0417\u041A\u0410", get: "\u0421\u043A\u0430\u0447\u0438\u0432\u0430\u0435\u043C \u0438\u0433\u0440\u0443", slow: "\u0412\u0441\u0451 \u0435\u0449\u0451 \u0437\u0430\u0433\u0440\u0443\u0436\u0430\u0435\u043C\u2026 \u043C\u0435\u0434\u043B\u0435\u043D\u043D\u044B\u0439 \u0438\u043D\u0442\u0435\u0440\u043D\u0435\u0442?" },
+    ar: { title: "\u062C\u0627\u0631\u064D \u0627\u0644\u062A\u062D\u0645\u064A\u0644", get: "\u0646\u062D\u0645\u0651\u0644 \u0627\u0644\u0644\u0639\u0628\u0629", slow: "\u0645\u0627 \u0632\u0644\u0646\u0627 \u0646\u062D\u0645\u0651\u0644\u2026 \u0647\u0644 \u0627\u0644\u0627\u062A\u0635\u0627\u0644 \u0628\u0637\u064A\u0621\u061F" },
+    es: { title: "CARGANDO", get: "Descargando el juego", slow: "Seguimos cargando\u2026 \xBFconexi\xF3n lenta?" }
+  }, word = (k) => TEXT[window.Lang.code][k], root = document.getElementById("loader"), cv = document.getElementById("loaderFx"), ctx = cv.getContext("2d"), bar = root.querySelector(".ldBar i"), titleEl = root.querySelector(".ldTitle"), statusEl = root.querySelector(".ldStatus"), calm = matchMedia("(prefers-reduced-motion: reduce)").matches, COLS = ["#00f0ff", "#ff2bd6", "#ffd23f", "#4ade80", "#ff7a1a", "#a78bfa"], rnd = (a, b) => a + Math.random() * (b - a), pick = (a) => a[Math.random() * a.length | 0];
   let W = 0, H = 0, pr = 1;
   function resize() {
-    pr = Math.min(devicePixelRatio || 1, 1.5);
-    W = innerWidth; H = innerHeight;
-    cv.width = Math.round(W * pr); cv.height = Math.round(H * pr);
-    ctx.setTransform(pr, 0, 0, pr, 0, 0);
-    ctx.fillStyle = '#0b0614'; ctx.fillRect(0, 0, W, H);
+    pr = Math.min(devicePixelRatio || 1, 1.5), W = innerWidth, H = innerHeight, cv.width = Math.round(W * pr), cv.height = Math.round(H * pr), ctx.setTransform(pr, 0, 0, pr, 0, 0), ctx.fillStyle = "#0b0614", ctx.fillRect(0, 0, W, H);
   }
-  addEventListener('resize', resize);
-
+  addEventListener("resize", resize);
   const bullets = [], sparks = [], booms = [], smoke = [], flashes = [];
   let shake = 0, spawnT = 0;
-
-  // a bullet starts at a muzzle flash somewhere (often just off screen) and flies off in any direction
   function fire() {
     const edge = Math.random() < 0.55;
     let x, y;
     if (edge) {
-      const s = (Math.random() * 4) | 0;
-      x = s === 0 ? -20 : s === 1 ? W + 20 : rnd(0, W);
-      y = s === 2 ? -20 : s === 3 ? H + 20 : rnd(0, H);
-    } else { x = rnd(0.05, 0.95) * W; y = rnd(0.05, 0.95) * H; }
-    // edge bullets head roughly inward, the others go anywhere
-    const toward = Math.atan2(H * rnd(0.2, 0.8) - y, W * rnd(0.2, 0.8) - x);
-    const ang = edge ? toward + rnd(-0.6, 0.6) : rnd(0, Math.PI * 2);
-    const sp = rnd(900, 1700) * Math.min(1.4, Math.max(0.7, W / 1400));
-    const col = pick(COLS);
-    bullets.push({ x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, t: 0, life: rnd(0.28, 0.85), col });
-    if (!edge) flashes.push({ x, y, ang, t: 0, col });
+      const s = Math.random() * 4 | 0;
+      x = s === 0 ? -20 : s === 1 ? W + 20 : rnd(0, W), y = s === 2 ? -20 : s === 3 ? H + 20 : rnd(0, H);
+    } else
+      x = rnd(0.05, 0.95) * W, y = rnd(0.05, 0.95) * H;
+    const toward = Math.atan2(H * rnd(0.2, 0.8) - y, W * rnd(0.2, 0.8) - x), ang = edge ? toward + rnd(-0.6, 0.6) : rnd(0, Math.PI * 2), sp = rnd(900, 1700) * Math.min(1.4, Math.max(0.7, W / 1400)), col = pick(COLS);
+    bullets.push({ x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, t: 0, life: rnd(0.28, 0.85), col }), edge || flashes.push({ x, y, ang, t: 0, col });
   }
-
   function explode(x, y, col) {
-    const big = Math.random() < 0.3;
-    const R = (big ? rnd(90, 150) : rnd(45, 85)) * Math.min(1.3, Math.max(0.6, W / 1400));
+    const big = Math.random() < 0.3, R = (big ? rnd(90, 150) : rnd(45, 85)) * Math.min(1.3, Math.max(0.6, W / 1400));
     booms.push({ x, y, R, t: 0, dur: big ? 0.55 : 0.4, col });
     const n = calm ? 8 : big ? 34 : 18;
     for (let i = 0; i < n; i++) {
       const a = rnd(0, Math.PI * 2), s = rnd(0.4, 1) * R * rnd(4, 9);
-      sparks.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - R * 1.5, t: 0, life: rnd(0.35, 0.9), col: Math.random() < 0.5 ? '#ffd27a' : col });
+      sparks.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - R * 1.5, t: 0, life: rnd(0.35, 0.9), col: Math.random() < 0.5 ? "#ffd27a" : col });
     }
     for (let i = 0; i < (big ? 6 : 3); i++) {
       const a = rnd(0, Math.PI * 2), s = rnd(10, 60);
       smoke.push({ x: x + Math.cos(a) * R * 0.2, y: y + Math.sin(a) * R * 0.2, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 25, r: R * rnd(0.35, 0.6), t: 0, life: rnd(0.9, 1.6) });
     }
-    if (!calm) shake = Math.min(14, shake + (big ? 9 : 4));
+    calm || (shake = Math.min(14, shake + (big ? 9 : 4)));
   }
-
-  let last = performance.now(), raf = 0, running = false;
+  let last = performance.now(), raf = 0, running = !1;
   function tick(now) {
     raf = requestAnimationFrame(tick);
-    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; // (a late first frame can carry a time before 'last')
-    spawnT -= dt;
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1e3));
+    last = now, spawnT -= dt;
     const rate = calm ? 2.5 : 10;
-    while (spawnT <= 0) { spawnT += rnd(0.3, 1.7) / rate; if (bullets.length < 45) fire(); }
-
-    // fade the last frame a little: gives the tracers a motion blur
-    ctx.setTransform(pr, 0, 0, pr, 0, 0);
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = 'rgba(11,6,20,0.33)';
-    ctx.fillRect(0, 0, W, H);
-    shake *= Math.exp(-9 * dt);
-    if (shake > 0.2) ctx.translate(rnd(-shake, shake), rnd(-shake, shake));
-
-    // smoke (dark, drawn normally)
+    for (; spawnT <= 0; )
+      spawnT += rnd(0.3, 1.7) / rate, bullets.length < 45 && fire();
+    ctx.setTransform(pr, 0, 0, pr, 0, 0), ctx.globalCompositeOperation = "source-over", ctx.fillStyle = "rgba(11,6,20,0.33)", ctx.fillRect(0, 0, W, H), shake *= Math.exp(-9 * dt), shake > 0.2 && ctx.translate(rnd(-shake, shake), rnd(-shake, shake));
     for (let i = smoke.length - 1; i >= 0; i--) {
-      const s = smoke[i]; s.t += dt;
-      if (s.t > s.life) { smoke.splice(i, 1); continue; }
-      s.x += s.vx * dt; s.y += s.vy * dt; s.vx *= 0.97; s.r += dt * 30;
+      const s = smoke[i];
+      if (s.t += dt, s.t > s.life) {
+        smoke.splice(i, 1);
+        continue;
+      }
+      s.x += s.vx * dt, s.y += s.vy * dt, s.vx *= 0.97, s.r += dt * 30;
       const k = s.t / s.life;
-      ctx.fillStyle = `rgba(40,30,55,${(0.35 * (1 - k)).toFixed(3)})`;
-      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.283); ctx.fill();
+      ctx.fillStyle = `rgba(40,30,55,${(0.35 * (1 - k)).toFixed(3)})`, ctx.beginPath(), ctx.arc(s.x, s.y, s.r, 0, 6.283), ctx.fill();
     }
-
-    ctx.globalCompositeOperation = 'lighter';
-    // muzzle flashes
+    ctx.globalCompositeOperation = "lighter";
     for (let i = flashes.length - 1; i >= 0; i--) {
-      const f = flashes[i]; f.t += dt;
-      if (f.t > 0.08) { flashes.splice(i, 1); continue; }
+      const f = flashes[i];
+      if (f.t += dt, f.t > 0.08) {
+        flashes.splice(i, 1);
+        continue;
+      }
       const a = 1 - f.t / 0.08;
-      ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.ang);
-      ctx.fillStyle = `rgba(255,220,140,${a.toFixed(3)})`;
-      ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(34, 0); ctx.lineTo(0, 6); ctx.closePath(); ctx.fill();
-      ctx.restore();
+      ctx.save(), ctx.translate(f.x, f.y), ctx.rotate(f.ang), ctx.fillStyle = `rgba(255,220,140,${a.toFixed(3)})`, ctx.beginPath(), ctx.moveTo(0, -6), ctx.lineTo(34, 0), ctx.lineTo(0, 6), ctx.closePath(), ctx.fill(), ctx.restore();
     }
-    // bullets with tracers
-    ctx.lineCap = 'round';
+    ctx.lineCap = "round";
     for (let i = bullets.length - 1; i >= 0; i--) {
-      const b = bullets[i]; b.t += dt;
-      b.x += b.vx * dt; b.y += b.vy * dt;
-      if (b.t >= b.life) { bullets.splice(i, 1); explode(b.x, b.y, b.col); continue; }
-      const tx = b.x - b.vx * 0.07, ty = b.y - b.vy * 0.07;
-      const g = ctx.createLinearGradient(tx, ty, b.x, b.y);
-      g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, b.col);
-      ctx.strokeStyle = g; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(b.x, b.y); ctx.stroke();
-      ctx.fillStyle = '#fff';
-      ctx.beginPath(); ctx.arc(b.x, b.y, 2.6, 0, 6.283); ctx.fill();
+      const b = bullets[i];
+      if (b.t += dt, b.x += b.vx * dt, b.y += b.vy * dt, b.t >= b.life) {
+        bullets.splice(i, 1), explode(b.x, b.y, b.col);
+        continue;
+      }
+      const tx = b.x - b.vx * 0.07, ty = b.y - b.vy * 0.07, g = ctx.createLinearGradient(tx, ty, b.x, b.y);
+      g.addColorStop(0, "rgba(0,0,0,0)"), g.addColorStop(1, b.col), ctx.strokeStyle = g, ctx.lineWidth = 3, ctx.beginPath(), ctx.moveTo(tx, ty), ctx.lineTo(b.x, b.y), ctx.stroke(), ctx.fillStyle = "#fff", ctx.beginPath(), ctx.arc(b.x, b.y, 2.6, 0, 6.283), ctx.fill();
     }
-    // explosions: a hot flash, a fireball and a shockwave ring
     for (let i = booms.length - 1; i >= 0; i--) {
-      const e = booms[i]; e.t += dt;
+      const e = booms[i];
+      e.t += dt;
       const k = e.t / e.dur;
-      if (k >= 1) { booms.splice(i, 1); continue; }
-      const r = e.R * (0.25 + 0.75 * (1 - (1 - k) * (1 - k)));
-      const g = ctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, r);
-      const a = 1 - k;
-      g.addColorStop(0, `rgba(255,255,235,${a.toFixed(3)})`);
-      g.addColorStop(0.3, `rgba(255,190,80,${(0.9 * a).toFixed(3)})`);
-      g.addColorStop(0.65, `rgba(255,70,40,${(0.5 * a).toFixed(3)})`);
-      g.addColorStop(1, 'rgba(120,20,60,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(e.x, e.y, r, 0, 6.283); ctx.fill();
-      ctx.strokeStyle = e.col; ctx.globalAlpha = Math.max(0, 0.8 - k);
-      ctx.lineWidth = 3 * (1 - k) + 0.5;
-      ctx.beginPath(); ctx.arc(e.x, e.y, e.R * (0.3 + 1.3 * k), 0, 6.283); ctx.stroke();
-      ctx.globalAlpha = 1;
+      if (k >= 1) {
+        booms.splice(i, 1);
+        continue;
+      }
+      const r = e.R * (0.25 + 0.75 * (1 - (1 - k) * (1 - k))), g = ctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, r), a = 1 - k;
+      g.addColorStop(0, `rgba(255,255,235,${a.toFixed(3)})`), g.addColorStop(0.3, `rgba(255,190,80,${(0.9 * a).toFixed(3)})`), g.addColorStop(0.65, `rgba(255,70,40,${(0.5 * a).toFixed(3)})`), g.addColorStop(1, "rgba(120,20,60,0)"), ctx.fillStyle = g, ctx.beginPath(), ctx.arc(e.x, e.y, r, 0, 6.283), ctx.fill(), ctx.strokeStyle = e.col, ctx.globalAlpha = Math.max(0, 0.8 - k), ctx.lineWidth = 3 * (1 - k) + 0.5, ctx.beginPath(), ctx.arc(e.x, e.y, e.R * (0.3 + 1.3 * k), 0, 6.283), ctx.stroke(), ctx.globalAlpha = 1;
     }
-    // sparks fall with gravity
     ctx.lineWidth = 2;
     for (let i = sparks.length - 1; i >= 0; i--) {
-      const s = sparks[i]; s.t += dt;
-      if (s.t > s.life) { sparks.splice(i, 1); continue; }
-      s.vy += 900 * dt; s.vx *= 0.985;
+      const s = sparks[i];
+      if (s.t += dt, s.t > s.life) {
+        sparks.splice(i, 1);
+        continue;
+      }
+      s.vy += 900 * dt, s.vx *= 0.985;
       const ox = s.x, oy = s.y;
-      s.x += s.vx * dt; s.y += s.vy * dt;
-      ctx.strokeStyle = s.col; ctx.globalAlpha = 1 - s.t / s.life;
-      ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(s.x, s.y); ctx.stroke();
+      s.x += s.vx * dt, s.y += s.vy * dt, ctx.strokeStyle = s.col, ctx.globalAlpha = 1 - s.t / s.life, ctx.beginPath(), ctx.moveTo(ox, oy), ctx.lineTo(s.x, s.y), ctx.stroke();
     }
-    ctx.globalAlpha = 1;
-    if (sparks.length > 700) sparks.splice(0, sparks.length - 700);
-
-    // progress bar creeps toward the target so it never looks stuck
-    shown += (Math.max(target, shown + (creepTo - shown) * 0.004) - shown) * Math.min(1, dt * 8);
-    bar.style.width = (Math.min(1, shown) * 100).toFixed(1) + '%';
+    ctx.globalAlpha = 1, sparks.length > 700 && sparks.splice(0, sparks.length - 700), shown += (Math.max(target, shown + (creepTo - shown) * 4e-3) - shown) * Math.min(1, dt * 8), bar.style.width = (Math.min(1, shown) * 100).toFixed(1) + "%";
   }
-
   let target = 0, shown = 0, creepTo = 0.9, shownAt = performance.now(), hideT = 0, slowT = 0;
   function start() {
-    if (running || globalThis.IUArenaRecording === true) return; // a video recording draws its own frames, no animation here
-    running = true; last = performance.now();
-    raf = requestAnimationFrame(tick);
+    running || globalThis.IUArenaRecording === !0 || (running = !0, last = performance.now(), raf = requestAnimationFrame(tick));
   }
-  function stop() { running = false; cancelAnimationFrame(raf); }
-
+  function stop() {
+    running = !1, cancelAnimationFrame(raf);
+  }
+  let own = !0;
   const L = window.Loader = {
-    active: true,
-    show(title = 'LOADING', status = '') {
-      clearTimeout(hideT);
-      L.active = true;
-      titleEl.textContent = title; statusEl.textContent = status;
-      target = 0; shown = 0; creepTo = 0.9; shownAt = performance.now();
-      root.classList.remove('hidden', 'out');
-      resize(); start();
+    active: !0,
+    texts: TEXT,
+    show(title = word("title"), status = "") {
+      own = !1, clearTimeout(hideT), L.active = !0, titleEl.textContent = title, statusEl.textContent = status, target = 0, shown = 0, creepTo = 0.9, shownAt = performance.now(), root.classList.remove("hidden", "out"), resize(), start();
     },
     set(p, status) {
-      target = Math.max(target, p);
-      if (status != null) statusEl.textContent = status;
+      target = Math.max(target, p), status != null && (statusEl.textContent = status, own = !1);
     },
     // fades out once it has been up for at least minMs, so the show isn't just a flicker
-    hide(minMs = 1000) {
+    hide(minMs = 1e3) {
       clearTimeout(hideT);
       const wait = Math.max(0, minMs - (performance.now() - shownAt));
       hideT = setTimeout(() => {
-        target = 1;
-        hideT = setTimeout(() => {
-          root.classList.add('out');
-          hideT = setTimeout(() => { root.classList.add('hidden'); stop(); L.active = false; clearTimeout(slowT); }, 420);
+        target = 1, hideT = setTimeout(() => {
+          root.classList.add("out"), hideT = setTimeout(() => {
+            root.classList.add("hidden"), stop(), L.active = !1, clearTimeout(slowT);
+          }, 420);
         }, 260);
       }, wait);
-    },
+    }
   };
-  resize(); start();
-  L.set(0.08, 'Downloading the game');
-  // if the game still isn't up after a long while, say so instead of looking frozen
-  slowT = setTimeout(() => { if (L.active) statusEl.textContent = 'Still loading… slow connection?'; }, 20000);
+  resize(), start(), L.set(0.08);
+  const words = () => {
+    own && (titleEl.textContent = word("title"), statusEl.textContent = word("get"));
+  };
+  words(), window.Lang.on(words), slowT = setTimeout(() => {
+    L.active && (statusEl.textContent = word("slow"));
+  }, 2e4);
 })();
 
 (() => {
@@ -204,12 +203,12 @@
   if (DEMO) {
     Math.random = () => {
       a = a + 1831565813 | 0;
-      let t = Math.imul(a ^ a >>> 15, 1 | a);
-      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
-      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+      let t2 = Math.imul(a ^ a >>> 15, 1 | a);
+      t2 = t2 + Math.imul(t2 ^ t2 >>> 7, 61 | t2) ^ t2;
+      return ((t2 ^ t2 >>> 14) >>> 0) / 4294967296;
     };
     performance.now = () => clock.t;
-    const add = (fn, ms, every, args) => {
+    const add2 = (fn, ms, every, args) => {
       const id = ++clock.seq;
       clock.timers.push({ id, at: clock.t + Math.max(0, +ms || 0), every, fn, args });
       return id;
@@ -217,8 +216,8 @@
     const drop = (id) => {
       clock.timers = clock.timers.filter((x) => x.id !== id);
     };
-    globalThis.setTimeout = (fn, ms, ...args) => add(fn, ms, 0, args);
-    globalThis.setInterval = (fn, ms, ...args) => add(fn, ms, Math.max(1, +ms || 1), args);
+    globalThis.setTimeout = (fn, ms, ...args) => add2(fn, ms, 0, args);
+    globalThis.setInterval = (fn, ms, ...args) => add2(fn, ms, Math.max(1, +ms || 1), args);
     globalThis.clearTimeout = drop;
     globalThis.clearInterval = drop;
     globalThis.requestAnimationFrame = (fn) => {
@@ -302,7 +301,7 @@
       return i;
     };
     const emote = (k) => G4.EMOTES.findIndex((e) => e.key === k);
-    let booted = null, cur = -1, S3 = null;
+    let booted = null, cur = -1, S2 = null;
     async function boot() {
       if (document.readyState !== "complete") await new Promise((r) => addEventListener("load", r, { once: true }));
       await Promise.all(["bold 28px Rubik", "600 34px Rubik", '28px "Russo One"'].map((f) => document.fonts.load(f).catch(() => {
@@ -407,18 +406,18 @@
         // 1 rule: run, jump the 7 m gap from roof 9 down to roof 17, double jump, land
         setup: () => {
           stage({ pos: [-109, -100.7], yaw: -PI / 2, pitch: -0.12 });
-          S3.j = 0;
+          S2.j = 0;
         },
         tick: (f) => {
           const me2 = G4.me, go = me2.pos.x < -81, o = { w: go, run: go };
           me2.pitch += (-0.04 - me2.pitch) * 0.05;
-          if (S3.j === 0 && me2.onGround && me2.pos.x > -93.6) {
+          if (S2.j === 0 && me2.onGround && me2.pos.x > -93.6) {
             o.jump = true;
-            S3.j = 1;
-            S3.jf = f;
-          } else if (S3.j === 1 && !me2.onGround && f - S3.jf > 8) {
+            S2.j = 1;
+            S2.jf = f;
+          } else if (S2.j === 1 && !me2.onGround && f - S2.jf > 8) {
             o.jump = true;
-            S3.j = 2;
+            S2.j = 2;
           }
           return o;
         }
@@ -427,16 +426,16 @@
         // 2 rule: eliminate a bot, pick a legendary upgrade (roof 11)
         setup: () => {
           stage({ pos: [-112.7, -37.7], yaw: -PI / 2, ups: ["Depleted Uranium", "Neutron Core"], bots: [{ pos: [-105.5, -37.2], yaw: -PI / 2 }] });
-          S3.picked = false;
+          S2.picked = false;
         },
         tick: (f) => {
           const me2 = G4.me, b = G4.bots[0];
           if (b && b.alive && b.pos.distanceTo(me2.pos) < 25) aimAt(b, 0.35);
           else me2.pitch += ((f >= 80 ? -0.75 : -0.1) - me2.pitch) * 0.12;
-          if (!S3.picked && f >= 88 && me2.pending.length) {
+          if (!S2.picked && f >= 88 && me2.pending.length) {
             me2.pending[0] = [up("Thunder God"), ...me2.pending[0].slice(1)];
             G4.pickUpgrade(0);
-            S3.picked = true;
+            S2.picked = true;
           }
           return { fire: f >= 8 && b && b.alive && b.pos.distanceTo(me2.pos) < 25 };
         }
@@ -467,8 +466,8 @@
         tick: (f) => {
           const me2 = G4.me;
           if (f === 2 && !me2.knifeOut) G4.toggleKnife(me2);
-          const t = f < 100 && nearest(14);
-          if (t) aimAt(t, 0.25, 0.8);
+          const t2 = f < 100 && nearest(14);
+          if (t2) aimAt(t2, 0.25, 0.8);
           else {
             let d = ((PI / 2 - me2.yaw + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI;
             me2.yaw += d * 0.18;
@@ -526,7 +525,7 @@
       await booted;
       if (sceneIndex !== cur) {
         cur = sceneIndex;
-        S3 = {};
+        S2 = {};
         reseed(sceneIndex + 1);
         SCRIPT[sceneIndex].setup();
       }
@@ -766,8 +765,8 @@
   function euclideanModulo(n, m) {
     return (n % m + m) % m;
   }
-  function lerp(x, y, t) {
-    return (1 - t) * x + t * y;
+  function lerp(x, y, t2) {
+    return (1 - t2) * x + t2 * y;
   }
   function isPowerOfTwo(value) {
     return (value & value - 1) === 0 && value !== 0;
@@ -2276,17 +2275,17 @@
       this._z = z;
       this._w = w;
     }
-    static slerpFlat(dst, dstOffset, src0, srcOffset0, src1, srcOffset1, t) {
+    static slerpFlat(dst, dstOffset, src0, srcOffset0, src1, srcOffset1, t2) {
       let x0 = src0[srcOffset0 + 0], y0 = src0[srcOffset0 + 1], z0 = src0[srcOffset0 + 2], w0 = src0[srcOffset0 + 3];
       const x1 = src1[srcOffset1 + 0], y1 = src1[srcOffset1 + 1], z1 = src1[srcOffset1 + 2], w1 = src1[srcOffset1 + 3];
-      if (t === 0) {
+      if (t2 === 0) {
         dst[dstOffset + 0] = x0;
         dst[dstOffset + 1] = y0;
         dst[dstOffset + 2] = z0;
         dst[dstOffset + 3] = w0;
         return;
       }
-      if (t === 1) {
+      if (t2 === 1) {
         dst[dstOffset + 0] = x1;
         dst[dstOffset + 1] = y1;
         dst[dstOffset + 2] = z1;
@@ -2294,19 +2293,19 @@
         return;
       }
       if (w0 !== w1 || x0 !== x1 || y0 !== y1 || z0 !== z1) {
-        let s = 1 - t;
+        let s = 1 - t2;
         const cos = x0 * x1 + y0 * y1 + z0 * z1 + w0 * w1, dir = cos >= 0 ? 1 : -1, sqrSin = 1 - cos * cos;
         if (sqrSin > Number.EPSILON) {
           const sin = Math.sqrt(sqrSin), len = Math.atan2(sin, cos * dir);
           s = Math.sin(s * len) / sin;
-          t = Math.sin(t * len) / sin;
+          t2 = Math.sin(t2 * len) / sin;
         }
-        const tDir = t * dir;
+        const tDir = t2 * dir;
         x0 = x0 * s + x1 * tDir;
         y0 = y0 * s + y1 * tDir;
         z0 = z0 * s + z1 * tDir;
         w0 = w0 * s + w1 * tDir;
-        if (s === 1 - t) {
+        if (s === 1 - t2) {
           const f = 1 / Math.sqrt(x0 * x0 + y0 * y0 + z0 * z0 + w0 * w0);
           x0 *= f;
           y0 *= f;
@@ -2502,8 +2501,8 @@
     rotateTowards(q, step) {
       const angle = this.angleTo(q);
       if (angle === 0) return this;
-      const t = Math.min(1, step / angle);
-      this.slerp(q, t);
+      const t2 = Math.min(1, step / angle);
+      this.slerp(q, t2);
       return this;
     }
     identity() {
@@ -2561,9 +2560,9 @@
       this._onChangeCallback();
       return this;
     }
-    slerp(qb, t) {
-      if (t === 0) return this;
-      if (t === 1) return this.copy(qb);
+    slerp(qb, t2) {
+      if (t2 === 0) return this;
+      if (t2 === 1) return this.copy(qb);
       const x = this._x, y = this._y, z = this._z, w = this._w;
       let cosHalfTheta = w * qb._w + x * qb._x + y * qb._y + z * qb._z;
       if (cosHalfTheta < 0) {
@@ -2584,17 +2583,17 @@
       }
       const sqrSinHalfTheta = 1 - cosHalfTheta * cosHalfTheta;
       if (sqrSinHalfTheta <= Number.EPSILON) {
-        const s = 1 - t;
-        this._w = s * w + t * this._w;
-        this._x = s * x + t * this._x;
-        this._y = s * y + t * this._y;
-        this._z = s * z + t * this._z;
+        const s = 1 - t2;
+        this._w = s * w + t2 * this._w;
+        this._x = s * x + t2 * this._x;
+        this._y = s * y + t2 * this._y;
+        this._z = s * z + t2 * this._z;
         this.normalize();
         return this;
       }
       const sinHalfTheta = Math.sqrt(sqrSinHalfTheta);
       const halfTheta = Math.atan2(sinHalfTheta, cosHalfTheta);
-      const ratioA = Math.sin((1 - t) * halfTheta) / sinHalfTheta, ratioB = Math.sin(t * halfTheta) / sinHalfTheta;
+      const ratioA = Math.sin((1 - t2) * halfTheta) / sinHalfTheta, ratioB = Math.sin(t2 * halfTheta) / sinHalfTheta;
       this._w = w * ratioA + this._w * ratioB;
       this._x = x * ratioA + this._x * ratioB;
       this._y = y * ratioA + this._y * ratioB;
@@ -2602,8 +2601,8 @@
       this._onChangeCallback();
       return this;
     }
-    slerpQuaternions(qa, qb, t) {
-      return this.copy(qa).slerp(qb, t);
+    slerpQuaternions(qa, qb, t2) {
+      return this.copy(qa).slerp(qb, t2);
     }
     random() {
       const u1 = Math.random();
@@ -3060,10 +3059,10 @@
     }
     randomDirection() {
       const u = (Math.random() - 0.5) * 2;
-      const t = Math.random() * Math.PI * 2;
+      const t2 = Math.random() * Math.PI * 2;
       const f = Math.sqrt(1 - u ** 2);
-      this.x = f * Math.cos(t);
-      this.y = f * Math.sin(t);
+      this.x = f * Math.cos(t2);
+      this.y = f * Math.sin(t2);
       this.z = u;
       return this;
     }
@@ -3517,15 +3516,15 @@
       this.direction.copy(ray.direction);
       return this;
     }
-    at(t, target) {
-      return target.copy(this.origin).addScaledVector(this.direction, t);
+    at(t2, target) {
+      return target.copy(this.origin).addScaledVector(this.direction, t2);
     }
     lookAt(v) {
       this.direction.copy(v).sub(this.origin).normalize();
       return this;
     }
-    recast(t) {
-      this.origin.copy(this.at(t, _vector$a));
+    recast(t2) {
+      this.origin.copy(this.at(t2, _vector$a));
       return this;
     }
     closestPointToPoint(point, target) {
@@ -3631,15 +3630,15 @@
         }
         return null;
       }
-      const t = -(this.origin.dot(plane.normal) + plane.constant) / denominator;
-      return t >= 0 ? t : null;
+      const t2 = -(this.origin.dot(plane.normal) + plane.constant) / denominator;
+      return t2 >= 0 ? t2 : null;
     }
     intersectPlane(plane, target) {
-      const t = this.distanceToPlane(plane);
-      if (t === null) {
+      const t2 = this.distanceToPlane(plane);
+      if (t2 === null) {
         return null;
       }
-      return this.at(t, target);
+      return this.at(t2, target);
     }
     intersectsPlane(plane) {
       const distToPoint = plane.distanceToPoint(this.origin);
@@ -4277,9 +4276,9 @@
     makeRotationAxis(axis, angle) {
       const c = Math.cos(angle);
       const s = Math.sin(angle);
-      const t = 1 - c;
+      const t2 = 1 - c;
       const x = axis.x, y = axis.y, z = axis.z;
-      const tx = t * x, ty = t * y;
+      const tx = t2 * x, ty = t2 * y;
       this.set(
         tx * x + c,
         tx * y - s * z,
@@ -4291,7 +4290,7 @@
         0,
         tx * z - s * y,
         ty * z + s * x,
-        t * z * z + c,
+        t2 * z * z + c,
         0,
         0,
         0,
@@ -5283,7 +5282,7 @@
       return target.set(0, 0, 0);
     }
     // static/instance method to calculate barycentric coordinates
-    // based on: http://www.blackpawn.com/texts/pointinpoly/default.html
+    // based on: (link)
     static getBarycoord(point, a2, b, c, target) {
       _v0$1.subVectors(c, a2);
       _v1$3.subVectors(b, a2);
@@ -5598,12 +5597,12 @@
   };
   var _hslA = { h: 0, s: 0, l: 0 };
   var _hslB = { h: 0, s: 0, l: 0 };
-  function hue2rgb(p, q, t) {
-    if (t < 0) t += 1;
-    if (t > 1) t -= 1;
-    if (t < 1 / 6) return p + (q - p) * 6 * t;
-    if (t < 1 / 2) return q;
-    if (t < 2 / 3) return p + (q - p) * 6 * (2 / 3 - t);
+  function hue2rgb(p, q, t2) {
+    if (t2 < 0) t2 += 1;
+    if (t2 > 1) t2 -= 1;
+    if (t2 < 1 / 6) return p + (q - p) * 6 * t2;
+    if (t2 < 1 / 2) return q;
+    if (t2 < 2 / 3) return p + (q - p) * 6 * (2 / 3 - t2);
     return p;
   }
   var Color = class {
@@ -6833,10 +6832,10 @@
       function handleVertex(v) {
         n.fromArray(normals, v * 3);
         n2.copy(n);
-        const t = tan1[v];
-        tmp.copy(t);
-        tmp.sub(n.multiplyScalar(n.dot(t))).normalize();
-        tmp2.crossVectors(n2, t);
+        const t2 = tan1[v];
+        tmp.copy(t2);
+        tmp.sub(n.multiplyScalar(n.dot(t2))).normalize();
+        tmp2.crossVectors(n2, t2);
         const test = tmp2.dot(tan2[v]);
         const w = test < 0 ? -1 : 1;
         tangents[v * 4] = tmp.x;
@@ -8036,11 +8035,11 @@
         }
         return null;
       }
-      const t = -(line.start.dot(this.normal) + this.constant) / denominator;
-      if (t < 0 || t > 1) {
+      const t2 = -(line.start.dot(this.normal) + this.constant) / denominator;
+      if (t2 < 0 || t2 > 1) {
         return null;
       }
-      return target.copy(line.start).addScaledVector(direction, t);
+      return target.copy(line.start).addScaledVector(direction, t2);
     }
     intersectsLine(line) {
       const startSign = this.distanceToPoint(line.start);
@@ -10314,8 +10313,8 @@
         ];
         position.set(coordinates, positionSize * vertices * face);
         uv.set(uv1, uvSize * vertices * face);
-        const fill = [face, face, face, face, face, face];
-        faceIndex.set(fill, faceIndexSize * vertices * face);
+        const fill2 = [face, face, face, face, face, face];
+        faceIndex.set(fill2, faceIndexSize * vertices * face);
       }
       const planes = new BufferGeometry();
       planes.setAttribute("position", new BufferAttribute(position, positionSize));
@@ -14712,7 +14711,7 @@
       if (renderTarget.isWebGLCubeRenderTarget) {
         for (let i = 0; i < 6; i++) {
           if (Array.isArray(renderTargetProperties.__webglFramebuffer[i])) {
-            for (let level = 0; level < renderTargetProperties.__webglFramebuffer[i].length; level++) _gl.deleteFramebuffer(renderTargetProperties.__webglFramebuffer[i][level]);
+            for (let level2 = 0; level2 < renderTargetProperties.__webglFramebuffer[i].length; level2++) _gl.deleteFramebuffer(renderTargetProperties.__webglFramebuffer[i][level2]);
           } else {
             _gl.deleteFramebuffer(renderTargetProperties.__webglFramebuffer[i]);
           }
@@ -14720,7 +14719,7 @@
         }
       } else {
         if (Array.isArray(renderTargetProperties.__webglFramebuffer)) {
-          for (let level = 0; level < renderTargetProperties.__webglFramebuffer.length; level++) _gl.deleteFramebuffer(renderTargetProperties.__webglFramebuffer[level]);
+          for (let level2 = 0; level2 < renderTargetProperties.__webglFramebuffer.length; level2++) _gl.deleteFramebuffer(renderTargetProperties.__webglFramebuffer[level2]);
         } else {
           _gl.deleteFramebuffer(renderTargetProperties.__webglFramebuffer);
         }
@@ -15225,25 +15224,25 @@
       }
       textureProperties.__version = texture.version;
     }
-    function setupFrameBufferTexture(framebuffer, renderTarget, texture, attachment, textureTarget, level) {
+    function setupFrameBufferTexture(framebuffer, renderTarget, texture, attachment, textureTarget, level2) {
       const glFormat = utils.convert(texture.format, texture.colorSpace);
       const glType = utils.convert(texture.type);
       const glInternalFormat = getInternalFormat(texture.internalFormat, glFormat, glType, texture.colorSpace);
       const renderTargetProperties = properties.get(renderTarget);
       if (!renderTargetProperties.__hasExternalTextures) {
-        const width = Math.max(1, renderTarget.width >> level);
-        const height = Math.max(1, renderTarget.height >> level);
+        const width = Math.max(1, renderTarget.width >> level2);
+        const height = Math.max(1, renderTarget.height >> level2);
         if (textureTarget === _gl.TEXTURE_3D || textureTarget === _gl.TEXTURE_2D_ARRAY) {
-          state.texImage3D(textureTarget, level, glInternalFormat, width, height, renderTarget.depth, 0, glFormat, glType, null);
+          state.texImage3D(textureTarget, level2, glInternalFormat, width, height, renderTarget.depth, 0, glFormat, glType, null);
         } else {
-          state.texImage2D(textureTarget, level, glInternalFormat, width, height, 0, glFormat, glType, null);
+          state.texImage2D(textureTarget, level2, glInternalFormat, width, height, 0, glFormat, glType, null);
         }
       }
       state.bindFramebuffer(_gl.FRAMEBUFFER, framebuffer);
       if (useMultisampledRTT(renderTarget)) {
         multisampledRTTExt.framebufferTexture2DMultisampleEXT(_gl.FRAMEBUFFER, attachment, textureTarget, properties.get(texture).__webglTexture, 0, getRenderTargetSamples(renderTarget));
       } else if (textureTarget === _gl.TEXTURE_2D || textureTarget >= _gl.TEXTURE_CUBE_MAP_POSITIVE_X && textureTarget <= _gl.TEXTURE_CUBE_MAP_NEGATIVE_Z) {
-        _gl.framebufferTexture2D(_gl.FRAMEBUFFER, attachment, textureTarget, properties.get(texture).__webglTexture, level);
+        _gl.framebufferTexture2D(_gl.FRAMEBUFFER, attachment, textureTarget, properties.get(texture).__webglTexture, level2);
       }
       state.bindFramebuffer(_gl.FRAMEBUFFER, null);
     }
@@ -15381,8 +15380,8 @@
         for (let i = 0; i < 6; i++) {
           if (isWebGL2 && texture.mipmaps && texture.mipmaps.length > 0) {
             renderTargetProperties.__webglFramebuffer[i] = [];
-            for (let level = 0; level < texture.mipmaps.length; level++) {
-              renderTargetProperties.__webglFramebuffer[i][level] = _gl.createFramebuffer();
+            for (let level2 = 0; level2 < texture.mipmaps.length; level2++) {
+              renderTargetProperties.__webglFramebuffer[i][level2] = _gl.createFramebuffer();
             }
           } else {
             renderTargetProperties.__webglFramebuffer[i] = _gl.createFramebuffer();
@@ -15391,8 +15390,8 @@
       } else {
         if (isWebGL2 && texture.mipmaps && texture.mipmaps.length > 0) {
           renderTargetProperties.__webglFramebuffer = [];
-          for (let level = 0; level < texture.mipmaps.length; level++) {
-            renderTargetProperties.__webglFramebuffer[level] = _gl.createFramebuffer();
+          for (let level2 = 0; level2 < texture.mipmaps.length; level2++) {
+            renderTargetProperties.__webglFramebuffer[level2] = _gl.createFramebuffer();
           }
         } else {
           renderTargetProperties.__webglFramebuffer = _gl.createFramebuffer();
@@ -15440,8 +15439,8 @@
         setTextureParameters(_gl.TEXTURE_CUBE_MAP, texture, supportsMips);
         for (let i = 0; i < 6; i++) {
           if (isWebGL2 && texture.mipmaps && texture.mipmaps.length > 0) {
-            for (let level = 0; level < texture.mipmaps.length; level++) {
-              setupFrameBufferTexture(renderTargetProperties.__webglFramebuffer[i][level], renderTarget, texture, _gl.COLOR_ATTACHMENT0, _gl.TEXTURE_CUBE_MAP_POSITIVE_X + i, level);
+            for (let level2 = 0; level2 < texture.mipmaps.length; level2++) {
+              setupFrameBufferTexture(renderTargetProperties.__webglFramebuffer[i][level2], renderTarget, texture, _gl.COLOR_ATTACHMENT0, _gl.TEXTURE_CUBE_MAP_POSITIVE_X + i, level2);
             }
           } else {
             setupFrameBufferTexture(renderTargetProperties.__webglFramebuffer[i], renderTarget, texture, _gl.COLOR_ATTACHMENT0, _gl.TEXTURE_CUBE_MAP_POSITIVE_X + i, 0);
@@ -15476,8 +15475,8 @@
         state.bindTexture(glTextureType, textureProperties.__webglTexture);
         setTextureParameters(glTextureType, texture, supportsMips);
         if (isWebGL2 && texture.mipmaps && texture.mipmaps.length > 0) {
-          for (let level = 0; level < texture.mipmaps.length; level++) {
-            setupFrameBufferTexture(renderTargetProperties.__webglFramebuffer[level], renderTarget, texture, _gl.COLOR_ATTACHMENT0, glTextureType, level);
+          for (let level2 = 0; level2 < texture.mipmaps.length; level2++) {
+            setupFrameBufferTexture(renderTargetProperties.__webglFramebuffer[level2], renderTarget, texture, _gl.COLOR_ATTACHMENT0, glTextureType, level2);
           }
         } else {
           setupFrameBufferTexture(renderTargetProperties.__webglFramebuffer, renderTarget, texture, _gl.COLOR_ATTACHMENT0, glTextureType, 0);
@@ -18090,15 +18089,15 @@
           }
         }
       };
-      this.copyFramebufferToTexture = function(position, texture, level = 0) {
-        const levelScale = Math.pow(2, -level);
+      this.copyFramebufferToTexture = function(position, texture, level2 = 0) {
+        const levelScale = Math.pow(2, -level2);
         const width = Math.floor(texture.image.width * levelScale);
         const height = Math.floor(texture.image.height * levelScale);
         textures.setTexture2D(texture, 0);
-        _gl.copyTexSubImage2D(_gl.TEXTURE_2D, level, 0, 0, position.x, position.y, width, height);
+        _gl.copyTexSubImage2D(_gl.TEXTURE_2D, level2, 0, 0, position.x, position.y, width, height);
         state.unbindTexture();
       };
-      this.copyTextureToTexture = function(position, srcTexture, dstTexture, level = 0) {
+      this.copyTextureToTexture = function(position, srcTexture, dstTexture, level2 = 0) {
         const width = srcTexture.image.width;
         const height = srcTexture.image.height;
         const glFormat = utils.convert(dstTexture.format);
@@ -18108,18 +18107,18 @@
         _gl.pixelStorei(_gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, dstTexture.premultiplyAlpha);
         _gl.pixelStorei(_gl.UNPACK_ALIGNMENT, dstTexture.unpackAlignment);
         if (srcTexture.isDataTexture) {
-          _gl.texSubImage2D(_gl.TEXTURE_2D, level, position.x, position.y, width, height, glFormat, glType, srcTexture.image.data);
+          _gl.texSubImage2D(_gl.TEXTURE_2D, level2, position.x, position.y, width, height, glFormat, glType, srcTexture.image.data);
         } else {
           if (srcTexture.isCompressedTexture) {
-            _gl.compressedTexSubImage2D(_gl.TEXTURE_2D, level, position.x, position.y, srcTexture.mipmaps[0].width, srcTexture.mipmaps[0].height, glFormat, srcTexture.mipmaps[0].data);
+            _gl.compressedTexSubImage2D(_gl.TEXTURE_2D, level2, position.x, position.y, srcTexture.mipmaps[0].width, srcTexture.mipmaps[0].height, glFormat, srcTexture.mipmaps[0].data);
           } else {
-            _gl.texSubImage2D(_gl.TEXTURE_2D, level, position.x, position.y, glFormat, glType, srcTexture.image);
+            _gl.texSubImage2D(_gl.TEXTURE_2D, level2, position.x, position.y, glFormat, glType, srcTexture.image);
           }
         }
-        if (level === 0 && dstTexture.generateMipmaps) _gl.generateMipmap(_gl.TEXTURE_2D);
+        if (level2 === 0 && dstTexture.generateMipmaps) _gl.generateMipmap(_gl.TEXTURE_2D);
         state.unbindTexture();
       };
-      this.copyTextureToTexture3D = function(sourceBox, position, srcTexture, dstTexture, level = 0) {
+      this.copyTextureToTexture3D = function(sourceBox, position, srcTexture, dstTexture, level2 = 0) {
         if (_this.isWebGL1Renderer) {
           console.warn("THREE.WebGLRenderer.copyTextureToTexture3D: can only be used with WebGL2.");
           return;
@@ -18148,20 +18147,20 @@
         const unpackSkipPixels = _gl.getParameter(_gl.UNPACK_SKIP_PIXELS);
         const unpackSkipRows = _gl.getParameter(_gl.UNPACK_SKIP_ROWS);
         const unpackSkipImages = _gl.getParameter(_gl.UNPACK_SKIP_IMAGES);
-        const image = srcTexture.isCompressedTexture ? srcTexture.mipmaps[level] : srcTexture.image;
+        const image = srcTexture.isCompressedTexture ? srcTexture.mipmaps[level2] : srcTexture.image;
         _gl.pixelStorei(_gl.UNPACK_ROW_LENGTH, image.width);
         _gl.pixelStorei(_gl.UNPACK_IMAGE_HEIGHT, image.height);
         _gl.pixelStorei(_gl.UNPACK_SKIP_PIXELS, sourceBox.min.x);
         _gl.pixelStorei(_gl.UNPACK_SKIP_ROWS, sourceBox.min.y);
         _gl.pixelStorei(_gl.UNPACK_SKIP_IMAGES, sourceBox.min.z);
         if (srcTexture.isDataTexture || srcTexture.isData3DTexture) {
-          _gl.texSubImage3D(glTarget, level, position.x, position.y, position.z, width, height, depth2, glFormat, glType, image.data);
+          _gl.texSubImage3D(glTarget, level2, position.x, position.y, position.z, width, height, depth2, glFormat, glType, image.data);
         } else {
           if (srcTexture.isCompressedArrayTexture) {
             console.warn("THREE.WebGLRenderer.copyTextureToTexture3D: untested support for compressed srcTexture.");
-            _gl.compressedTexSubImage3D(glTarget, level, position.x, position.y, position.z, width, height, depth2, glFormat, image.data);
+            _gl.compressedTexSubImage3D(glTarget, level2, position.x, position.y, position.z, width, height, depth2, glFormat, image.data);
           } else {
-            _gl.texSubImage3D(glTarget, level, position.x, position.y, position.z, width, height, depth2, glFormat, glType, image);
+            _gl.texSubImage3D(glTarget, level2, position.x, position.y, position.z, width, height, depth2, glFormat, glType, image);
           }
         }
         _gl.pixelStorei(_gl.UNPACK_ROW_LENGTH, unpackRowLen);
@@ -18169,7 +18168,7 @@
         _gl.pixelStorei(_gl.UNPACK_SKIP_PIXELS, unpackSkipPixels);
         _gl.pixelStorei(_gl.UNPACK_SKIP_ROWS, unpackSkipRows);
         _gl.pixelStorei(_gl.UNPACK_SKIP_IMAGES, unpackSkipImages);
-        if (level === 0 && dstTexture.generateMipmaps) _gl.generateMipmap(glTarget);
+        if (level2 === 0 && dstTexture.generateMipmaps) _gl.generateMipmap(glTarget);
         state.unbindTexture();
       };
       this.initTexture = function(texture) {
@@ -18216,11 +18215,11 @@
       this.outputColorSpace = encoding === sRGBEncoding ? SRGBColorSpace : LinearSRGBColorSpace;
     }
     get useLegacyLights() {
-      console.warn("THREE.WebGLRenderer: The property .useLegacyLights has been deprecated. Migrate your lighting according to the following guide: https://discourse.threejs.org/t/updates-to-lighting-in-three-js-r155/53733.");
+      console.warn("THREE.WebGLRenderer: The property .useLegacyLights has been deprecated. Migrate your lighting according to the following guide: (link)");
       return this._useLegacyLights;
     }
     set useLegacyLights(value) {
-      console.warn("THREE.WebGLRenderer: The property .useLegacyLights has been deprecated. Migrate your lighting according to the following guide: https://discourse.threejs.org/t/updates-to-lighting-in-three-js-r155/53733.");
+      console.warn("THREE.WebGLRenderer: The property .useLegacyLights has been deprecated. Migrate your lighting according to the following guide: (link)");
       this._useLegacyLights = value;
     }
   };
@@ -19783,17 +19782,17 @@
       this.settings = null;
       this.DefaultSettings_ = {};
     }
-    evaluate(t) {
+    evaluate(t2) {
       const pp = this.parameterPositions;
       let i1 = this._cachedIndex, t1 = pp[i1], t0 = pp[i1 - 1];
       validate_interval: {
         seek: {
           let right;
           linear_scan: {
-            forward_scan: if (!(t < t1)) {
+            forward_scan: if (!(t2 < t1)) {
               for (let giveUpAt = i1 + 2; ; ) {
                 if (t1 === void 0) {
-                  if (t < t0) break forward_scan;
+                  if (t2 < t0) break forward_scan;
                   i1 = pp.length;
                   this._cachedIndex = i1;
                   return this.copySampleValue_(i1 - 1);
@@ -19801,16 +19800,16 @@
                 if (i1 === giveUpAt) break;
                 t0 = t1;
                 t1 = pp[++i1];
-                if (t < t1) {
+                if (t2 < t1) {
                   break seek;
                 }
               }
               right = pp.length;
               break linear_scan;
             }
-            if (!(t >= t0)) {
+            if (!(t2 >= t0)) {
               const t1global = pp[1];
-              if (t < t1global) {
+              if (t2 < t1global) {
                 i1 = 2;
                 t0 = t1global;
               }
@@ -19822,7 +19821,7 @@
                 if (i1 === giveUpAt) break;
                 t1 = t0;
                 t0 = pp[--i1 - 1];
-                if (t >= t0) {
+                if (t2 >= t0) {
                   break seek;
                 }
               }
@@ -19834,7 +19833,7 @@
           }
           while (i1 < right) {
             const mid = i1 + right >>> 1;
-            if (t < pp[mid]) {
+            if (t2 < pp[mid]) {
               right = mid;
             } else {
               i1 = mid + 1;
@@ -19855,7 +19854,7 @@
         this._cachedIndex = i1;
         this.intervalChanged_(i1, t0, t1);
       }
-      return this.interpolate_(i1, t0, t, t1);
+      return this.interpolate_(i1, t0, t2, t1);
     }
     getSettings_() {
       return this.settings || this.DefaultSettings_;
@@ -19925,8 +19924,8 @@
       this._offsetPrev = iPrev * stride;
       this._offsetNext = iNext * stride;
     }
-    interpolate_(i1, t0, t, t1) {
-      const result = this.resultBuffer, values = this.sampleValues, stride = this.valueSize, o1 = i1 * stride, o0 = o1 - stride, oP = this._offsetPrev, oN = this._offsetNext, wP = this._weightPrev, wN = this._weightNext, p = (t - t0) / (t1 - t0), pp = p * p, ppp = pp * p;
+    interpolate_(i1, t0, t2, t1) {
+      const result = this.resultBuffer, values = this.sampleValues, stride = this.valueSize, o1 = i1 * stride, o0 = o1 - stride, oP = this._offsetPrev, oN = this._offsetNext, wP = this._weightPrev, wN = this._weightNext, p = (t2 - t0) / (t1 - t0), pp = p * p, ppp = pp * p;
       const sP = -wP * ppp + 2 * wP * pp - wP * p;
       const s0 = (1 + wP) * ppp + (-1.5 - 2 * wP) * pp + (-0.5 + wP) * p + 1;
       const s1 = (-1 - wN) * ppp + (1.5 + wN) * pp + 0.5 * p;
@@ -19941,8 +19940,8 @@
     constructor(parameterPositions, sampleValues, sampleSize, resultBuffer) {
       super(parameterPositions, sampleValues, sampleSize, resultBuffer);
     }
-    interpolate_(i1, t0, t, t1) {
-      const result = this.resultBuffer, values = this.sampleValues, stride = this.valueSize, offset1 = i1 * stride, offset0 = offset1 - stride, weight1 = (t - t0) / (t1 - t0), weight0 = 1 - weight1;
+    interpolate_(i1, t0, t2, t1) {
+      const result = this.resultBuffer, values = this.sampleValues, stride = this.valueSize, offset1 = i1 * stride, offset0 = offset1 - stride, weight1 = (t2 - t0) / (t1 - t0), weight0 = 1 - weight1;
       for (let i = 0; i !== stride; ++i) {
         result[i] = values[offset0 + i] * weight0 + values[offset1 + i] * weight1;
       }
@@ -20201,8 +20200,8 @@
     constructor(parameterPositions, sampleValues, sampleSize, resultBuffer) {
       super(parameterPositions, sampleValues, sampleSize, resultBuffer);
     }
-    interpolate_(i1, t0, t, t1) {
-      const result = this.resultBuffer, values = this.sampleValues, stride = this.valueSize, alpha = (t - t0) / (t1 - t0);
+    interpolate_(i1, t0, t2, t1) {
+      const result = this.resultBuffer, values = this.sampleValues, stride = this.valueSize, alpha = (t2 - t0) / (t1 - t0);
       let offset = i1 * stride;
       for (let end = offset + stride; offset !== end; offset += 4) {
         Quaternion.slerpFlat(result, 0, values, offset - stride, values, offset, alpha);
@@ -21967,7 +21966,7 @@
 		// File:        es3-keplerFXAAassetsshaders/FXAA_DefaultES.frag
 		// SDK Version: v3.00
 		// Email:       gameworks@nvidia.com
-		// Site:        http://developer.nvidia.com/
+		// Site:        (link)
 		//
 		// Copyright (c) 2014-2015, NVIDIA CORPORATION. All rights reserved.
 		//
@@ -22648,14 +22647,3078 @@
     return result;
   }
 
+  // js/lang/text.js
+  var LINES = `
+page.title|Bullet Change \u2014 Rooftop Battle|Bullet Change \u2014 \u0431\u0438\u0442\u0432\u0430 \u043D\u0430 \u043A\u0440\u044B\u0448\u0430\u0445|Bullet Change \u2014 \u0645\u0639\u0631\u0643\u0629 \u0641\u0648\u0642 \u0627\u0644\u0623\u0633\u0637\u062D|Bullet Change \u2014 Batalla en las azoteas
+
+lang.label|Language|\u042F\u0437\u044B\u043A|\u0627\u0644\u0644\u063A\u0629|Idioma
+lang.auto|Auto|\u0410\u0432\u0442\u043E|\u062A\u0644\u0642\u0627\u0626\u064A|Autom\xE1tico
+player.anon|Player|\u0418\u0433\u0440\u043E\u043A|\u0644\u0627\u0639\u0628|Jugador
+
+menu.tag|rooftop free-for-all \xB7 every kill changes your gun|\u043A\u0430\u0436\u0434\u044B\u0439 \u0441\u0430\u043C \u0437\u0430 \u0441\u0435\u0431\u044F \u043D\u0430 \u043A\u0440\u044B\u0448\u0430\u0445 \xB7 \u043A\u0430\u0436\u0434\u0430\u044F \u043F\u043E\u0431\u0435\u0434\u0430 \u043C\u0435\u043D\u044F\u0435\u0442 \u0442\u0432\u043E\u0451 \u043E\u0440\u0443\u0436\u0438\u0435|\u0627\u0644\u0643\u0644 \u0636\u062F \u0627\u0644\u0643\u0644 \u0641\u0648\u0642 \u0627\u0644\u0623\u0633\u0637\u062D \xB7 \u0643\u0644 \u0641\u0648\u0632 \u064A\u063A\u064A\u0651\u0631 \u0633\u0644\u0627\u062D\u0643|todos contra todos en las azoteas \xB7 cada victoria cambia tu arma
+menu.name|Name|\u0418\u043C\u044F|\u0627\u0644\u0627\u0633\u0645|Nombre
+menu.color|Color|\u0426\u0432\u0435\u0442|\u0627\u0644\u0644\u0648\u0646|Color
+menu.graphics|Graphics|\u0413\u0440\u0430\u0444\u0438\u043A\u0430|\u0627\u0644\u0631\u0633\u0648\u0645\u064A\u0627\u062A|Gr\xE1ficos
+menu.high|High (best look)|\u0412\u044B\u0441\u043E\u043A\u0430\u044F (\u0441\u0430\u043C\u0430\u044F \u043A\u0440\u0430\u0441\u0438\u0432\u0430\u044F)|\u0639\u0627\u0644\u064A\u0629 (\u0623\u062C\u0645\u0644 \u0645\u0638\u0647\u0631)|Altos (mejor aspecto)
+menu.medium|Medium|\u0421\u0440\u0435\u0434\u043D\u044F\u044F|\u0645\u062A\u0648\u0633\u0637\u0629|Medios
+menu.low|Low (phones / old PCs)|\u041D\u0438\u0437\u043A\u0430\u044F (\u0434\u043B\u044F \u0442\u0435\u043B\u0435\u0444\u043E\u043D\u0430)|\u0645\u0646\u062E\u0641\u0636\u0629 (\u0644\u0644\u0647\u0648\u0627\u062A\u0641)|Bajos (para m\xF3viles)
+menu.sens|Mouse sensitivity|\u0427\u0443\u0432\u0441\u0442\u0432\u0438\u0442\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u044C \u043C\u044B\u0448\u0438|\u062D\u0633\u0627\u0633\u064A\u0629 \u0627\u0644\u0641\u0623\u0631\u0629|Sensibilidad del rat\xF3n
+menu.play|PLAY|\u0418\u0413\u0420\u0410\u0422\u042C|\u0627\u0644\u0639\u0628|JUGAR
+menu.tutorial|TUTORIAL|\u041E\u0411\u0423\u0427\u0415\u041D\u0418\u0415|\u0627\u0644\u062A\u062F\u0631\u064A\u0628|TUTORIAL
+menu.custom|CUSTOMIZATION|\u041D\u0410\u0420\u042F\u0414\u042B|\u062A\u062E\u0635\u064A\u0635 \u0627\u0644\u0645\u0638\u0647\u0631|PERSONALIZAR
+menu.install|INSTALL GAME|\u0423\u0421\u0422\u0410\u041D\u041E\u0412\u0418\u0422\u042C \u0418\u0413\u0420\u0423|\u062B\u0628\u0651\u062A \u0627\u0644\u0644\u0639\u0628\u0629|INSTALAR JUEGO
+menu.installHint|To install: tap Share, then \u201CAdd to Home Screen\u201D|\u0427\u0442\u043E\u0431\u044B \u0443\u0441\u0442\u0430\u043D\u043E\u0432\u0438\u0442\u044C: \u043D\u0430\u0436\u043C\u0438 \xAB\u041F\u043E\u0434\u0435\u043B\u0438\u0442\u044C\u0441\u044F\xBB, \u0437\u0430\u0442\u0435\u043C \xAB\u041D\u0430 \u044D\u043A\u0440\u0430\u043D \u201E\u0414\u043E\u043C\u043E\u0439\u201C\xBB|\u0644\u0644\u062A\u062B\u0628\u064A\u062A: \u0627\u0636\u063A\u0637 \xAB\u0645\u0634\u0627\u0631\u0643\u0629\xBB \u062B\u0645 \xAB\u0625\u0636\u0627\u0641\u0629 \u0625\u0644\u0649 \u0627\u0644\u0634\u0627\u0634\u0629 \u0627\u0644\u0631\u0626\u064A\u0633\u064A\u0629\xBB|Para instalar: toca Compartir y luego \xABA\xF1adir a pantalla de inicio\xBB
+full.on|FULL SCREEN|\u041D\u0410 \u0412\u0415\u0421\u042C \u042D\u041A\u0420\u0410\u041D|\u0645\u0644\u0621 \u0627\u0644\u0634\u0627\u0634\u0629|PANTALLA COMPLETA
+full.off|EXIT FULL SCREEN|\u041E\u0411\u042B\u0427\u041D\u042B\u0419 \u042D\u041A\u0420\u0410\u041D|\u0625\u0646\u0647\u0627\u0621 \u0645\u0644\u0621 \u0627\u0644\u0634\u0627\u0634\u0629|SALIR DE PANTALLA COMPLETA
+menu.lobby|One public lobby \xB7 no codes \xB7 just jump in|\u041E\u0434\u043D\u0430 \u043E\u0431\u0449\u0430\u044F \u0438\u0433\u0440\u0430 \xB7 \u0431\u0435\u0437 \u043A\u043E\u0434\u043E\u0432 \xB7 \u043F\u0440\u043E\u0441\u0442\u043E \u0437\u0430\u0445\u043E\u0434\u0438|\u0633\u0627\u062D\u0629 \u0639\u0627\u0645\u0629 \u0648\u0627\u062D\u062F\u0629 \xB7 \u0628\u0644\u0627 \u0631\u0645\u0648\u0632 \xB7 \u0627\u062F\u062E\u0644 \u0648\u0627\u0644\u0639\u0628|Una sala p\xFAblica \xB7 sin c\xF3digos \xB7 entra y juega
+menu.touch|Left thumb: move \xB7 right thumb: look \xB7 lightning button: run \xB7 ring button: zoom \xB7 knife button: put the gun away and draw the knife (with a knife upgrade), then the fire button swings it \xB7 gun button: rifle, shotgun, sniper (with their upgrades)|\u041B\u0435\u0432\u044B\u0439 \u043F\u0430\u043B\u0435\u0446: \u0434\u0432\u0438\u0436\u0435\u043D\u0438\u0435 \xB7 \u043F\u0440\u0430\u0432\u044B\u0439 \u043F\u0430\u043B\u0435\u0446: \u043E\u0431\u0437\u043E\u0440 \xB7 \u043A\u043D\u043E\u043F\u043A\u0430 \u0441 \u043C\u043E\u043B\u043D\u0438\u0435\u0439: \u0431\u0435\u0433 \xB7 \u043A\u043D\u043E\u043F\u043A\u0430 \u0441 \u043A\u043E\u043B\u044C\u0446\u043E\u043C: \u043F\u0440\u0438\u0446\u0435\u043B \xB7 \u043A\u043D\u043E\u043F\u043A\u0430 \u0441 \u043D\u043E\u0436\u043E\u043C: \u0443\u0431\u0440\u0430\u0442\u044C \u043E\u0440\u0443\u0436\u0438\u0435 \u0438 \u0434\u043E\u0441\u0442\u0430\u0442\u044C \u043D\u043E\u0436 (\u043D\u0443\u0436\u043D\u043E \u0443\u043B\u0443\u0447\u0448\u0435\u043D\u0438\u0435 \u043D\u043E\u0436\u0430), \u0443\u0434\u0430\u0440 \u2014 \u043A\u043D\u043E\u043F\u043A\u043E\u0439 \u043E\u0433\u043D\u044F \xB7 \u043A\u043D\u043E\u043F\u043A\u0430 \u0441 \u043E\u0440\u0443\u0436\u0438\u0435\u043C: \u0432\u0438\u043D\u0442\u043E\u0432\u043A\u0430, \u0434\u0440\u043E\u0431\u043E\u0432\u0438\u043A, \u0441\u043D\u0430\u0439\u043F\u0435\u0440\u043A\u0430 (\u0441 \u0438\u0445 \u0443\u043B\u0443\u0447\u0448\u0435\u043D\u0438\u044F\u043C\u0438)|\u0627\u0644\u0625\u0628\u0647\u0627\u0645 \u0627\u0644\u0623\u064A\u0633\u0631: \u0627\u0644\u062D\u0631\u0643\u0629 \xB7 \u0627\u0644\u0625\u0628\u0647\u0627\u0645 \u0627\u0644\u0623\u064A\u0645\u0646: \u0627\u0644\u0646\u0638\u0631 \xB7 \u0632\u0631 \u0627\u0644\u0628\u0631\u0642: \u0627\u0644\u062C\u0631\u064A \xB7 \u0632\u0631 \u0627\u0644\u062F\u0627\u0626\u0631\u0629: \u0627\u0644\u062A\u0642\u0631\u064A\u0628 \xB7 \u0632\u0631 \u0627\u0644\u0633\u0643\u064A\u0646: \u0625\u062E\u0641\u0627\u0621 \u0627\u0644\u0633\u0644\u0627\u062D \u0648\u0625\u062E\u0631\u0627\u062C \u0627\u0644\u0633\u0643\u064A\u0646 (\u0645\u0639 \u062A\u0631\u0642\u064A\u0629 \u0633\u0643\u064A\u0646) \u062B\u0645 \u0632\u0631 \u0627\u0644\u0625\u0637\u0644\u0627\u0642 \u0644\u0644\u0636\u0631\u0628 \xB7 \u0632\u0631 \u0627\u0644\u0633\u0644\u0627\u062D: \u0627\u0644\u0628\u0646\u062F\u0642\u064A\u0629 \u0648\u0627\u0644\u062E\u0631\u0637\u0648\u0634 \u0648\u0627\u0644\u0642\u0646\u0635 (\u0645\u0639 \u062A\u0631\u0642\u064A\u0627\u062A\u0647\u0627)|Pulgar izquierdo: moverse \xB7 pulgar derecho: mirar \xB7 bot\xF3n del rayo: correr \xB7 bot\xF3n del anillo: zoom \xB7 bot\xF3n del cuchillo: guarda el arma y saca el cuchillo (con una mejora de cuchillo), y golpea con el bot\xF3n de disparo \xB7 bot\xF3n del arma: rifle, escopeta y francotirador (con sus mejoras)
+menu.k.move|[WASD] move|[WASD] \u0434\u0432\u0438\u0436\u0435\u043D\u0438\u0435|[WASD] \u0627\u0644\u062D\u0631\u0643\u0629|[WASD] moverse
+menu.k.run|[Shift] tap to run / walk (uses stamina)|[Shift] \u043D\u0430\u0436\u043C\u0438: \u0431\u0435\u0433 / \u0448\u0430\u0433 (\u0442\u0440\u0430\u0442\u0438\u0442 \u0432\u044B\u043D\u043E\u0441\u043B\u0438\u0432\u043E\u0441\u0442\u044C)|[Shift] \u0627\u0636\u063A\u0637 \u0644\u0644\u062C\u0631\u064A / \u0627\u0644\u0645\u0634\u064A (\u064A\u0633\u062A\u0647\u0644\u0643 \u0627\u0644\u0637\u0627\u0642\u0629)|[Shift] pulsa para correr / andar (gasta energ\xEDa)
+menu.k.jump|[Space] jump \xB7 again in the air to double jump|[Space] \u043F\u0440\u044B\u0436\u043E\u043A \xB7 \u0435\u0449\u0451 \u0440\u0430\u0437 \u0432 \u0432\u043E\u0437\u0434\u0443\u0445\u0435 \u2014 \u0434\u0432\u043E\u0439\u043D\u043E\u0439 \u043F\u0440\u044B\u0436\u043E\u043A|[Space] \u0627\u0644\u0642\u0641\u0632 \xB7 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649 \u0641\u064A \u0627\u0644\u0647\u0648\u0627\u0621 \u0644\u0642\u0641\u0632\u0629 \u0645\u0632\u062F\u0648\u062C\u0629|[Space] saltar \xB7 otra vez en el aire para el doble salto
+menu.k.shoot|[LMB] shoot \xB7 [RMB] hold (or click) to zoom|[\u041B\u041A\u041C] \u043E\u0433\u043E\u043D\u044C \xB7 [\u041F\u041A\u041C] \u0434\u0435\u0440\u0436\u0438 (\u0438\u043B\u0438 \u0449\u0451\u043B\u043A\u043D\u0438), \u0447\u0442\u043E\u0431\u044B \u043F\u0440\u0438\u0446\u0435\u043B\u0438\u0442\u044C\u0441\u044F|[\u0632\u0631 \u0627\u0644\u0641\u0623\u0631\u0629 \u0627\u0644\u0623\u064A\u0633\u0631] \u0625\u0637\u0644\u0627\u0642 \xB7 [\u0627\u0644\u0623\u064A\u0645\u0646] \u0627\u0636\u063A\u0637 \u0645\u0637\u0648\u0644\u064B\u0627 (\u0623\u0648 \u0627\u0646\u0642\u0631) \u0644\u0644\u062A\u0642\u0631\u064A\u0628|[Clic izq.] disparar \xB7 [Clic der.] mant\xE9n (o pulsa) para el zoom
+menu.k.reload|[R] reload|[R] \u043F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0430|[R] \u062A\u0644\u0642\u064A\u0645|[R] recargar
+menu.k.pick|[1]\u2013[5] pick upgrade|[1]\u2013[5] \u0432\u044B\u0431\u0440\u0430\u0442\u044C \u0443\u043B\u0443\u0447\u0448\u0435\u043D\u0438\u0435|[1]\u2013[5] \u0627\u062E\u062A\u064A\u0627\u0631 \u062A\u0631\u0642\u064A\u0629|[1]\u2013[5] elegir mejora
+menu.k.abil|[Q] [E] [C] abilities (unlocked by upgrades)|[Q] [E] [C] \u0441\u043F\u043E\u0441\u043E\u0431\u043D\u043E\u0441\u0442\u0438 (\u043E\u0442\u043A\u0440\u044B\u0432\u0430\u044E\u0442\u0441\u044F \u0443\u043B\u0443\u0447\u0448\u0435\u043D\u0438\u044F\u043C\u0438)|[Q] [E] [C] \u0627\u0644\u0642\u062F\u0631\u0627\u062A (\u062A\u0641\u062A\u062D\u0647\u0627 \u0627\u0644\u062A\u0631\u0642\u064A\u0627\u062A)|[Q] [E] [C] habilidades (se desbloquean con mejoras)
+menu.k.knife|[F] draw knife / back to gun (knife upgrades), click to swing|[F] \u0434\u043E\u0441\u0442\u0430\u0442\u044C \u043D\u043E\u0436 / \u0432\u0435\u0440\u043D\u0443\u0442\u044C \u043E\u0440\u0443\u0436\u0438\u0435 (\u0441 \u0443\u043B\u0443\u0447\u0448\u0435\u043D\u0438\u0435\u043C \u043D\u043E\u0436\u0430), \u0449\u0435\u043B\u0447\u043E\u043A \u2014 \u0443\u0434\u0430\u0440|[F] \u0625\u062E\u0631\u0627\u062C \u0627\u0644\u0633\u0643\u064A\u0646 / \u0627\u0644\u0639\u0648\u062F\u0629 \u0644\u0644\u0633\u0644\u0627\u062D (\u0628\u062A\u0631\u0642\u064A\u0627\u062A \u0627\u0644\u0633\u0643\u064A\u0646)\u060C \u0627\u0646\u0642\u0631 \u0644\u0644\u0636\u0631\u0628|[F] sacar el cuchillo / volver al arma (mejoras de cuchillo), clic para golpear
+menu.k.weapons|[Mouse wheel] [X] or [1]\u2013[4] rifle \xB7 shotgun \xB7 sniper \xB7 knife|[\u041A\u043E\u043B\u0451\u0441\u0438\u043A\u043E] [X] \u0438\u043B\u0438 [1]\u2013[4] \u0432\u0438\u043D\u0442\u043E\u0432\u043A\u0430 \xB7 \u0434\u0440\u043E\u0431\u043E\u0432\u0438\u043A \xB7 \u0441\u043D\u0430\u0439\u043F\u0435\u0440\u043A\u0430 \xB7 \u043D\u043E\u0436|[\u0639\u062C\u0644\u0629 \u0627\u0644\u0641\u0623\u0631\u0629] [X] \u0623\u0648 [1]\u2013[4] \u0628\u0646\u062F\u0642\u064A\u0629 \xB7 \u062E\u0631\u0637\u0648\u0634 \xB7 \u0642\u0646\u0635 \xB7 \u0633\u0643\u064A\u0646|[Rueda] [X] o [1]\u2013[4] rifle \xB7 escopeta \xB7 francotirador \xB7 cuchillo
+menu.k.tab|[Tab] scoreboard|[Tab] \u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u0441\u0447\u0451\u0442\u0430|[Tab] \u0644\u0648\u062D\u0629 \u0627\u0644\u0646\u062A\u0627\u0626\u062C|[Tab] marcador
+menu.k.chat|[Enter] chat \xB7 [B] emotes|[Enter] \u0447\u0430\u0442 \xB7 [B] \u044D\u043C\u043E\u0446\u0438\u0438|[Enter] \u0627\u0644\u062F\u0631\u062F\u0634\u0629 \xB7 [B] \u0627\u0644\u062A\u0639\u0627\u0628\u064A\u0631|[Enter] chat \xB7 [B] gestos
+menu.gallery|{n:# upgrade/# upgrades} to discover \u2014 lose them all when you die|{n:# \u0443\u043B\u0443\u0447\u0448\u0435\u043D\u0438\u0435/# \u0443\u043B\u0443\u0447\u0448\u0435\u043D\u0438\u044F/# \u0443\u043B\u0443\u0447\u0448\u0435\u043D\u0438\u0439} \u0436\u0434\u0443\u0442 \u0442\u0435\u0431\u044F \u2014 \u0432\u044B\u0431\u044C\u044E\u0442 \u0438\u0437 \u0438\u0433\u0440\u044B, \u0438 \u0432\u0441\u0435 \u043F\u0440\u043E\u043F\u0430\u0434\u0443\u0442|\u0627\u0643\u062A\u0634\u0641 {n:\u062A\u0631\u0642\u064A\u0629 \u0648\u0627\u062D\u062F\u0629/\u062A\u0631\u0642\u064A\u062A\u064A\u0646/# \u062A\u0631\u0642\u064A\u0627\u062A/# \u062A\u0631\u0642\u064A\u0629/# \u062A\u0631\u0642\u064A\u0629} \u2014 \u0648\u062A\u062E\u0633\u0631\u0647\u0627 \u0643\u0644\u0647\u0627 \u0639\u0646\u062F \u0625\u0642\u0635\u0627\u0626\u0643|{n:# mejora/# mejoras} por descubrir: las pierdes todas si te eliminan
+
+ward.title|CUSTOMIZATION|\u041D\u0410\u0420\u042F\u0414\u042B|\u062A\u062E\u0635\u064A\u0635 \u0627\u0644\u0645\u0638\u0647\u0631|PERSONALIZAR
+ward.done|DONE|\u0413\u041E\u0422\u041E\u0412\u041E|\u062A\u0645|LISTO
+ward.random|RANDOM OUTFIT|\u0421\u041B\u0423\u0427\u0410\u0419\u041D\u042B\u0419 \u041D\u0410\u0420\u042F\u0414|\u0645\u0638\u0647\u0631 \u0639\u0634\u0648\u0627\u0626\u064A|ATUENDO AL AZAR
+ward.none|None|\u041D\u0438\u0447\u0435\u0433\u043E|\u0628\u062F\u0648\u0646|Nada
+ward.note|Drag the player to turn them \xB7 everyone in the lobby sees your outfit|\u041F\u043E\u0442\u044F\u043D\u0438 \u043F\u0435\u0440\u0441\u043E\u043D\u0430\u0436\u0430, \u0447\u0442\u043E\u0431\u044B \u043F\u043E\u0432\u0435\u0440\u043D\u0443\u0442\u044C \xB7 \u0442\u0432\u043E\u0439 \u043D\u0430\u0440\u044F\u0434 \u0432\u0438\u0434\u044F\u0442 \u0432\u0441\u0435 \u0438\u0433\u0440\u043E\u043A\u0438|\u0627\u0633\u062D\u0628 \u0627\u0644\u0644\u0627\u0639\u0628 \u0644\u062A\u062F\u0648\u064A\u0631\u0647 \xB7 \u064A\u0631\u0649 \u0627\u0644\u062C\u0645\u064A\u0639 \u0645\u0638\u0647\u0631\u0643|Arrastra al personaje para girarlo \xB7 todos en la sala ven tu atuendo
+
+hud.cloaked|CLOAKED|\u041D\u0415\u0412\u0418\u0414\u0418\u041C\u041E\u0421\u0422\u042C|\u0645\u062A\u062E\u0641\u064D\u0651|INVISIBLE
+hud.hp|{hp} / {max}|{hp} / {max}|{hp} / {max}|{hp} / {max}
+hud.hpShield|{hp} / {max}  +{sh} shield|{hp} / {max}  +{sh} \u0449\u0438\u0442|{hp} / {max}  \u062F\u0631\u0639 +{sh}|{hp} / {max}  +{sh} escudo
+hud.throw|Throw gun \xD7{n}|\u0411\u0440\u043E\u0441\u043E\u043A \xD7{n}|\u0631\u0645\u064A \u0627\u0644\u0633\u0644\u0627\u062D \xD7{n}|Lanzar \xD7{n}
+hud.dash|Dash|\u0420\u044B\u0432\u043E\u043A|\u0627\u0646\u062F\u0641\u0627\u0639|Embestida
+hud.slam|Ground pound|\u0423\u0434\u0430\u0440 \u043E \u0437\u0435\u043C\u043B\u044E|\u0636\u0631\u0628\u0629 \u0627\u0644\u0623\u0631\u0636|Pisot\xF3n
+hud.gun|Gun|\u041E\u0440\u0443\u0436\u0438\u0435|\u0627\u0644\u0633\u0644\u0627\u062D|Arma
+hud.knife|Knife|\u041D\u043E\u0436|\u0633\u0643\u064A\u0646|Cuchillo
+hud.glide|Glide (hold)|\u041F\u043B\u0430\u043D\u0435\u0440 (\u0434\u0435\u0440\u0436\u0438)|\u062A\u062D\u0644\u064A\u0642 (\u0627\u0636\u063A\u0637 \u0645\u0637\u0648\u0644\u064B\u0627)|Planear (mant\xE9n)
+hud.players|{n:# player/# players}|{n:# \u0438\u0433\u0440\u043E\u043A/# \u0438\u0433\u0440\u043E\u043A\u0430/# \u0438\u0433\u0440\u043E\u043A\u043E\u0432}|{n:\u0644\u0627\u0639\u0628 \u0648\u0627\u062D\u062F/\u0644\u0627\u0639\u0628\u0627\u0646/# \u0644\u0627\u0639\u0628\u064A\u0646/# \u0644\u0627\u0639\u0628\u064B\u0627/# \u0644\u0627\u0639\u0628}|{n:# jugador/# jugadores}
+hud.playersBots|{n:# player/# players} + bots|{n:# \u0438\u0433\u0440\u043E\u043A/# \u0438\u0433\u0440\u043E\u043A\u0430/# \u0438\u0433\u0440\u043E\u043A\u043E\u0432} + \u0431\u043E\u0442\u044B|{n:\u0644\u0627\u0639\u0628 \u0648\u0627\u062D\u062F/\u0644\u0627\u0639\u0628\u0627\u0646/# \u0644\u0627\u0639\u0628\u064A\u0646/# \u0644\u0627\u0639\u0628\u064B\u0627/# \u0644\u0627\u0639\u0628} + \u0631\u0648\u0628\u0648\u062A\u0627\u062A|{n:# jugador/# jugadores} + bots
+hud.kd|{k} K \xB7 {d} D|\u0412 {k} \xB7 \u041F {d}|\u0641 {k} \xB7 \u062E {d}|V {k} \xB7 D {d}
+hud.exit|EXIT TUTORIAL|\u0412\u042B\u0419\u0422\u0418 \u0418\u0417 \u041E\u0411\u0423\u0427\u0415\u041D\u0418\u042F|\u0627\u0644\u062E\u0631\u0648\u062C \u0645\u0646 \u0627\u0644\u062A\u062F\u0631\u064A\u0628|SALIR DEL TUTORIAL
+hud.chatPh|Say something\u2026 (Enter sends, Esc cancels)|\u041D\u0430\u043F\u0438\u0448\u0438 \u0447\u0442\u043E-\u043D\u0438\u0431\u0443\u0434\u044C\u2026 (Enter \u2014 \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C, Esc \u2014 \u043E\u0442\u043C\u0435\u043D\u0430)|\u0627\u0643\u062A\u0628 \u0634\u064A\u0626\u064B\u0627\u2026 (Enter \u0644\u0644\u0625\u0631\u0633\u0627\u0644\u060C Esc \u0644\u0644\u0625\u0644\u063A\u0627\u0621)|Escribe algo\u2026 (Enter env\xEDa, Esc cancela)
+hud.resume|CLICK TO RESUME|\u041D\u0410\u0416\u041C\u0418, \u0427\u0422\u041E\u0411\u042B \u041F\u0420\u041E\u0414\u041E\u041B\u0416\u0418\u0422\u042C|\u0627\u0646\u0642\u0631 \u0644\u0644\u0645\u062A\u0627\u0628\u0639\u0629|HAZ CLIC PARA SEGUIR
+hud.resumeTap|TAP TO RESUME|\u041D\u0410\u0416\u041C\u0418, \u0427\u0422\u041E\u0411\u042B \u041F\u0420\u041E\u0414\u041E\u041B\u0416\u0418\u0422\u042C|\u0627\u0636\u063A\u0637 \u0644\u0644\u0645\u062A\u0627\u0628\u0639\u0629|TOCA PARA SEGUIR
+hud.resumeHint|Esc frees the mouse \xB7 Tab = scoreboard \xB7 Enter = chat \xB7 B = emotes|Esc \u043E\u0441\u0432\u043E\u0431\u043E\u0436\u0434\u0430\u0435\u0442 \u043C\u044B\u0448\u044C \xB7 Tab \u2014 \u0441\u0447\u0451\u0442 \xB7 Enter \u2014 \u0447\u0430\u0442 \xB7 B \u2014 \u044D\u043C\u043E\u0446\u0438\u0438|Esc \u064A\u062D\u0631\u0631 \u0627\u0644\u0641\u0623\u0631\u0629 \xB7 Tab \u0627\u0644\u0646\u062A\u0627\u0626\u062C \xB7 Enter \u0627\u0644\u062F\u0631\u062F\u0634\u0629 \xB7 B \u0627\u0644\u062A\u0639\u0627\u0628\u064A\u0631|Esc libera el rat\xF3n \xB7 Tab = marcador \xB7 Enter = chat \xB7 B = gestos
+hud.paused|PAUSE|\u041F\u0410\u0423\u0417\u0410|\u0625\u064A\u0642\u0627\u0641 \u0645\u0624\u0642\u062A|PAUSA
+
+card.choose|CHOOSE AN UPGRADE|\u0412\u042B\u0411\u0415\u0420\u0418 \u0423\u041B\u0423\u0427\u0428\u0415\u041D\u0418\u0415|\u0627\u062E\u062A\u0631 \u062A\u0631\u0642\u064A\u0629|ELIGE UNA MEJORA
+card.more|+{n} more|\u0435\u0449\u0451 {n}|+{n} \u0623\u062E\u0631\u0649|+{n} m\xE1s
+card.new|NEW: {list}|\u041D\u041E\u0412\u041E\u0415: {list}|\u062C\u062F\u064A\u062F: {list}|NUEVO: {list}
+wp.shotgun|SHOTGUN|\u0414\u0420\u041E\u0411\u041E\u0412\u0418\u041A|\u062E\u0631\u0637\u0648\u0634|ESCOPETA
+wp.sniper|SNIPER|\u0421\u041D\u0410\u0419\u041F\u0415\u0420\u041A\u0410|\u0642\u0646\u0627\u0635\u0629|FRANCOTIRADOR
+wp.knife|KNIFE|\u041D\u041E\u0416|\u0633\u0643\u064A\u0646|CUCHILLO
+
+rar.c|Common|\u041E\u0431\u044B\u0447\u043D\u043E\u0435|\u0639\u0627\u062F\u064A|Com\xFAn
+rar.u|Uncommon|\u041D\u0435\u043E\u0431\u044B\u0447\u043D\u043E\u0435|\u063A\u064A\u0631 \u0634\u0627\u0626\u0639|Poco com\xFAn
+rar.r|Rare|\u0420\u0435\u0434\u043A\u043E\u0435|\u0646\u0627\u062F\u0631|Rara
+rar.e|Epic|\u042D\u043F\u0438\u0447\u0435\u0441\u043A\u043E\u0435|\u0645\u0644\u062D\u0645\u064A|\xC9pica
+rar.l|Legendary|\u041B\u0435\u0433\u0435\u043D\u0434\u0430\u0440\u043D\u043E\u0435|\u0623\u0633\u0637\u0648\u0631\u064A|Legendaria
+rar.m|Mythic|\u041C\u0438\u0444\u0438\u0447\u0435\u0441\u043A\u043E\u0435|\u062E\u0631\u0627\u0641\u064A|M\xEDtica
+
+death.title|ELIMINATED|\u0422\u0415\u0411\u042F \u0412\u042B\u0411\u0418\u041B\u0418|\u062A\u0645 \u0625\u0642\u0635\u0627\u0624\u0643|ELIMINADO
+death.by|eliminated by {name}|\u0442\u0435\u0431\u044F \u0432\u044B\u0431\u0438\u043B(\u0430) {name}|\u0623\u0642\u0635\u0627\u0643 {name}|te ha eliminado {name}
+death.fell|eliminated by {name} (knocked off the roof)|\u0442\u0435\u0431\u044F \u0432\u044B\u0431\u0438\u043B(\u0430) {name} (\u0441\u0431\u0440\u043E\u0441 \u0441 \u043A\u0440\u044B\u0448\u0438)|\u0623\u0642\u0635\u0627\u0643 {name} (\u0623\u0633\u0642\u0637\u0643 \u0639\u0646 \u0627\u0644\u0633\u0637\u062D)|te ha eliminado {name} (te tir\xF3 de la azotea)
+death.head|eliminated by {name} (headshot)|\u0442\u0435\u0431\u044F \u0432\u044B\u0431\u0438\u043B(\u0430) {name} (\u0442\u043E\u0447\u043D\u043E \u0432 \u0433\u043E\u043B\u043E\u0432\u0443)|\u0623\u0642\u0635\u0627\u0643 {name} (\u0625\u0635\u0627\u0628\u0629 \u0641\u064A \u0627\u0644\u0631\u0623\u0633)|te ha eliminado {name} (tiro a la cabeza)
+death.knife|eliminated by {name} (knifed)|\u0442\u0435\u0431\u044F \u0432\u044B\u0431\u0438\u043B(\u0430) {name} (\u043D\u043E\u0436\u043E\u043C)|\u0623\u0642\u0635\u0627\u0643 {name} (\u0628\u0627\u0644\u0633\u0643\u064A\u0646)|te ha eliminado {name} (con cuchillo)
+death.shotgun|eliminated by {name} (shotgun)|\u0442\u0435\u0431\u044F \u0432\u044B\u0431\u0438\u043B(\u0430) {name} (\u0438\u0437 \u0434\u0440\u043E\u0431\u043E\u0432\u0438\u043A\u0430)|\u0623\u0642\u0635\u0627\u0643 {name} (\u0628\u0627\u0644\u062E\u0631\u0637\u0648\u0634)|te ha eliminado {name} (con escopeta)
+death.sniper|eliminated by {name} (sniped)|\u0442\u0435\u0431\u044F \u0432\u044B\u0431\u0438\u043B(\u0430) {name} (\u0438\u0437 \u0441\u043D\u0430\u0439\u043F\u0435\u0440\u043A\u0438)|\u0623\u0642\u0635\u0627\u0643 {name} (\u0628\u0627\u0644\u0642\u0646\u0627\u0635\u0629)|te ha eliminado {name} (con francotirador)
+death.burned|you burned to a crisp|\u043E\u0433\u043E\u043D\u044C \u043E\u043A\u0430\u0437\u0430\u043B\u0441\u044F \u0441\u0438\u043B\u044C\u043D\u0435\u0435|\u063A\u0644\u0628\u062A\u0643 \u0627\u0644\u0646\u0627\u0631|el fuego pudo contigo
+death.fellOff|you fell off the roof|\u0442\u044B \u043F\u0430\u0434\u0430\u0435\u0448\u044C \u0441 \u043A\u0440\u044B\u0448\u0438|\u0633\u0642\u0637\u062A \u0639\u0646 \u0627\u0644\u0633\u0637\u062D|te ca\xEDste de la azotea
+death.lost|{n:# upgrade/# upgrades} lost|\u043F\u043E\u0442\u0435\u0440\u044F\u043D\u043E: {n:# \u0443\u043B\u0443\u0447\u0448\u0435\u043D\u0438\u0435/# \u0443\u043B\u0443\u0447\u0448\u0435\u043D\u0438\u044F/# \u0443\u043B\u0443\u0447\u0448\u0435\u043D\u0438\u0439}|\u062E\u0633\u0631\u062A {n:\u062A\u0631\u0642\u064A\u0629 \u0648\u0627\u062D\u062F\u0629/\u062A\u0631\u0642\u064A\u062A\u064A\u0646/# \u062A\u0631\u0642\u064A\u0627\u062A/# \u062A\u0631\u0642\u064A\u0629/# \u062A\u0631\u0642\u064A\u0629}|{n:# mejora perdida/# mejoras perdidas}
+death.resp|respawning in {t}|\u0432\u043E\u0437\u0432\u0440\u0430\u0449\u0435\u043D\u0438\u0435 \u0447\u0435\u0440\u0435\u0437 {t}|\u062A\u0639\u0648\u062F \u062E\u0644\u0627\u0644 {t}|vuelves en {t}
+
+sb.title|ROOFTOP FREE-FOR-ALL|\u041A\u0410\u0416\u0414\u042B\u0419 \u0421\u0410\u041C \u0417\u0410 \u0421\u0415\u0411\u042F|\u0627\u0644\u0643\u0644 \u0636\u062F \u0627\u0644\u0643\u0644 \u0641\u0648\u0642 \u0627\u0644\u0623\u0633\u0637\u062D|TODOS CONTRA TODOS
+sb.player|Player|\u0418\u0433\u0440\u043E\u043A|\u0627\u0644\u0644\u0627\u0639\u0628|Jugador
+sb.kills|Kills|\u041F\u043E\u0431\u0435\u0434\u044B|\u0641\u0648\u0632|Victorias
+sb.deaths|Deaths|\u041F\u043E\u0440\u0430\u0436\u0435\u043D\u0438\u044F|\u062E\u0633\u0627\u0631\u0629|Derrotas
+sb.ups|Upgrades|\u0423\u043B\u0443\u0447\u0448\u0435\u043D\u0438\u044F|\u0627\u0644\u062A\u0631\u0642\u064A\u0627\u062A|Mejoras
+sb.bot|{name} [BOT]|{name} [\u0411\u041E\u0422]|{name} [\u0631\u0648\u0628\u0648\u062A]|{name} [BOT]
+
+kf.join|joined the rooftops|\u0442\u0435\u043F\u0435\u0440\u044C \u043D\u0430 \u043A\u0440\u044B\u0448\u0430\u0445|\u0627\u0646\u0636\u0645 \u0625\u0644\u0649 \u0627\u0644\u0623\u0633\u0637\u062D|se une a las azoteas
+kf.left|left|\u0432\u044B\u0445\u043E\u0434\u0438\u0442 \u0438\u0437 \u0438\u0433\u0440\u044B|\u063A\u0627\u062F\u0631|se ha ido
+kf.burn|burned up|\u2014 \u043E\u0433\u043E\u043D\u044C \u043F\u043E\u0431\u0435\u0434\u0438\u043B|\u063A\u0644\u0628\u062A\u0647 \u0627\u0644\u0646\u0627\u0631|no pudo con el fuego
+kf.fell|fell off the roof|\u043F\u0430\u0434\u0430\u0435\u0442 \u0441 \u043A\u0440\u044B\u0448\u0438|\u0633\u0642\u0637 \u0639\u0646 \u0627\u0644\u0633\u0637\u062D|se cay\xF3 de la azotea
+
+an.free|+5 FREE UPGRADES|+5 \u0423\u041B\u0423\u0427\u0428\u0415\u041D\u0418\u0419 \u0412 \u041F\u041E\u0414\u0410\u0420\u041E\u041A|+5 \u062A\u0631\u0642\u064A\u0627\u062A \u0645\u062C\u0627\u0646\u064A\u0629|+5 MEJORAS GRATIS
+an.life|EXTRA LIFE! ({n} left)|\u0417\u0410\u041F\u0410\u0421\u041D\u0410\u042F \u0416\u0418\u0417\u041D\u042C! (\u043E\u0441\u0442\u0430\u043B\u043E\u0441\u044C {n})|\u062D\u064A\u0627\u0629 \u0625\u0636\u0627\u0641\u064A\u0629! (\u0628\u0642\u064A {n})|\xA1VIDA EXTRA! (quedan {n})
+an.giant|GIANT SLAYER! +2 PICKS|\u041F\u041E\u0411\u0415\u0414\u0410 \u041D\u0410\u0414 \u0412\u0415\u041B\u0418\u041A\u0410\u041D\u041E\u041C! +2 \u0412\u042B\u0411\u041E\u0420\u0410|\u0642\u0627\u0647\u0631 \u0627\u0644\u0639\u0645\u0627\u0644\u0642\u0629! +2 \u0627\u062E\u062A\u064A\u0627\u0631\u0627\u062A|\xA1MATAGIGANTES! +2 MEJORAS
+an.s2|DOUBLE KILL|\u0414\u0423\u0411\u041B\u042C!|\u0641\u0648\u0632 \u0645\u0632\u062F\u0648\u062C|DOBLETE
+an.s3|TRIPLE KILL|\u0425\u0415\u0422-\u0422\u0420\u0418\u041A!|\u0641\u0648\u0632 \u062B\u0644\u0627\u062B\u064A|TRIPLETE
+an.s4|RAMPAGE|\u041D\u0415\u0423\u0414\u0415\u0420\u0416\u0418\u041C\u041E!|\u0627\u0646\u062F\u0641\u0627\u0639 \u0643\u0627\u0633\u062D|IMPARABLE
+an.s5|UNSTOPPABLE|\u041D\u0415 \u041E\u0421\u0422\u0410\u041D\u041E\u0412\u0418\u0422\u042C!|\u0644\u0627 \u064A\u0645\u0643\u0646 \u0625\u064A\u0642\u0627\u0641\u0643|NADIE TE FRENA
+an.s7|GODLIKE|\u041D\u0415\u0412\u0415\u0420\u041E\u042F\u0422\u041D\u041E!|\u0645\u0630\u0647\u0644 \u0644\u0644\u063A\u0627\u064A\u0629|INCRE\xCDBLE
+an.s10|ROOFTOP LEGEND|\u041B\u0415\u0413\u0415\u041D\u0414\u0410 \u041A\u0420\u042B\u0428|\u0623\u0633\u0637\u0648\u0631\u0629 \u0627\u0644\u0623\u0633\u0637\u062D|LEYENDA DE LA AZOTEA
+an.fell|KNOCKED OFF!|\u0414\u041E\u041B\u041E\u0419 \u0421 \u041A\u0420\u042B\u0428\u0418!|\u0623\u0633\u0642\u0637\u062A\u0647 \u0639\u0646 \u0627\u0644\u0633\u0637\u062D!|\xA1FUERA DE LA AZOTEA!
+an.knife|SLICED!|\u041A\u041B\u0418\u041D\u041E\u041A \u0420\u0415\u0428\u0410\u0415\u0422!|\u0636\u0631\u0628\u0629 \u0646\u0635\u0644!|\xA1CORTE LIMPIO!
+an.shotgun|BLASTED!|\u0411\u0410-\u0411\u0410\u0425!|\u0637\u0644\u0642\u0629 \u0645\u062F\u0648\u0651\u064A\u0629!|\xA1PUM, FUERA!
+an.sniper|SNIPED!|\u0422\u041E\u0427\u041D\u041E \u0412 \u0426\u0415\u041B\u042C!|\u0642\u0646\u0635 \u0645\u0648\u0641\u0651\u0642!|\xA1TIRO CERTERO!
+an.head|HEADSHOT KILL|\u0422\u041E\u0427\u041D\u041E \u0412 \u0413\u041E\u041B\u041E\u0412\u0423!|\u0625\u0635\u0627\u0628\u0629 \u0641\u064A \u0627\u0644\u0631\u0623\u0633!|\xA1A LA CABEZA!
+an.elim|ELIMINATED {name}|{name} \u0412\u042B\u0411\u042B\u0412\u0410\u0415\u0422|\u062A\u0645 \u0625\u0642\u0635\u0627\u0621 {name}|{name}, ELIMINADO
+an.rarity|{rarity}!|{rarity}!|{rarity}!|\xA1{rarity}!
+an.tutorial|TUTORIAL|\u041E\u0411\u0423\u0427\u0415\u041D\u0418\u0415|\u0627\u0644\u062A\u062F\u0631\u064A\u0628|TUTORIAL
+an.reset|UPGRADES RESET|\u0423\u041B\u0423\u0427\u0428\u0415\u041D\u0418\u042F \u0421\u0411\u0420\u041E\u0428\u0415\u041D\u042B|\u062A\u0645\u062A \u0625\u0639\u0627\u062F\u0629 \u0636\u0628\u0637 \u0627\u0644\u062A\u0631\u0642\u064A\u0627\u062A|MEJORAS REINICIADAS
+an.count|{n}|{n}|{n}|{n}
+an.fight|FIGHT!|\u0412 \u0411\u041E\u0419!|\u0627\u0628\u062F\u0623 \u0627\u0644\u0642\u062A\u0627\u0644!|\xA1A LUCHAR!
+an.duelWon|YOU WIN THE DUEL!|\u0422\u042B \u041F\u041E\u0411\u0415\u0416\u0414\u0410\u0415\u0428\u042C \u0412 \u0414\u0423\u042D\u041B\u0418!|\u0641\u0632\u062A \u0628\u0627\u0644\u0645\u0628\u0627\u0631\u0632\u0629!|\xA1GANAS EL DUELO!
+an.duelLost|DUEL LOST|\u0414\u0423\u042D\u041B\u042C \u041F\u0420\u041E\u0418\u0413\u0420\u0410\u041D\u0410|\u062E\u0633\u0631\u062A \u0627\u0644\u0645\u0628\u0627\u0631\u0632\u0629|DUELO PERDIDO
+an.pick5|PICK 5 UPGRADES|\u0412\u042B\u0411\u0415\u0420\u0418 5 \u0423\u041B\u0423\u0427\u0428\u0415\u041D\u0418\u0419|\u0627\u062E\u062A\u0631 5 \u062A\u0631\u0642\u064A\u0627\u062A|ELIGE 5 MEJORAS
+
+msg.gotGun|New weapon: {gun}! Mouse wheel, X or 1-4 to switch weapons|\u041D\u043E\u0432\u043E\u0435 \u043E\u0440\u0443\u0436\u0438\u0435: {gun}! \u0421\u043C\u0435\u043D\u0430 \u043E\u0440\u0443\u0436\u0438\u044F: \u043A\u043E\u043B\u0451\u0441\u0438\u043A\u043E \u043C\u044B\u0448\u0438, X \u0438\u043B\u0438 1\u20134|\u0633\u0644\u0627\u062D \u062C\u062F\u064A\u062F: {gun}! \u0628\u062F\u0651\u0644 \u0627\u0644\u0623\u0633\u0644\u062D\u0629 \u0628\u0639\u062C\u0644\u0629 \u0627\u0644\u0641\u0623\u0631\u0629 \u0623\u0648 X \u0623\u0648 1\u20134|Arma nueva: {gun}. Cambia con la rueda del rat\xF3n, X o 1-4
+msg.gotGunTap|New weapon: {gun}! Tap the gun button to switch weapons|\u041D\u043E\u0432\u043E\u0435 \u043E\u0440\u0443\u0436\u0438\u0435: {gun}! \u0421\u043C\u0435\u043D\u0430 \u043E\u0440\u0443\u0436\u0438\u044F: \u043A\u043D\u043E\u043F\u043A\u0430 \u0441 \u043E\u0440\u0443\u0436\u0438\u0435\u043C|\u0633\u0644\u0627\u062D \u062C\u062F\u064A\u062F: {gun}! \u0627\u0636\u063A\u0637 \u0632\u0631 \u0627\u0644\u0633\u0644\u0627\u062D \u0644\u0644\u062A\u0628\u062F\u064A\u0644|Arma nueva: {gun}. Toca el bot\xF3n del arma para cambiar
+msg.quality|Graphics set to \u201C{q}\u201D to keep the game smooth (change it in the menu)|\u0413\u0440\u0430\u0444\u0438\u043A\u0430 \u043F\u0435\u0440\u0435\u043A\u043B\u044E\u0447\u0435\u043D\u0430 \u043D\u0430 \xAB{q}\xBB, \u0447\u0442\u043E\u0431\u044B \u0438\u0433\u0440\u0430 \u0448\u043B\u0430 \u043F\u043B\u0430\u0432\u043D\u043E (\u043C\u043E\u0436\u043D\u043E \u0438\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u0432 \u043C\u0435\u043D\u044E)|\u062A\u0645 \u0636\u0628\u0637 \u0627\u0644\u0631\u0633\u0648\u0645\u064A\u0627\u062A \u0639\u0644\u0649 \xAB{q}\xBB \u0644\u062A\u0639\u0645\u0644 \u0627\u0644\u0644\u0639\u0628\u0629 \u0628\u0633\u0644\u0627\u0633\u0629 (\u064A\u0645\u0643\u0646\u0643 \u062A\u063A\u064A\u064A\u0631\u0647\u0627 \u0645\u0646 \u0627\u0644\u0642\u0627\u0626\u0645\u0629)|Gr\xE1ficos en \xAB{q}\xBB para que el juego vaya fluido (c\xE1mbialo en el men\xFA)
+msg.duel|DUEL|\u0414\u0423\u042D\u041B\u042C|\u0645\u0628\u0627\u0631\u0632\u0629|DUELO
+msg.botPicked|{name} picked: {list}|{name} \u0432\u044B\u0431\u0438\u0440\u0430\u0435\u0442: {list}|\u0627\u062E\u062A\u064A\u0627\u0631\u0627\u062A {name}: {list}|{name} elige: {list}
+
+load.title|LOADING|\u0417\u0410\u0413\u0420\u0423\u0417\u041A\u0410|\u062C\u0627\u0631\u064D \u0627\u0644\u062A\u062D\u0645\u064A\u0644|CARGANDO
+load.tutorial|TUTORIAL|\u041E\u0411\u0423\u0427\u0415\u041D\u0418\u0415|\u0627\u0644\u062A\u062F\u0631\u064A\u0628|TUTORIAL
+load.roofs|Building the training roofs|\u0421\u0442\u0440\u043E\u0438\u043C \u0443\u0447\u0435\u0431\u043D\u044B\u0435 \u043A\u0440\u044B\u0448\u0438|\u0646\u0628\u0646\u064A \u0623\u0633\u0637\u062D \u0627\u0644\u062A\u062F\u0631\u064A\u0628|Construyendo las azoteas de pr\xE1ctica
+load.join|Joining the rooftops|\u041F\u043E\u0434\u043D\u0438\u043C\u0430\u0435\u043C\u0441\u044F \u043D\u0430 \u043A\u0440\u044B\u0448\u0438|\u0646\u0635\u0639\u062F \u0625\u0644\u0649 \u0627\u0644\u0623\u0633\u0637\u062D|Subiendo a las azoteas
+load.shaders|Warming up shaders|\u0413\u043E\u0442\u043E\u0432\u0438\u043C \u0433\u0440\u0430\u0444\u0438\u043A\u0443|\u0646\u062C\u0647\u0651\u0632 \u0627\u0644\u0631\u0633\u0648\u0645\u064A\u0627\u062A|Preparando los gr\xE1ficos
+load.profile|Getting your profile|\u0417\u0430\u0433\u0440\u0443\u0436\u0430\u0435\u043C \u0442\u0432\u043E\u0439 \u043F\u0440\u043E\u0444\u0438\u043B\u044C|\u0646\u062D\u0636\u0631 \u0645\u0644\u0641\u0643 \u0627\u0644\u0634\u062E\u0635\u064A|Cargando tu perfil
+
+net.connecting|Connecting to the city\u2026|\u041F\u043E\u0434\u043A\u043B\u044E\u0447\u0430\u0435\u043C\u0441\u044F \u043A \u0433\u043E\u0440\u043E\u0434\u0443\u2026|\u0646\u062A\u0635\u0644 \u0628\u0627\u0644\u0645\u062F\u064A\u0646\u0629\u2026|Conectando con la ciudad\u2026
+net.hosting|Online \xB7 you are hosting the lobby|\u041E\u043D\u043B\u0430\u0439\u043D \xB7 \u0438\u0433\u0440\u0443 \u0432\u0435\u0434\u0451\u0448\u044C \u0442\u044B|\u0645\u062A\u0635\u0644 \xB7 \u0623\u0646\u062A \u062A\u0633\u062A\u0636\u064A\u0641 \u0627\u0644\u0633\u0627\u062D\u0629|En l\xEDnea \xB7 t\xFA alojas la sala
+net.client|Online \xB7 connected to lobby|\u041E\u043D\u043B\u0430\u0439\u043D \xB7 \u0442\u044B \u0432 \u043E\u0431\u0449\u0435\u0439 \u0438\u0433\u0440\u0435|\u0645\u062A\u0635\u0644 \xB7 \u0623\u0646\u062A \u0641\u064A \u0627\u0644\u0633\u0627\u062D\u0629|En l\xEDnea \xB7 conectado a la sala
+net.hostLeft|Host left \u2014 migrating lobby\u2026|\u0412\u0435\u0434\u0443\u0449\u0438\u0439 \u0432\u044B\u0448\u0435\u043B \u2014 \u043F\u0435\u0440\u0435\u043D\u043E\u0441\u0438\u043C \u0438\u0433\u0440\u0443\u2026|\u063A\u0627\u062F\u0631 \u0627\u0644\u0645\u0636\u064A\u0641 \u2014 \u0646\u0646\u0642\u0644 \u0627\u0644\u0633\u0627\u062D\u0629\u2026|El anfitri\xF3n se fue: moviendo la sala\u2026
+net.retry|Offline \u2014 playing with bots, retrying\u2026|\u041D\u0435\u0442 \u0441\u0432\u044F\u0437\u0438 \u2014 \u0438\u0433\u0440\u0430\u0435\u043C \u0441 \u0431\u043E\u0442\u0430\u043C\u0438, \u043F\u0440\u043E\u0431\u0443\u0435\u043C \u0441\u043D\u043E\u0432\u0430\u2026|\u063A\u064A\u0631 \u0645\u062A\u0635\u0644 \u2014 \u0646\u0644\u0639\u0628 \u0645\u0639 \u0627\u0644\u0631\u0648\u0628\u0648\u062A\u0627\u062A \u0648\u0646\u0639\u064A\u062F \u0627\u0644\u0645\u062D\u0627\u0648\u0644\u0629\u2026|Sin conexi\xF3n: juegas con bots, reintentando\u2026
+net.handover|Handing the lobby to an active player\u2026|\u041F\u0435\u0440\u0435\u0434\u0430\u0451\u043C \u0438\u0433\u0440\u0443 \u0430\u043A\u0442\u0438\u0432\u043D\u043E\u043C\u0443 \u0438\u0433\u0440\u043E\u043A\u0443\u2026|\u0646\u0646\u0642\u0644 \u0627\u0644\u0633\u0627\u062D\u0629 \u0625\u0644\u0649 \u0644\u0627\u0639\u0628 \u0646\u0634\u0637\u2026|Pasando la sala a un jugador activo\u2026
+net.tutorial|Tutorial (only you)|\u041E\u0431\u0443\u0447\u0435\u043D\u0438\u0435 (\u0442\u043E\u043B\u044C\u043A\u043E \u0442\u044B)|\u0627\u0644\u062A\u062F\u0631\u064A\u0628 (\u0623\u0646\u062A \u0648\u062D\u062F\u0643)|Tutorial (solo t\xFA)
+net.offline|Offline \u2014 playing with bots|\u0411\u0435\u0437 \u0441\u0435\u0442\u0438 \u2014 \u0438\u0433\u0440\u0430\u0435\u043C \u0441 \u0431\u043E\u0442\u0430\u043C\u0438|\u063A\u064A\u0631 \u0645\u062A\u0635\u0644 \u2014 \u0646\u0644\u0639\u0628 \u0645\u0639 \u0627\u0644\u0631\u0648\u0628\u0648\u062A\u0627\u062A|Sin conexi\xF3n: juegas con bots
+net.joining|Joining a room\u2026|\u0412\u0445\u043E\u0434\u0438\u043C \u0432 \u043A\u043E\u043C\u043D\u0430\u0442\u0443\u2026|\u0646\u062F\u062E\u0644 \u0627\u0644\u063A\u0631\u0641\u0629\u2026|Entrando en una sala\u2026
+net.noRoom|No room yet \u2014 playing with bots\u2026|\u041A\u043E\u043C\u043D\u0430\u0442\u044B \u043F\u043E\u043A\u0430 \u043D\u0435\u0442 \u2014 \u0438\u0433\u0440\u0430\u0435\u043C \u0441 \u0431\u043E\u0442\u0430\u043C\u0438\u2026|\u0644\u0627 \u062A\u0648\u062C\u062F \u063A\u0631\u0641\u0629 \u0628\u0639\u062F \u2014 \u0646\u0644\u0639\u0628 \u0645\u0639 \u0627\u0644\u0631\u0648\u0628\u0648\u062A\u0627\u062A\u2026|A\xFAn no hay sala: juegas con bots\u2026
+net.lost|Connection lost \u2014 playing with bots, reconnecting\u2026|\u0421\u0432\u044F\u0437\u044C \u043F\u0440\u043E\u043F\u0430\u043B\u0430 \u2014 \u0438\u0433\u0440\u0430\u0435\u043C \u0441 \u0431\u043E\u0442\u0430\u043C\u0438, \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0430\u0435\u043C\u0441\u044F \u0441\u043D\u043E\u0432\u0430\u2026|\u0627\u0646\u0642\u0637\u0639 \u0627\u0644\u0627\u062A\u0635\u0627\u0644 \u2014 \u0646\u0644\u0639\u0628 \u0645\u0639 \u0627\u0644\u0631\u0648\u0628\u0648\u062A\u0627\u062A \u0648\u0646\u0639\u064A\u062F \u0627\u0644\u0627\u062A\u0635\u0627\u0644\u2026|Conexi\xF3n perdida: juegas con bots, reconectando\u2026
+net.roomError|Could not enter the room \u2014 playing with bots, trying again\u2026|\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0432\u043E\u0439\u0442\u0438 \u0432 \u043A\u043E\u043C\u043D\u0430\u0442\u0443 \u2014 \u0438\u0433\u0440\u0430\u0435\u043C \u0441 \u0431\u043E\u0442\u0430\u043C\u0438, \u043F\u0440\u043E\u0431\u0443\u0435\u043C \u0435\u0449\u0451 \u0440\u0430\u0437\u2026|\u062A\u0639\u0630\u0651\u0631 \u062F\u062E\u0648\u0644 \u0627\u0644\u063A\u0631\u0641\u0629 \u2014 \u0646\u0644\u0639\u0628 \u0645\u0639 \u0627\u0644\u0631\u0648\u0628\u0648\u062A\u0627\u062A \u0648\u0646\u062D\u0627\u0648\u0644 \u0645\u062C\u062F\u062F\u064B\u0627\u2026|No se pudo entrar en la sala: juegas con bots, reintentando\u2026
+net.room|Online \xB7 room of {n}|\u041E\u043D\u043B\u0430\u0439\u043D \xB7 \u0432 \u043A\u043E\u043C\u043D\u0430\u0442\u0435: {n}|\u0645\u062A\u0635\u0644 \xB7 \u0641\u064A \u0627\u0644\u063A\u0631\u0641\u0629: {n}|En l\xEDnea \xB7 en la sala: {n}
+net.roomBots|Online \xB7 room of {n} \xB7 you run the bots|\u041E\u043D\u043B\u0430\u0439\u043D \xB7 \u0432 \u043A\u043E\u043C\u043D\u0430\u0442\u0435: {n} \xB7 \u0431\u043E\u0442\u044B \u0443 \u0442\u0435\u0431\u044F|\u0645\u062A\u0635\u0644 \xB7 \u0641\u064A \u0627\u0644\u063A\u0631\u0641\u0629: {n} \xB7 \u0627\u0644\u0631\u0648\u0628\u0648\u062A\u0627\u062A \u0639\u0646\u062F\u0643|En l\xEDnea \xB7 en la sala: {n} \xB7 t\xFA llevas los bots
+
+em.title|EMOTES|\u042D\u041C\u041E\u0426\u0418\u0418|\u0627\u0644\u062A\u0639\u0627\u0628\u064A\u0631|GESTOS
+em.hint|press a key or click \xB7 B closes|\u043D\u0430\u0436\u043C\u0438 \u043A\u043B\u0430\u0432\u0438\u0448\u0443 \u0438\u043B\u0438 \u0449\u0451\u043B\u043A\u043D\u0438 \xB7 B \u0437\u0430\u043A\u0440\u044B\u0432\u0430\u0435\u0442|\u0627\u0636\u063A\u0637 \u0645\u0641\u062A\u0627\u062D\u064B\u0627 \u0623\u0648 \u0627\u0646\u0642\u0631 \xB7 B \u0644\u0644\u0625\u063A\u0644\u0627\u0642|pulsa una tecla o haz clic \xB7 B cierra
+em.dance|dance|\u0442\u0430\u043D\u0435\u0446|\u0631\u0642\u0635\u0629|baile
+
+dm.title|TRAINING DUMMY|\u041C\u0410\u041D\u0415\u041A\u0415\u041D|\u062F\u0645\u064A\u0629 \u062A\u062F\u0631\u064A\u0628|MU\xD1ECO DE PR\xC1CTICA
+dm.hit|hit me!|\u0431\u0435\u0439 \u043C\u0435\u043D\u044F!|\u0627\u0636\u0631\u0628\u0646\u064A!|\xA1dame!
+dm.dps|DAMAGE / s|\u0423\u0420\u041E\u041D / \u0441|\u0627\u0644\u0636\u0631\u0631 / \u062B|DA\xD1O / s
+dm.kbs|KNOCKBACK / s|\u041E\u0422\u0411\u0420\u041E\u0421 / \u0441|\u0627\u0644\u062F\u0641\u0639 / \u062B|EMPUJE / s
+pad.up|UPGRADE|\u0423\u041B\u0423\u0427\u0428\u0418\u0422\u042C|\u062A\u0631\u0642\u064A\u0629|MEJORA
+pad.reset|RESET|\u0421\u0411\u0420\u041E\u0421|\u0625\u0639\u0627\u062F\u0629|REINICIAR
+pad.duel|DUEL|\u0414\u0423\u042D\u041B\u042C|\u0645\u0628\u0627\u0631\u0632\u0629|DUELO
+
+sign.welcome.t|WELCOME!|\u041F\u0420\u0418\u0412\u0415\u0422!|\u0623\u0647\u0644\u064B\u0627 \u0628\u0643!|\xA1HOLA!
+sign.welcome|This is the tutorial. \xB6 WASD to move, mouse to look around.|\u042D\u0442\u043E \u043E\u0431\u0443\u0447\u0435\u043D\u0438\u0435. \xB6 \u0425\u043E\u0434\u0438 \u043D\u0430 WASD, \u043E\u0441\u043C\u0430\u0442\u0440\u0438\u0432\u0430\u0439\u0441\u044F \u043C\u044B\u0448\u044C\u044E.|\u0647\u0630\u0627 \u0647\u0648 \u0627\u0644\u062A\u062F\u0631\u064A\u0628. \xB6 \u062A\u062D\u0631\u0651\u0643 \u0628\u0623\u0632\u0631\u0627\u0631 WASD \u0648\u0627\u0646\u0638\u0631 \u062D\u0648\u0644\u0643 \u0628\u0627\u0644\u0641\u0623\u0631\u0629.|Esto es el tutorial. \xB6 Mu\xE9vete con WASD y mira con el rat\xF3n.
+sign.run.t|RUN|\u0411\u0415\u0413|\u0627\u0631\u0643\u0636|CORRE
+sign.run|Tap SHIFT to switch between running and walking. Running uses stamina (the yellow bar).|\u041D\u0430\u0436\u043C\u0438 SHIFT, \u0447\u0442\u043E\u0431\u044B \u043F\u0435\u0440\u0435\u043A\u043B\u044E\u0447\u0430\u0442\u044C\u0441\u044F \u043C\u0435\u0436\u0434\u0443 \u0431\u0435\u0433\u043E\u043C \u0438 \u0448\u0430\u0433\u043E\u043C. \u0411\u0435\u0433 \u0442\u0440\u0430\u0442\u0438\u0442 \u0432\u044B\u043D\u043E\u0441\u043B\u0438\u0432\u043E\u0441\u0442\u044C (\u0436\u0451\u043B\u0442\u0430\u044F \u043F\u043E\u043B\u043E\u0441\u043A\u0430).|\u0627\u0636\u063A\u0637 SHIFT \u0644\u0644\u062A\u0628\u062F\u064A\u0644 \u0628\u064A\u0646 \u0627\u0644\u062C\u0631\u064A \u0648\u0627\u0644\u0645\u0634\u064A. \u0627\u0644\u062C\u0631\u064A \u064A\u0633\u062A\u0647\u0644\u0643 \u0627\u0644\u0637\u0627\u0642\u0629 (\u0627\u0644\u0634\u0631\u064A\u0637 \u0627\u0644\u0623\u0635\u0641\u0631).|Pulsa SHIFT para cambiar entre correr y andar. Correr gasta energ\xEDa (la barra amarilla).
+sign.jump.t|JUMP|\u041F\u0420\u042B\u0416\u041E\u041A|\u0627\u0642\u0641\u0632|SALTA
+sign.jump|Press SPACE to jump over the gap.|\u041D\u0430\u0436\u043C\u0438 \u041F\u0420\u041E\u0411\u0415\u041B, \u0447\u0442\u043E\u0431\u044B \u043F\u0435\u0440\u0435\u043F\u0440\u044B\u0433\u043D\u0443\u0442\u044C \u043F\u0440\u043E\u043F\u0430\u0441\u0442\u044C.|\u0627\u0636\u063A\u0637 \u0627\u0644\u0645\u0633\u0627\u0641\u0629 \u0644\u0644\u0642\u0641\u0632 \u0641\u0648\u0642 \u0627\u0644\u0641\u062C\u0648\u0629.|Pulsa ESPACIO para saltar el hueco.
+sign.double.t|DOUBLE JUMP|\u0414\u0412\u041E\u0419\u041D\u041E\u0419 \u041F\u0420\u042B\u0416\u041E\u041A|\u0642\u0641\u0632\u0629 \u0645\u0632\u062F\u0648\u062C\u0629|DOBLE SALTO
+sign.double|Press SPACE again while in the air to jump a second time. Get up the wall!|\u041D\u0430\u0436\u043C\u0438 \u041F\u0420\u041E\u0411\u0415\u041B \u0435\u0449\u0451 \u0440\u0430\u0437 \u0432 \u0432\u043E\u0437\u0434\u0443\u0445\u0435, \u0447\u0442\u043E\u0431\u044B \u043F\u0440\u044B\u0433\u043D\u0443\u0442\u044C \u0432\u0442\u043E\u0440\u043E\u0439 \u0440\u0430\u0437. \u0417\u0430\u0431\u0435\u0440\u0438\u0441\u044C \u043D\u0430 \u0441\u0442\u0435\u043D\u0443!|\u0627\u0636\u063A\u0637 \u0627\u0644\u0645\u0633\u0627\u0641\u0629 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649 \u0641\u064A \u0627\u0644\u0647\u0648\u0627\u0621 \u0644\u062A\u0642\u0641\u0632 \u062B\u0627\u0646\u064A\u0629. \u0627\u0635\u0639\u062F \u0627\u0644\u062C\u062F\u0627\u0631!|Pulsa ESPACIO otra vez en el aire para saltar de nuevo. \xA1Sube el muro!
+sign.gap.t|BIG GAP|\u0411\u041E\u041B\u042C\u0428\u0410\u042F \u041F\u0420\u041E\u041F\u0410\u0421\u0422\u042C|\u0641\u062C\u0648\u0629 \u0643\u0628\u064A\u0631\u0629|GRAN HUECO
+sign.gap|Run (SHIFT), jump at the edge, then double jump. If you fall you come back here.|\u0420\u0430\u0437\u0431\u0435\u0433\u0438\u0441\u044C (SHIFT), \u043F\u0440\u044B\u0433\u043D\u0438 \u0443 \u043A\u0440\u0430\u044F \u0438 \u0441\u0434\u0435\u043B\u0430\u0439 \u0434\u0432\u043E\u0439\u043D\u043E\u0439 \u043F\u0440\u044B\u0436\u043E\u043A. \u0423\u043F\u0430\u0434\u0451\u0448\u044C \u2014 \u0432\u0435\u0440\u043D\u0451\u0448\u044C\u0441\u044F \u0441\u044E\u0434\u0430.|\u0627\u0631\u0643\u0636 (SHIFT) \u0648\u0627\u0642\u0641\u0632 \u0639\u0646\u062F \u0627\u0644\u062D\u0627\u0641\u0629 \u062B\u0645 \u0627\u0642\u0641\u0632 \u0645\u0631\u0629 \u062B\u0627\u0646\u064A\u0629. \u0625\u0630\u0627 \u0633\u0642\u0637\u062A \u062A\u0639\u0648\u062F \u0625\u0644\u0649 \u0647\u0646\u0627.|Corre (SHIFT), salta en el borde y haz doble salto. Si te caes, vuelves aqu\xED.
+sign.nice.t|NICE JUMPING!|\u041E\u0422\u041B\u0418\u0427\u041D\u042B\u0419 \u041F\u0420\u042B\u0416\u041E\u041A!|\u0642\u0641\u0632 \u0631\u0627\u0626\u0639!|\xA1BUEN SALTO!
+sign.nice|Weapons training is across the bridge.|\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430 \u0441 \u043E\u0440\u0443\u0436\u0438\u0435\u043C \u2014 \u0437\u0430 \u043C\u043E\u0441\u0442\u043E\u043C.|\u062A\u062F\u0631\u064A\u0628 \u0627\u0644\u0623\u0633\u0644\u062D\u0629 \u0639\u0644\u0649 \u0627\u0644\u062C\u0627\u0646\u0628 \u0627\u0644\u0622\u062E\u0631 \u0645\u0646 \u0627\u0644\u062C\u0633\u0631.|El entrenamiento con armas est\xE1 al cruzar el puente.
+sign.ups.t|UPGRADES|\u0423\u041B\u0423\u0427\u0428\u0415\u041D\u0418\u042F|\u0627\u0644\u062A\u0631\u0642\u064A\u0627\u062A|MEJORAS
+sign.ups|Stand on the green pad to get upgrade cards, pick with 1-5 (or tap). In a match every kill gives you one. You lose them when you die!|\u0412\u0441\u0442\u0430\u043D\u044C \u043D\u0430 \u0437\u0435\u043B\u0451\u043D\u044B\u0439 \u043A\u0440\u0443\u0433 \u0438 \u0432\u044B\u0431\u0435\u0440\u0438 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0443 \u043A\u043B\u0430\u0432\u0438\u0448\u0430\u043C\u0438 1\u20135 (\u0438\u043B\u0438 \u043A\u0430\u0441\u0430\u043D\u0438\u0435\u043C). \u0412 \u043C\u0430\u0442\u0447\u0435 \u0435\u0451 \u0434\u0430\u0451\u0442 \u043A\u0430\u0436\u0434\u0430\u044F \u043F\u043E\u0431\u0435\u0434\u0430. \u0412\u044B\u0431\u044C\u044E\u0442 \u2014 \u0432\u0441\u0451 \u043F\u0440\u043E\u043F\u0430\u0434\u0451\u0442!|\u0642\u0641 \u0639\u0644\u0649 \u0627\u0644\u062F\u0627\u0626\u0631\u0629 \u0627\u0644\u062E\u0636\u0631\u0627\u0621 \u0648\u0627\u062E\u062A\u0631 \u0628\u0637\u0627\u0642\u0629 \u0628\u0627\u0644\u0623\u0632\u0631\u0627\u0631 1\u20135 (\u0623\u0648 \u0628\u0627\u0644\u0644\u0645\u0633). \u0641\u064A \u0627\u0644\u0645\u0628\u0627\u0631\u0627\u0629 \u0643\u0644 \u0641\u0648\u0632 \u064A\u0645\u0646\u062D\u0643 \u0628\u0637\u0627\u0642\u0629. \u0648\u062A\u062E\u0633\u0631\u0647\u0627 \u0643\u0644\u0647\u0627 \u0639\u0646\u062F \u0625\u0642\u0635\u0627\u0626\u0643!|Pisa el c\xEDrculo verde y elige carta con 1-5 (o tocando). En la partida, cada victoria te da una. \xA1Las pierdes si te eliminan!
+sign.shoot.t|SHOOTING|\u0421\u0422\u0420\u0415\u041B\u042C\u0411\u0410|\u0627\u0644\u0631\u0645\u0627\u064A\u0629|DISPARAR
+sign.shoot|LEFT CLICK shoots, RIGHT CLICK zooms, R reloads. The dummies show your average DAMAGE and KNOCKBACK per second.|\u041B\u0415\u0412\u0410\u042F \u041A\u041D\u041E\u041F\u041A\u0410 \u2014 \u043E\u0433\u043E\u043D\u044C, \u041F\u0420\u0410\u0412\u0410\u042F \u2014 \u043F\u0440\u0438\u0446\u0435\u043B, R \u2014 \u043F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0430. \u041C\u0430\u043D\u0435\u043A\u0435\u043D\u044B \u043F\u043E\u043A\u0430\u0437\u044B\u0432\u0430\u044E\u0442 \u0441\u0440\u0435\u0434\u043D\u0438\u0439 \u0423\u0420\u041E\u041D \u0438 \u041E\u0422\u0411\u0420\u041E\u0421 \u0432 \u0441\u0435\u043A\u0443\u043D\u0434\u0443.|\u0627\u0644\u0632\u0631 \u0627\u0644\u0623\u064A\u0633\u0631 \u0644\u0644\u0625\u0637\u0644\u0627\u0642\u060C \u0627\u0644\u0623\u064A\u0645\u0646 \u0644\u0644\u062A\u0642\u0631\u064A\u0628\u060C R \u0644\u0644\u062A\u0644\u0642\u064A\u0645. \u062A\u0639\u0631\u0636 \u0627\u0644\u062F\u0645\u0649 \u0645\u062A\u0648\u0633\u0637 \u0627\u0644\u0636\u0631\u0631 \u0648\u0627\u0644\u062F\u0641\u0639 \u0641\u064A \u0627\u0644\u062B\u0627\u0646\u064A\u0629.|CLIC IZQUIERDO dispara, DERECHO hace zoom, R recarga. Los mu\xF1ecos muestran tu DA\xD1O y EMPUJE medios por segundo.
+sign.knife.t|KNIFE & ABILITIES|\u041D\u041E\u0416 \u0418 \u0421\u041F\u041E\u0421\u041E\u0411\u041D\u041E\u0421\u0422\u0418|\u0627\u0644\u0633\u0643\u064A\u0646 \u0648\u0627\u0644\u0642\u062F\u0631\u0627\u062A|CUCHILLO Y PODERES
+sign.knife|Got a knife upgrade? F draws the knife, click to slash. Some upgrades unlock abilities on Q, E and C.|\u0415\u0441\u0442\u044C \u0443\u043B\u0443\u0447\u0448\u0435\u043D\u0438\u0435 \u043D\u043E\u0436\u0430? F \u0434\u043E\u0441\u0442\u0430\u0451\u0442 \u043D\u043E\u0436, \u0449\u0435\u043B\u0447\u043E\u043A \u2014 \u0443\u0434\u0430\u0440. \u041D\u0435\u043A\u043E\u0442\u043E\u0440\u044B\u0435 \u0443\u043B\u0443\u0447\u0448\u0435\u043D\u0438\u044F \u0434\u0430\u044E\u0442 \u0441\u043F\u043E\u0441\u043E\u0431\u043D\u043E\u0441\u0442\u0438 \u043D\u0430 Q, E \u0438 C.|\u0644\u062F\u064A\u0643 \u062A\u0631\u0642\u064A\u0629 \u0633\u0643\u064A\u0646\u061F \u0632\u0631 F \u064A\u062E\u0631\u062C \u0627\u0644\u0633\u0643\u064A\u0646\u060C \u0648\u0627\u0646\u0642\u0631 \u0644\u0644\u0636\u0631\u0628. \u0628\u0639\u0636 \u0627\u0644\u062A\u0631\u0642\u064A\u0627\u062A \u062A\u0641\u062A\u062D \u0642\u062F\u0631\u0627\u062A \u0639\u0644\u0649 Q \u0648E \u0648C.|\xBFTienes una mejora de cuchillo? F lo saca y con un clic golpeas. Algunas mejoras dan habilidades en Q, E y C.
+sign.guns.t|SHOTGUN & SNIPER|\u0414\u0420\u041E\u0411\u041E\u0412\u0418\u041A \u0418 \u0421\u041D\u0410\u0419\u041F\u0415\u0420\u041A\u0410|\u0627\u0644\u062E\u0631\u0637\u0648\u0634 \u0648\u0627\u0644\u0642\u0646\u0627\u0635\u0629|ESCOPETA Y MIRA
+sign.guns|Their upgrades give you new guns! MOUSE WHEEL, X or 1-4 switches: rifle, shotgun, sniper, knife. Zoom with the sniper.|\u0418\u0445 \u0443\u043B\u0443\u0447\u0448\u0435\u043D\u0438\u044F \u0434\u0430\u044E\u0442 \u043D\u043E\u0432\u043E\u0435 \u043E\u0440\u0443\u0436\u0438\u0435! \u041A\u041E\u041B\u0401\u0421\u0418\u041A\u041E, X \u0438\u043B\u0438 1\u20134: \u0432\u0438\u043D\u0442\u043E\u0432\u043A\u0430, \u0434\u0440\u043E\u0431\u043E\u0432\u0438\u043A, \u0441\u043D\u0430\u0439\u043F\u0435\u0440\u043A\u0430, \u043D\u043E\u0436. \u0421\u043E \u0441\u043D\u0430\u0439\u043F\u0435\u0440\u043A\u043E\u0439 \u0446\u0435\u043B\u044C\u0441\u044F \u0447\u0435\u0440\u0435\u0437 \u043F\u0440\u0438\u0446\u0435\u043B.|\u062A\u0631\u0642\u064A\u0627\u062A\u0647\u0645\u0627 \u062A\u0645\u0646\u062D\u0643 \u0623\u0633\u0644\u062D\u0629 \u062C\u062F\u064A\u062F\u0629! \u0628\u062F\u0651\u0644 \u0628\u0639\u062C\u0644\u0629 \u0627\u0644\u0641\u0623\u0631\u0629 \u0623\u0648 X \u0623\u0648 1\u20134: \u0628\u0646\u062F\u0642\u064A\u0629\u060C \u062E\u0631\u0637\u0648\u0634\u060C \u0642\u0646\u0627\u0635\u0629\u060C \u0633\u0643\u064A\u0646. \u0627\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u062A\u0642\u0631\u064A\u0628 \u0645\u0639 \u0627\u0644\u0642\u0646\u0627\u0635\u0629.|\xA1Sus mejoras te dan armas nuevas! Cambia con la RUEDA, X o 1-4: rifle, escopeta, francotirador, cuchillo. Con el francotirador, usa el zoom.
+sign.duel.t|DUEL A BOT|\u0414\u0423\u042D\u041B\u042C \u0421 \u0411\u041E\u0422\u041E\u041C|\u0628\u0627\u0631\u0632 \u0631\u0648\u0628\u0648\u062A\u064B\u0627|DUELO CON UN BOT
+sign.duel|Step on the red pad: you pick 5 upgrades, the bot gets 5 too, then you fight 1 on 1!|\u0412\u0441\u0442\u0430\u043D\u044C \u043D\u0430 \u043A\u0440\u0430\u0441\u043D\u044B\u0439 \u043A\u0440\u0443\u0433: \u0442\u044B \u0432\u044B\u0431\u0435\u0440\u0435\u0448\u044C 5 \u0443\u043B\u0443\u0447\u0448\u0435\u043D\u0438\u0439, \u0431\u043E\u0442 \u0442\u043E\u0436\u0435 \u043F\u043E\u043B\u0443\u0447\u0438\u0442 5, \u0438 \u043D\u0430\u0447\u043D\u0451\u0442\u0441\u044F \u0431\u043E\u0439 \u043E\u0434\u0438\u043D \u043D\u0430 \u043E\u0434\u0438\u043D!|\u0642\u0641 \u0639\u0644\u0649 \u0627\u0644\u062F\u0627\u0626\u0631\u0629 \u0627\u0644\u062D\u0645\u0631\u0627\u0621: \u062A\u062E\u062A\u0627\u0631 5 \u062A\u0631\u0642\u064A\u0627\u062A \u0648\u064A\u062D\u0635\u0644 \u0627\u0644\u0631\u0648\u0628\u0648\u062A \u0639\u0644\u0649 5\u060C \u062B\u0645 \u062A\u062A\u0628\u0627\u0631\u0632\u0627\u0646 \u0648\u0627\u062D\u062F\u064B\u0627 \u0644\u0648\u0627\u062D\u062F!|Pisa el c\xEDrculo rojo: eliges 5 mejoras, el bot recibe otras 5 \xA1y luch\xE1is uno contra uno!
+sign.chat.t|CHAT & EMOTES|\u0427\u0410\u0422 \u0418 \u042D\u041C\u041E\u0426\u0418\u0418|\u0627\u0644\u062F\u0631\u062F\u0634\u0629 \u0648\u0627\u0644\u062A\u0639\u0627\u0628\u064A\u0631|CHAT Y GESTOS
+sign.chat|ENTER (or T) to chat: your text shows above your head. B opens the emotes: wave, dance and more.|ENTER (\u0438\u043B\u0438 T) \u2014 \u0447\u0430\u0442: \u0442\u0435\u043A\u0441\u0442 \u043F\u043E\u044F\u0432\u0438\u0442\u0441\u044F \u043D\u0430\u0434 \u0433\u043E\u043B\u043E\u0432\u043E\u0439. B \u2014 \u044D\u043C\u043E\u0446\u0438\u0438: \u043F\u043E\u043C\u0430\u0448\u0438, \u0441\u0442\u0430\u043D\u0446\u0443\u0439 \u0438 \u043D\u0435 \u0442\u043E\u043B\u044C\u043A\u043E.|\u0632\u0631 ENTER (\u0623\u0648 T) \u0644\u0644\u062F\u0631\u062F\u0634\u0629: \u064A\u0638\u0647\u0631 \u0646\u0635\u0643 \u0641\u0648\u0642 \u0631\u0623\u0633\u0643. \u0632\u0631 B \u064A\u0641\u062A\u062D \u0627\u0644\u062A\u0639\u0627\u0628\u064A\u0631: \u0644\u0648\u0651\u062D \u0648\u0627\u0631\u0642\u0635 \u0648\u063A\u064A\u0631\u0647\u0627.|ENTER (o T) para el chat: tu texto sale sobre tu cabeza. B abre los gestos: saluda, baila y m\xE1s.
+sign.ready.t|READY?|\u0413\u041E\u0422\u041E\u0412 \u041A \u0418\u0413\u0420\u0415?|\u0645\u0633\u062A\u0639\u062F\u061F|\xBFTODO LISTO?
+sign.ready|Press Esc and click EXIT TUTORIAL at the top to go back to the menu and play for real.|\u041D\u0430\u0436\u043C\u0438 Esc \u0438 \u043A\u043D\u043E\u043F\u043A\u0443 \xAB\u0412\u042B\u0419\u0422\u0418 \u0418\u0417 \u041E\u0411\u0423\u0427\u0415\u041D\u0418\u042F\xBB \u0432\u0432\u0435\u0440\u0445\u0443, \u0447\u0442\u043E\u0431\u044B \u0432\u0435\u0440\u043D\u0443\u0442\u044C\u0441\u044F \u0432 \u043C\u0435\u043D\u044E \u0438 \u0441\u044B\u0433\u0440\u0430\u0442\u044C \u043F\u043E-\u043D\u0430\u0441\u0442\u043E\u044F\u0449\u0435\u043C\u0443.|\u0627\u0636\u063A\u0637 Esc \u062B\u0645 \u0632\u0631 \xAB\u0627\u0644\u062E\u0631\u0648\u062C \u0645\u0646 \u0627\u0644\u062A\u062F\u0631\u064A\u0628\xBB \u0641\u064A \u0627\u0644\u0623\u0639\u0644\u0649 \u0644\u062A\u0639\u0648\u062F \u0625\u0644\u0649 \u0627\u0644\u0642\u0627\u0626\u0645\u0629 \u0648\u062A\u0628\u062F\u0623 \u0627\u0644\u0644\u0639\u0628 \u0627\u0644\u062D\u0642\u064A\u0642\u064A.|Pulsa Esc y haz clic en SALIR DEL TUTORIAL, arriba, para volver al men\xFA y jugar de verdad.
+
+bb.0.a|BULLET|BULLET|BULLET|BULLET
+bb.0.b|CHANGE|CHANGE|CHANGE|CHANGE
+bb.1.a|NO|\u041D\u0415|\u0645\u0645\u0646\u0648\u0639|NO
+bb.1.b|FALLING PLEASE|\u041F\u0410\u0414\u0410\u0422\u042C, \u041F\u041E\u0416\u0410\u041B\u0423\u0419\u0421\u0422\u0410|\u0627\u0644\u0633\u0642\u0648\u0637 \u0645\u0646 \u0641\u0636\u0644\u0643|CAERSE, POR FAVOR
+bb.2.a|UPGRADE|\u0423\u041B\u0423\u0427\u0428\u0410\u0419\u0421\u042F|\u0637\u0648\u0651\u0631 \u0633\u0644\u0627\u062D\u0643|MEJORA
+bb.2.b|OR DIE TRYING|\u0418\u041B\u0418 \u0425\u041E\u0422\u042F \u0411\u042B \u041F\u041E\u041F\u0420\u041E\u0411\u0423\u0419|\u0623\u0648 \u062D\u0627\u0648\u0644 \u0639\u0644\u0649 \u0627\u0644\u0623\u0642\u0644|O AL MENOS INT\xC9NTALO
+bb.3.a|JUMP!|\u041F\u0420\u042B\u0413\u0410\u0419!|\u0627\u0642\u0641\u0632!|\xA1SALTA!
+bb.3.b|mind the gap|\u043E\u0441\u0442\u043E\u0440\u043E\u0436\u043D\u043E, \u043F\u0440\u043E\u043F\u0430\u0441\u0442\u044C|\u0627\u0646\u062A\u0628\u0647 \u0644\u0644\u0641\u062C\u0648\u0629|cuidado con el hueco
+bb.4.a|ROOFTOP|\u041A\u0420\u042B\u0428\u0418|\u0627\u0644\u0623\u0633\u0637\u062D|AZOTEAS
+bb.4.b|FREE FOR ALL|\u041A\u0410\u0416\u0414\u042B\u0419 \u0421\u0410\u041C \u0417\u0410 \u0421\u0415\u0411\u042F|\u0627\u0644\u0643\u0644 \u0636\u062F \u0627\u0644\u0643\u0644|TODOS CONTRA TODOS
+bb.5.a|PEW PEW|\u041F\u0418\u0423-\u041F\u0418\u0423|\u0628\u064A\u0648 \u0628\u064A\u0648|PIU PIU
+bb.5.b|certified fun|\u0432\u0435\u0441\u0435\u043B\u044C\u0435 \u0441 \u0433\u0430\u0440\u0430\u043D\u0442\u0438\u0435\u0439|\u0645\u062A\u0639\u0629 \u0645\u0636\u0645\u0648\u0646\u0629|diversi\xF3n certificada
+
+bot.k0|gg|gg, \u0445\u043E\u0440\u043E\u0448\u0430\u044F \u0438\u0433\u0440\u0430|\u0644\u0639\u0628\u0629 \u062C\u064A\u062F\u0629|gg, bien jugado
+bot.k1|good fight!|\u043E\u0442\u043B\u0438\u0447\u043D\u044B\u0439 \u0431\u043E\u0439!|\u0646\u0632\u0627\u0644 \u0631\u0627\u0626\u0639!|\xA1buena pelea!
+bot.k2|nice try!|\u0445\u043E\u0440\u043E\u0448\u0430\u044F \u043F\u043E\u043F\u044B\u0442\u043A\u0430!|\u0645\u062D\u0627\u0648\u0644\u0629 \u062C\u064A\u062F\u0629!|\xA1buen intento!
+bot.k3|oops, sorry|\u043E\u0439, \u0438\u0437\u0432\u0438\u043D\u0438|\u0639\u0641\u0648\u064B\u0627\u060C \u0622\u0633\u0641|uy, perdona
+bot.k4|get off my roof!|\u0431\u0440\u044B\u0441\u044C \u0441 \u043C\u043E\u0435\u0439 \u043A\u0440\u044B\u0448\u0438!|\u0627\u0646\u0632\u0644 \u0639\u0646 \u0633\u0637\u062D\u064A!|\xA1fuera de mi azotea!
+bot.k5|pew pew|\u043F\u0438\u0443-\u043F\u0438\u0443|\u0628\u064A\u0648 \u0628\u064A\u0648|piu piu
+bot.k6|close one!|\u0435\u043B\u0435-\u0435\u043B\u0435!|\u0643\u0627\u0646\u062A \u0642\u0631\u064A\u0628\u0629!|\xA1por los pelos!
+bot.k7|better luck next time|\u043F\u043E\u0432\u0435\u0437\u0451\u0442 \u0432 \u0434\u0440\u0443\u0433\u043E\u0439 \u0440\u0430\u0437|\u062D\u0638\u064B\u0627 \u0623\u0648\u0641\u0631 \u0627\u0644\u0645\u0631\u0629 \u0627\u0644\u0642\u0627\u062F\u0645\u0629|m\xE1s suerte la pr\xF3xima
+bot.d0|nice shot|\u043C\u0435\u0442\u043A\u0438\u0439 \u0432\u044B\u0441\u0442\u0440\u0435\u043B|\u0637\u0644\u0642\u0629 \u062C\u0645\u064A\u0644\u0629|buen tiro
+bot.d1|gg|gg, \u0445\u043E\u0440\u043E\u0448\u043E \u0441\u044B\u0433\u0440\u0430\u043D\u043E|\u0623\u062D\u0633\u0646\u062A \u0627\u0644\u0644\u0639\u0628|gg, bien hecho
+bot.d2|how?!|\u043A\u0430\u043A \u0442\u0430\u043A?!|\u0643\u064A\u0641\u061F!|\xA1\xBFc\xF3mo?!
+bot.d3|I lagged|\u0443 \u043C\u0435\u043D\u044F \u043B\u0430\u0433\u0430\u043B\u043E|\u062A\u0623\u062E\u0631 \u0627\u0644\u0627\u062A\u0635\u0627\u0644 \u0639\u0646\u062F\u064A|tuve lag
+bot.d4|rematch?|\u0440\u0435\u0432\u0430\u043D\u0448?|\u062C\u0648\u0644\u0629 \u0623\u062E\u0631\u0649\u061F|\xBFrevancha?
+bot.d5|ouch|\u0430\u0439|\u0622\u062E|ay
+bot.d6|not fair!|\u043D\u0435\u0447\u0435\u0441\u0442\u043D\u043E!|\u0647\u0630\u0627 \u0644\u064A\u0633 \u0639\u062F\u0644\u064B\u0627!|\xA1no es justo!
+bot.d7|wp|\u043A\u0440\u0430\u0441\u0438\u0432\u043E \u0441\u044B\u0433\u0440\u0430\u043D\u043E|\u0644\u0639\u0628 \u0645\u0645\u062A\u0627\u0632|muy bien
+
+st.dmg|{p} damage|{p} \u043A \u0443\u0440\u043E\u043D\u0443|\u0627\u0644\u0636\u0631\u0631 {p}|{p} de da\xF1o
+st.rate|{p} fire rate|{p} \u043A \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u0440\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u0438|\u0633\u0631\u0639\u0629 \u0627\u0644\u0625\u0637\u0644\u0627\u0642 {p}|{p} de cadencia
+st.speed|{p} bullet speed|{p} \u043A \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u0438 \u043F\u0443\u043B\u044C|\u0633\u0631\u0639\u0629 \u0627\u0644\u0631\u0635\u0627\u0635 {p}|{p} de velocidad de bala
+st.size|{p} bullet size|{p} \u043A \u0440\u0430\u0437\u043C\u0435\u0440\u0443 \u043F\u0443\u043B\u044C|\u062D\u062C\u0645 \u0627\u0644\u0631\u0635\u0627\u0635 {p}|{p} de tama\xF1o de bala
+st.life|{p} range|{p} \u043A \u0434\u0430\u043B\u044C\u043D\u043E\u0441\u0442\u0438|\u0627\u0644\u0645\u062F\u0649 {p}|{p} de alcance
+st.spread|{p} spread|{p} \u043A \u0440\u0430\u0437\u0431\u0440\u043E\u0441\u0443|\u062A\u0634\u062A\u062A \u0627\u0644\u0631\u0635\u0627\u0635 {p}|{p} de dispersi\xF3n
+st.spread.add|a bit more spread|\u0440\u0430\u0437\u0431\u0440\u043E\u0441 \u0447\u0443\u0442\u044C \u0431\u043E\u043B\u044C\u0448\u0435|\u062A\u0634\u062A\u062A \u0623\u0643\u062B\u0631 \u0642\u0644\u064A\u0644\u064B\u0627|un poco m\xE1s de dispersi\xF3n
+st.pellets|+{n:# bullet/# bullets} per shot|+{n:# \u043F\u0443\u043B\u044F/# \u043F\u0443\u043B\u0438/# \u043F\u0443\u043B\u044C} \u0437\u0430 \u0432\u044B\u0441\u0442\u0440\u0435\u043B|\u0632\u064A\u0627\u062F\u0629 {n:\u0631\u0635\u0627\u0635\u0629/\u0631\u0635\u0627\u0635\u062A\u064A\u0646/# \u0631\u0635\u0627\u0635\u0627\u062A/# \u0631\u0635\u0627\u0635\u0629/# \u0631\u0635\u0627\u0635\u0629} \u0644\u0643\u0644 \u0637\u0644\u0642\u0629|+{n:# bala/# balas} por disparo
+st.mag|{p} magazine|{p} \u043A \u043C\u0430\u0433\u0430\u0437\u0438\u043D\u0443|\u0633\u0639\u0629 \u0627\u0644\u0645\u062E\u0632\u0646 {p}|{p} de cargador
+st.reload.fast|{a} faster reload|\u043F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0430 \u0431\u044B\u0441\u0442\u0440\u0435\u0435 \u043D\u0430 {a}|\u062A\u0644\u0642\u064A\u0645 \u0623\u0633\u0631\u0639 \u0628\u0646\u0633\u0628\u0629 {a}|recarga un {a} m\xE1s r\xE1pida
+st.reload.slow|{a} slower reload|\u043F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0430 \u043C\u0435\u0434\u043B\u0435\u043D\u043D\u0435\u0435 \u043D\u0430 {a}|\u062A\u0644\u0642\u064A\u0645 \u0623\u0628\u0637\u0623 \u0628\u0646\u0633\u0628\u0629 {a}|recarga un {a} m\xE1s lenta
+st.kb|{p} knockback|{p} \u043A \u043E\u0442\u0431\u0440\u0430\u0441\u044B\u0432\u0430\u043D\u0438\u044E|\u0642\u0648\u0629 \u0627\u0644\u062F\u0641\u0639 {p}|{p} de empuje
+st.kb.pull|bullets pull enemies toward you|\u043F\u0443\u043B\u0438 \u043F\u0440\u0438\u0442\u044F\u0433\u0438\u0432\u0430\u044E\u0442 \u0432\u0440\u0430\u0433\u043E\u0432 \u043A \u0442\u0435\u0431\u0435|\u0627\u0644\u0631\u0635\u0627\u0635 \u064A\u062C\u0630\u0628 \u0627\u0644\u062E\u0635\u0648\u0645 \u0646\u062D\u0648\u0643|las balas atraen a los rivales hacia ti
+st.bounce|+{n:# bounce/# bounces}|+{n:# \u043E\u0442\u0441\u043A\u043E\u043A/# \u043E\u0442\u0441\u043A\u043E\u043A\u0430/# \u043E\u0442\u0441\u043A\u043E\u043A\u043E\u0432}|\u0632\u064A\u0627\u062F\u0629 {n:\u0627\u0631\u062A\u062F\u0627\u062F \u0648\u0627\u062D\u062F/\u0627\u0631\u062A\u062F\u0627\u062F\u064A\u0646/# \u0627\u0631\u062A\u062F\u0627\u062F\u0627\u062A/# \u0627\u0631\u062A\u062F\u0627\u062F\u064B\u0627/# \u0627\u0631\u062A\u062F\u0627\u062F}|+{n:# rebote/# rebotes}
+st.pierce|bullets go through {n:# more enemy/# more enemies}|\u043F\u0443\u043B\u0438 \u043F\u0440\u043E\u0431\u0438\u0432\u0430\u044E\u0442 \u0435\u0449\u0451 {n:# \u0432\u0440\u0430\u0433\u0430/# \u0432\u0440\u0430\u0433\u043E\u0432/# \u0432\u0440\u0430\u0433\u043E\u0432}|\u0627\u0644\u0631\u0635\u0627\u0635 \u064A\u062E\u062A\u0631\u0642 {n:\u062E\u0635\u0645\u064B\u0627 \u0625\u0636\u0627\u0641\u064A\u064B\u0627/\u062E\u0635\u0645\u064A\u0646 \u0625\u0636\u0627\u0641\u064A\u064A\u0646/# \u062E\u0635\u0648\u0645 \u0625\u0636\u0627\u0641\u064A\u064A\u0646/# \u062E\u0635\u0645\u064B\u0627 \u0625\u0636\u0627\u0641\u064A\u064B\u0627/# \u062E\u0635\u0645 \u0625\u0636\u0627\u0641\u064A}|las balas atraviesan {n:# rival m\xE1s/# rivales m\xE1s}
+st.homing.1|slight homing|\u043F\u0443\u043B\u0438 \u0447\u0443\u0442\u044C-\u0447\u0443\u0442\u044C \u0434\u043E\u0432\u043E\u0440\u0430\u0447\u0438\u0432\u0430\u044E\u0442 \u043A \u0446\u0435\u043B\u0438|\u062A\u062A\u0628\u0639 \u0637\u0641\u064A\u0641 \u0644\u0644\u0647\u062F\u0641|leve seguimiento del blanco
+st.homing.2|light homing|\u043F\u0443\u043B\u0438 \u0441\u043B\u0435\u0433\u043A\u0430 \u0434\u043E\u0432\u043E\u0440\u0430\u0447\u0438\u0432\u0430\u044E\u0442 \u043A \u0446\u0435\u043B\u0438|\u062A\u062A\u0628\u0639 \u062E\u0641\u064A\u0641 \u0644\u0644\u0647\u062F\u0641|ligero seguimiento del blanco
+st.homing.3|homing bullets|\u0441\u0430\u043C\u043E\u043D\u0430\u0432\u043E\u0434\u044F\u0449\u0438\u0435\u0441\u044F \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0645\u062A\u062A\u0628\u0639|balas teledirigidas
+st.homing.4|strong homing|\u0441\u0438\u043B\u044C\u043D\u043E\u0435 \u0441\u0430\u043C\u043E\u043D\u0430\u0432\u0435\u0434\u0435\u043D\u0438\u0435|\u062A\u062A\u0628\u0639 \u0642\u0648\u064A \u0644\u0644\u0647\u062F\u0641|fuerte seguimiento del blanco
+st.homing.5|extreme homing|\u043D\u0435\u0432\u0435\u0440\u043E\u044F\u0442\u043D\u043E\u0435 \u0441\u0430\u043C\u043E\u043D\u0430\u0432\u0435\u0434\u0435\u043D\u0438\u0435|\u062A\u062A\u0628\u0639 \u062E\u0627\u0631\u0642 \u0644\u0644\u0647\u062F\u0641|seguimiento extremo del blanco
+st.explode.1|small explosions on hit|\u043C\u0430\u043B\u0435\u043D\u044C\u043A\u0438\u0435 \u0432\u0437\u0440\u044B\u0432\u044B \u043F\u0440\u0438 \u043F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u0438|\u0627\u0646\u0641\u062C\u0627\u0631\u0627\u062A \u0635\u063A\u064A\u0631\u0629 \u0639\u0646\u062F \u0627\u0644\u0625\u0635\u0627\u0628\u0629|peque\xF1as explosiones al impactar
+st.explode.2|explosions on hit|\u0432\u0437\u0440\u044B\u0432\u044B \u043F\u0440\u0438 \u043F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u0438|\u0627\u0646\u0641\u062C\u0627\u0631\u0627\u062A \u0639\u0646\u062F \u0627\u0644\u0625\u0635\u0627\u0628\u0629|explosiones al impactar
+st.explode.3|big explosions on hit|\u0431\u043E\u043B\u044C\u0448\u0438\u0435 \u0432\u0437\u0440\u044B\u0432\u044B \u043F\u0440\u0438 \u043F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u0438|\u0627\u0646\u0641\u062C\u0627\u0631\u0627\u062A \u0643\u0628\u064A\u0631\u0629 \u0639\u0646\u062F \u0627\u0644\u0625\u0635\u0627\u0628\u0629|grandes explosiones al impactar
+st.explode.4|huge explosions on hit|\u043E\u0433\u0440\u043E\u043C\u043D\u044B\u0435 \u0432\u0437\u0440\u044B\u0432\u044B \u043F\u0440\u0438 \u043F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u0438|\u0627\u0646\u0641\u062C\u0627\u0631\u0627\u062A \u0636\u062E\u0645\u0629 \u0639\u0646\u062F \u0627\u0644\u0625\u0635\u0627\u0628\u0629|enormes explosiones al impactar
+st.explode.5|gigantic explosions on hit|\u0433\u0438\u0433\u0430\u043D\u0442\u0441\u043A\u0438\u0435 \u0432\u0437\u0440\u044B\u0432\u044B \u043F\u0440\u0438 \u043F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u0438|\u0627\u0646\u0641\u062C\u0627\u0631\u0627\u062A \u0647\u0627\u0626\u0644\u0629 \u0639\u0646\u062F \u0627\u0644\u0625\u0635\u0627\u0628\u0629|explosiones gigantescas al impactar
+st.split|bullets split into {n} on hit|\u043F\u0440\u0438 \u043F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u0438 \u043F\u0443\u043B\u044F \u0434\u0435\u043B\u0438\u0442\u0441\u044F: \u043E\u0441\u043A\u043E\u043B\u043A\u043E\u0432 \u2014 {n}|\u062A\u0646\u0642\u0633\u0645 \u0627\u0644\u0631\u0635\u0627\u0635\u0629 \u0639\u0646\u062F \u0627\u0644\u0625\u0635\u0627\u0628\u0629 \u0625\u0644\u0649 {n}|las balas se dividen en {n} al impactar
+st.cluster|bullets burst into {n} minis at the end of their range|\u0432 \u043A\u043E\u043D\u0446\u0435 \u043F\u043E\u043B\u0451\u0442\u0430 \u043F\u0443\u043B\u044F \u0440\u0430\u0441\u0441\u044B\u043F\u0430\u0435\u0442\u0441\u044F: \u043C\u0438\u043D\u0438-\u043F\u0443\u043B\u044C \u2014 {n}|\u062A\u062A\u0646\u0627\u062B\u0631 \u0627\u0644\u0631\u0635\u0627\u0635\u0629 \u0641\u064A \u0646\u0647\u0627\u064A\u0629 \u0645\u062F\u0627\u0647\u0627 \u0625\u0644\u0649 {n} \u0635\u063A\u064A\u0631\u0629|las balas estallan en {n} minis al final de su alcance
+st.chain|hits chain lightning to {n:# enemy/# enemies}|\u043C\u043E\u043B\u043D\u0438\u044F \u043F\u0435\u0440\u0435\u0441\u043A\u0430\u043A\u0438\u0432\u0430\u0435\u0442 \u0435\u0449\u0451 \u043D\u0430 {n:# \u0432\u0440\u0430\u0433\u0430/# \u0432\u0440\u0430\u0433\u043E\u0432/# \u0432\u0440\u0430\u0433\u043E\u0432}|\u064A\u0646\u062A\u0642\u0644 \u0627\u0644\u0628\u0631\u0642 \u0625\u0644\u0649 {n:\u062E\u0635\u0645 \u0648\u0627\u062D\u062F/\u062E\u0635\u0645\u064A\u0646/# \u062E\u0635\u0648\u0645/# \u062E\u0635\u0645\u064B\u0627/# \u062E\u0635\u0645}|el rayo salta a {n:# rival/# rivales}
+st.burn|burns for {v} damage per second|\u043F\u043E\u0434\u0436\u0438\u0433\u0430\u0435\u0442: {v} \u0443\u0440\u043E\u043D\u0430 \u0432 \u0441\u0435\u043A\u0443\u043D\u0434\u0443|\u064A\u062D\u0631\u0642 \u0628\u0636\u0631\u0631 {v} \u0641\u064A \u0627\u0644\u062B\u0627\u0646\u064A\u0629|quema con {v} de da\xF1o por segundo
+st.freeze|hits slow by {a}|\u043F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u044F \u0437\u0430\u043C\u0435\u0434\u043B\u044F\u044E\u0442 \u043D\u0430 {a}|\u0627\u0644\u0625\u0635\u0627\u0628\u0627\u062A \u062A\u0628\u0637\u0626 \u0628\u0646\u0633\u0628\u0629 {a}|los impactos ralentizan un {a}
+st.lifesteal|heal {a} of the damage you deal|\u043B\u0435\u0447\u0438\u0442 \u043D\u0430 {a} \u043D\u0430\u043D\u0435\u0441\u0451\u043D\u043D\u043E\u0433\u043E \u0443\u0440\u043E\u043D\u0430|\u062A\u0633\u062A\u0639\u064A\u062F {a} \u0645\u0646 \u0627\u0644\u0636\u0631\u0631 \u0627\u0644\u0630\u064A \u062A\u0633\u0628\u0628\u0647|te cura el {a} del da\xF1o que haces
+st.crit|{p} crit chance|{p} \u043A \u0448\u0430\u043D\u0441\u0443 \u043A\u0440\u0438\u0442\u0430|\u0641\u0631\u0635\u0629 \u0627\u0644\u0636\u0631\u0628\u0629 \u0627\u0644\u062D\u0631\u062C\u0629 {p}|{p} de prob. de cr\xEDtico
+st.critMult|{p} crit damage|{p} \u043A \u0443\u0440\u043E\u043D\u0443 \u043A\u0440\u0438\u0442\u0430|\u0636\u0631\u0631 \u0627\u0644\u0636\u0631\u0628\u0629 \u0627\u0644\u062D\u0631\u062C\u0629 {p}|{p} de da\xF1o cr\xEDtico
+st.headMult|{p} headshot damage|{p} \u043A \u0443\u0440\u043E\u043D\u0443 \u0432 \u0433\u043E\u043B\u043E\u0432\u0443|\u0636\u0631\u0631 \u0625\u0635\u0627\u0628\u0629 \u0627\u0644\u0631\u0623\u0633 {p}|{p} de da\xF1o a la cabeza
+st.bgrav.down|bullets drop|\u043F\u0443\u043B\u0438 \u043B\u0435\u0442\u044F\u0442 \u0434\u0443\u0433\u043E\u0439 \u0432\u043D\u0438\u0437|\u0627\u0644\u0631\u0635\u0627\u0635 \u064A\u0647\u0628\u0637 \u0623\u062B\u0646\u0627\u0621 \u0627\u0644\u0637\u064A\u0631\u0627\u0646|las balas caen en arco
+st.bgrav.up|bullets float upward|\u043F\u0443\u043B\u0438 \u0432\u0441\u043F\u043B\u044B\u0432\u0430\u044E\u0442 \u0432\u0432\u0435\u0440\u0445|\u0627\u0644\u0631\u0635\u0627\u0635 \u064A\u0637\u0641\u0648 \u0625\u0644\u0649 \u0627\u0644\u0623\u0639\u0644\u0649|las balas flotan hacia arriba
+st.wave|wobbly bullets|\u043F\u0443\u043B\u0438 \u0432\u0438\u043B\u044F\u044E\u0442|\u0631\u0635\u0627\u0635 \u0645\u062A\u0645\u0627\u064A\u0644|balas serpenteantes
+st.accel|bullets speed up in flight|\u043F\u0443\u043B\u0438 \u0440\u0430\u0437\u0433\u043E\u043D\u044F\u044E\u0442\u0441\u044F \u0432 \u043F\u043E\u043B\u0451\u0442\u0435|\u064A\u062A\u0633\u0627\u0631\u0639 \u0627\u0644\u0631\u0635\u0627\u0635 \u0623\u062B\u0646\u0627\u0621 \u0627\u0644\u0637\u064A\u0631\u0627\u0646|las balas aceleran en vuelo
+st.grow|bullets grow in flight|\u043F\u0443\u043B\u0438 \u0440\u0430\u0441\u0442\u0443\u0442 \u0432 \u043F\u043E\u043B\u0451\u0442\u0435|\u064A\u0643\u0628\u0631 \u0627\u0644\u0631\u0635\u0627\u0635 \u0623\u062B\u0646\u0627\u0621 \u0627\u0644\u0637\u064A\u0631\u0627\u0646|las balas crecen en vuelo
+st.boomerang|bullets fly back to you|\u043F\u0443\u043B\u0438 \u0432\u043E\u0437\u0432\u0440\u0430\u0449\u0430\u044E\u0442\u0441\u044F \u043A \u0442\u0435\u0431\u0435|\u064A\u0639\u0648\u062F \u0627\u0644\u0631\u0635\u0627\u0635 \u0625\u0644\u064A\u0643|las balas vuelven hacia ti
+st.hole.1|small black holes on hit|\u043C\u0430\u043B\u0435\u043D\u044C\u043A\u0438\u0435 \u0447\u0451\u0440\u043D\u044B\u0435 \u0434\u044B\u0440\u044B \u043F\u0440\u0438 \u043F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u0438|\u062B\u0642\u0648\u0628 \u0633\u0648\u062F\u0627\u0621 \u0635\u063A\u064A\u0631\u0629 \u0639\u0646\u062F \u0627\u0644\u0625\u0635\u0627\u0628\u0629|peque\xF1os agujeros negros al impactar
+st.hole.2|black holes on hit|\u0447\u0451\u0440\u043D\u044B\u0435 \u0434\u044B\u0440\u044B \u043F\u0440\u0438 \u043F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u0438|\u062B\u0642\u0648\u0628 \u0633\u0648\u062F\u0627\u0621 \u0639\u0646\u062F \u0627\u0644\u0625\u0635\u0627\u0628\u0629|agujeros negros al impactar
+st.hole.3|giant black holes on hit|\u0433\u0438\u0433\u0430\u043D\u0442\u0441\u043A\u0438\u0435 \u0447\u0451\u0440\u043D\u044B\u0435 \u0434\u044B\u0440\u044B \u043F\u0440\u0438 \u043F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u0438|\u062B\u0642\u0648\u0628 \u0633\u0648\u062F\u0627\u0621 \u0639\u0645\u0644\u0627\u0642\u0629 \u0639\u0646\u062F \u0627\u0644\u0625\u0635\u0627\u0628\u0629|agujeros negros gigantes al impactar
+st.recoil|every shot pushes you back|\u043A\u0430\u0436\u0434\u044B\u0439 \u0432\u044B\u0441\u0442\u0440\u0435\u043B \u0442\u043E\u043B\u043A\u0430\u0435\u0442 \u0442\u0435\u0431\u044F \u043D\u0430\u0437\u0430\u0434|\u0643\u0644 \u0637\u0644\u0642\u0629 \u062A\u062F\u0641\u0639\u0643 \u0625\u0644\u0649 \u0627\u0644\u062E\u0644\u0641|cada disparo te empuja hacia atr\xE1s
+st.sticky|bullets stick, then explode|\u043F\u0443\u043B\u0438 \u043F\u0440\u0438\u043B\u0438\u043F\u0430\u044E\u0442, \u0430 \u043F\u043E\u0442\u043E\u043C \u0432\u0437\u0440\u044B\u0432\u0430\u044E\u0442\u0441\u044F|\u064A\u0644\u062A\u0635\u0642 \u0627\u0644\u0631\u0635\u0627\u0635 \u062B\u0645 \u064A\u0646\u0641\u062C\u0631|las balas se pegan y luego explotan
+st.nova|kills release a ring of {n} bullets|\u043F\u043E\u0431\u0435\u0434\u0430 \u0432\u044B\u043F\u0443\u0441\u043A\u0430\u0435\u0442 \u043A\u043E\u043B\u044C\u0446\u043E \u043F\u0443\u043B\u044C: {n}|\u0643\u0644 \u0641\u0648\u0632 \u064A\u0637\u0644\u0642 \u062D\u0644\u0642\u0629 \u0645\u0646 \u0627\u0644\u0631\u0635\u0627\u0635: {n}|cada victoria lanza un anillo de {n} balas
+st.killHeal|kills give {v} HP|\u043F\u043E\u0431\u0435\u0434\u0430 \u0434\u0430\u0451\u0442 {v} \u0437\u0434\u043E\u0440\u043E\u0432\u044C\u044F|\u0643\u0644 \u0641\u0648\u0632 \u064A\u0645\u0646\u062D\u0643 {v} \u0645\u0646 \u0627\u0644\u0635\u062D\u0629|cada victoria te da {v} de vida
+st.deathBomb|you explode when you are eliminated|\u0435\u0441\u043B\u0438 \u0442\u0435\u0431\u044F \u0432\u044B\u0431\u0438\u043B\u0438, \u0433\u0440\u0435\u043C\u0438\u0442 \u0432\u0437\u0440\u044B\u0432|\u062A\u0646\u0641\u062C\u0631 \u0639\u0646\u062F \u0625\u0642\u0635\u0627\u0626\u0643|explotas cuando te eliminan
+st.move|{p} move speed|{p} \u043A \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u0438 \u0431\u0435\u0433\u0430 \u0438 \u0448\u0430\u0433\u0430|\u0633\u0631\u0639\u0629 \u0627\u0644\u062D\u0631\u0643\u0629 {p}|{p} de velocidad
+st.jump|{p} jump height|{p} \u043A \u0432\u044B\u0441\u043E\u0442\u0435 \u043F\u0440\u044B\u0436\u043A\u0430|\u0627\u0631\u062A\u0641\u0627\u0639 \u0627\u0644\u0642\u0641\u0632 {p}|{p} de altura de salto
+st.jumps|+{n:# air jump/# air jumps}|+{n:# \u043F\u0440\u044B\u0436\u043E\u043A/# \u043F\u0440\u044B\u0436\u043A\u0430/# \u043F\u0440\u044B\u0436\u043A\u043E\u0432} \u0432 \u0432\u043E\u0437\u0434\u0443\u0445\u0435|\u0632\u064A\u0627\u062F\u0629 {n:\u0642\u0641\u0632\u0629/\u0642\u0641\u0632\u062A\u064A\u0646/# \u0642\u0641\u0632\u0627\u062A/# \u0642\u0641\u0632\u0629/# \u0642\u0641\u0632\u0629} \u0641\u064A \u0627\u0644\u0647\u0648\u0627\u0621|+{n:# salto/# saltos} en el aire
+st.maxHp|{p} max HP|{p} \u043A \u0437\u0430\u043F\u0430\u0441\u0443 \u0437\u0434\u043E\u0440\u043E\u0432\u044C\u044F|\u0627\u0644\u0635\u062D\u0629 \u0627\u0644\u0642\u0635\u0648\u0649 {p}|{p} de vida m\xE1xima
+st.regen|regenerate {v} HP per second|{v} \u0437\u0434\u043E\u0440\u043E\u0432\u044C\u044F \u0432 \u0441\u0435\u043A\u0443\u043D\u0434\u0443|\u062A\u0633\u062A\u0639\u064A\u062F {v} \u0645\u0646 \u0627\u0644\u0635\u062D\u0629 \u0641\u064A \u0627\u0644\u062B\u0627\u0646\u064A\u0629|recuperas {v} de vida por segundo
+st.stam|{p} stamina|{p} \u043A \u0432\u044B\u043D\u043E\u0441\u043B\u0438\u0432\u043E\u0441\u0442\u0438|\u0627\u0644\u0637\u0627\u0642\u0629 {p}|{p} de energ\xEDa
+st.stamRegen|{p} stamina recovery|{p} \u043A \u0432\u043E\u0441\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u044E \u0432\u044B\u043D\u043E\u0441\u043B\u0438\u0432\u043E\u0441\u0442\u0438|\u0627\u0633\u062A\u0639\u0627\u062F\u0629 \u0627\u0644\u0637\u0627\u0642\u0629 {p}|{p} de recuperaci\xF3n de energ\xEDa
+st.sprintCost.less|running costs {a} less stamina|\u0431\u0435\u0433 \u0442\u0440\u0430\u0442\u0438\u0442 \u043D\u0430 {a} \u043C\u0435\u043D\u044C\u0448\u0435 \u0432\u044B\u043D\u043E\u0441\u043B\u0438\u0432\u043E\u0441\u0442\u0438|\u0627\u0644\u062C\u0631\u064A \u064A\u0633\u062A\u0647\u0644\u0643 \u0637\u0627\u0642\u0629 \u0623\u0642\u0644 \u0628\u0646\u0633\u0628\u0629 {a}|correr gasta un {a} menos de energ\xEDa
+st.sprintCost.more|running costs {a} more stamina|\u0431\u0435\u0433 \u0442\u0440\u0430\u0442\u0438\u0442 \u043D\u0430 {a} \u0431\u043E\u043B\u044C\u0448\u0435 \u0432\u044B\u043D\u043E\u0441\u043B\u0438\u0432\u043E\u0441\u0442\u0438|\u0627\u0644\u062C\u0631\u064A \u064A\u0633\u062A\u0647\u0644\u0643 \u0637\u0627\u0642\u0629 \u0623\u0643\u062B\u0631 \u0628\u0646\u0633\u0628\u0629 {a}|correr gasta un {a} m\xE1s de energ\xEDa
+st.sprintMult|{p} running speed|{p} \u043A \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u0438 \u0431\u0435\u0433\u0430|\u0633\u0631\u0639\u0629 \u0627\u0644\u062C\u0631\u064A {p}|{p} de velocidad al correr
+st.grav.low|{a} lower gravity|\u0433\u0440\u0430\u0432\u0438\u0442\u0430\u0446\u0438\u044F \u0441\u043B\u0430\u0431\u0435\u0435 \u043D\u0430 {a}|\u062C\u0627\u0630\u0628\u064A\u0629 \u0623\u0642\u0644 \u0628\u0646\u0633\u0628\u0629 {a}|un {a} menos de gravedad
+st.grav.high|{a} higher gravity|\u0433\u0440\u0430\u0432\u0438\u0442\u0430\u0446\u0438\u044F \u0441\u0438\u043B\u044C\u043D\u0435\u0435 \u043D\u0430 {a}|\u062C\u0627\u0630\u0628\u064A\u0629 \u0623\u0643\u062B\u0631 \u0628\u0646\u0633\u0628\u0629 {a}|un {a} m\xE1s de gravedad
+st.dash|dash (E)|\u0440\u044B\u0432\u043E\u043A (E)|\u0627\u0646\u062F\u0641\u0627\u0639 (E)|embestida (E)
+st.dash.fast|dash (E) with a much shorter cooldown|\u0440\u044B\u0432\u043E\u043A (E) \u043F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0436\u0430\u0435\u0442\u0441\u044F \u043D\u0430\u043C\u043D\u043E\u0433\u043E \u0431\u044B\u0441\u0442\u0440\u0435\u0435|\u0627\u0646\u062F\u0641\u0627\u0639 (E) \u0628\u0641\u062A\u0631\u0629 \u0627\u0646\u062A\u0638\u0627\u0631 \u0623\u0642\u0635\u0631 \u0628\u0643\u062B\u064A\u0631|embestida (E) con mucha menos espera
+st.throwN|throw your gun (Q): it bursts into {n} bullets|\u0431\u0440\u043E\u0441\u043E\u043A \u043E\u0440\u0443\u0436\u0438\u044F (Q): \u0440\u0430\u0437\u043B\u0435\u0442\u0430\u0435\u0442\u0441\u044F \u043D\u0430 \u043F\u0443\u043B\u0438 \u2014 {n}|\u0627\u0631\u0645\u0650 \u0633\u0644\u0627\u062D\u0643 (Q): \u064A\u062A\u0646\u0627\u062B\u0631 \u0625\u0644\u0649 {n} \u0631\u0635\u0627\u0635\u0629|lanza tu arma (Q): estalla en {n} balas
+st.throwCd|{a} shorter throw cooldown|\u0431\u0440\u043E\u0441\u043E\u043A \u0433\u043E\u0442\u043E\u0432 \u043D\u0430 {a} \u0431\u044B\u0441\u0442\u0440\u0435\u0435|\u0641\u062A\u0631\u0629 \u0627\u0646\u062A\u0638\u0627\u0631 \u0627\u0644\u0631\u0645\u064A \u0623\u0642\u0635\u0631 \u0628\u0646\u0633\u0628\u0629 {a}|un {a} menos de espera para lanzar
+st.armor.less|take {a} less damage|\u043F\u043E\u043B\u0443\u0447\u0430\u0435\u0448\u044C \u043D\u0430 {a} \u043C\u0435\u043D\u044C\u0448\u0435 \u0443\u0440\u043E\u043D\u0430|\u062A\u062A\u0644\u0642\u0649 \u0636\u0631\u0631\u064B\u0627 \u0623\u0642\u0644 \u0628\u0646\u0633\u0628\u0629 {a}|recibes un {a} menos de da\xF1o
+st.armor.more|take {a} more damage|\u043F\u043E\u043B\u0443\u0447\u0430\u0435\u0448\u044C \u043D\u0430 {a} \u0431\u043E\u043B\u044C\u0448\u0435 \u0443\u0440\u043E\u043D\u0430|\u062A\u062A\u0644\u0642\u0649 \u0636\u0631\u0631\u064B\u0627 \u0623\u0643\u062B\u0631 \u0628\u0646\u0633\u0628\u0629 {a}|recibes un {a} m\xE1s de da\xF1o
+st.thorns|attackers take {a} of the damage|\u0430\u0442\u0430\u043A\u0443\u044E\u0449\u0438\u0439 \u043F\u043E\u043B\u0443\u0447\u0430\u0435\u0442 {a} \u0443\u0440\u043E\u043D\u0430 \u043E\u0431\u0440\u0430\u0442\u043D\u043E|\u064A\u062A\u0644\u0642\u0649 \u0627\u0644\u0645\u0647\u0627\u062C\u0645 {a} \u0645\u0646 \u0627\u0644\u0636\u0631\u0631|quien te ataca recibe el {a} del da\xF1o
+st.reflect|reflect {a} of incoming damage|\u043E\u0442\u0440\u0430\u0436\u0430\u0435\u0442 {a} \u0432\u0445\u043E\u0434\u044F\u0449\u0435\u0433\u043E \u0443\u0440\u043E\u043D\u0430|\u064A\u0639\u0643\u0633 {a} \u0645\u0646 \u0627\u0644\u0636\u0631\u0631 \u0627\u0644\u0642\u0627\u062F\u0645|reflejas el {a} del da\xF1o recibido
+st.scale.small|you are {a} smaller|\u0442\u044B \u043C\u0435\u043D\u044C\u0448\u0435 \u043D\u0430 {a}|\u062D\u062C\u0645\u0643 \u0623\u0635\u063A\u0631 \u0628\u0646\u0633\u0628\u0629 {a}|eres un {a} m\xE1s peque\xF1o
+st.scale.big|you are {a} bigger|\u0442\u044B \u0431\u043E\u043B\u044C\u0448\u0435 \u043D\u0430 {a}|\u062D\u062C\u0645\u0643 \u0623\u0643\u0628\u0631 \u0628\u0646\u0633\u0628\u0629 {a}|eres un {a} m\xE1s grande
+st.orbit|+{n:# orb/# orbs} circling you|+{n:# \u0448\u0430\u0440/# \u0448\u0430\u0440\u0430/# \u0448\u0430\u0440\u043E\u0432} \u0432\u043E\u043A\u0440\u0443\u0433 \u0442\u0435\u0431\u044F|{n:\u0643\u0631\u0629 \u062A\u062F\u0648\u0631/\u0643\u0631\u062A\u0627\u0646 \u062A\u062F\u0648\u0631\u0627\u0646/# \u0643\u0631\u0627\u062A \u062A\u062F\u0648\u0631/# \u0643\u0631\u0629 \u062A\u062F\u0648\u0631/# \u0643\u0631\u0629 \u062A\u062F\u0648\u0631} \u062D\u0648\u0644\u0643|+{n:# orbe/# orbes} a tu alrededor
+st.luck|{a} chance to fire 4 bonus bullets|\u0448\u0430\u043D\u0441 {a} \u0432\u044B\u043F\u0443\u0441\u0442\u0438\u0442\u044C 4 \u043B\u0438\u0448\u043D\u0438\u0435 \u043F\u0443\u043B\u0438|\u0641\u0631\u0635\u0629 {a} \u0644\u0625\u0637\u0644\u0627\u0642 4 \u0631\u0635\u0627\u0635\u0627\u062A \u0625\u0636\u0627\u0641\u064A\u0629|{a} de probabilidad de 4 balas extra
+st.rainbow|rainbow bullets|\u0440\u0430\u0434\u0443\u0436\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0628\u0623\u0644\u0648\u0627\u0646 \u0642\u0648\u0633 \u0642\u0632\u062D|balas arco\xEDris
+st.confetti|confetti on hit|\u043A\u043E\u043D\u0444\u0435\u0442\u0442\u0438 \u043F\u0440\u0438 \u043F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u0438|\u0642\u0635\u0627\u0635\u0627\u062A \u0645\u0644\u0648\u0646\u0629 \u0639\u0646\u062F \u0627\u0644\u0625\u0635\u0627\u0628\u0629|confeti al impactar
+st.ghost|bullets pass through walls|\u043F\u0443\u043B\u0438 \u043F\u0440\u043E\u0445\u043E\u0434\u044F\u0442 \u0441\u043A\u0432\u043E\u0437\u044C \u0441\u0442\u0435\u043D\u044B|\u0627\u0644\u0631\u0635\u0627\u0635 \u064A\u062E\u062A\u0631\u0642 \u0627\u0644\u062C\u062F\u0631\u0627\u0646|las balas atraviesan paredes
+st.back|also fires {n:# bullet/# bullets} backwards|\u0441\u0442\u0440\u0435\u043B\u044F\u0435\u0442 \u0438 \u043D\u0430\u0437\u0430\u0434: {n:# \u043F\u0443\u043B\u044F/# \u043F\u0443\u043B\u0438/# \u043F\u0443\u043B\u044C}|\u064A\u0637\u0644\u0642 \u0623\u064A\u0636\u064B\u0627 {n:\u0631\u0635\u0627\u0635\u0629/\u0631\u0635\u0627\u0635\u062A\u064A\u0646/# \u0631\u0635\u0627\u0635\u0627\u062A/# \u0631\u0635\u0627\u0635\u0629/# \u0631\u0635\u0627\u0635\u0629} \u0625\u0644\u0649 \u0627\u0644\u062E\u0644\u0641|tambi\xE9n dispara {n:# bala/# balas} hacia atr\xE1s
+st.fan|bullets fly in a fan|\u043F\u0443\u043B\u0438 \u043B\u0435\u0442\u044F\u0442 \u0432\u0435\u0435\u0440\u043E\u043C|\u064A\u0637\u064A\u0631 \u0627\u0644\u0631\u0635\u0627\u0635 \u0639\u0644\u0649 \u0634\u0643\u0644 \u0645\u0631\u0648\u062D\u0629|las balas salen en abanico
+st.glide|glide (hold Space)|\u043F\u043B\u0430\u043D\u0438\u0440\u0443\u0439 (\u0434\u0435\u0440\u0436\u0438 \u043F\u0440\u043E\u0431\u0435\u043B)|\u062A\u062D\u0644\u064A\u0642 (\u0627\u0636\u063A\u0637 \u0627\u0644\u0645\u0633\u0627\u0641\u0629 \u0645\u0637\u0648\u0644\u064B\u0627)|planeas (mant\xE9n Espacio)
+st.slam|ground pound (C)|\u0443\u0434\u0430\u0440 \u043E \u0437\u0435\u043C\u043B\u044E (C)|\u0636\u0631\u0628\u0629 \u0627\u0644\u0623\u0631\u0636 (C)|pisot\xF3n (C)
+st.slam.strong|ground pound (C), extra strong|\u043C\u043E\u0449\u043D\u044B\u0439 \u0443\u0434\u0430\u0440 \u043E \u0437\u0435\u043C\u043B\u044E (C)|\u0636\u0631\u0628\u0629 \u0623\u0631\u0636 \u0642\u0648\u064A\u0629 \u062C\u062F\u064B\u0627 (C)|pisot\xF3n (C) extrafuerte
+st.airDmg|{p} damage in the air|{p} \u043A \u0443\u0440\u043E\u043D\u0443 \u0432 \u0432\u043E\u0437\u0434\u0443\u0445\u0435|\u0627\u0644\u0636\u0631\u0631 \u0641\u064A \u0627\u0644\u0647\u0648\u0627\u0621 {p}|{p} de da\xF1o en el aire
+st.berserk|{p} damage below 40% HP|{p} \u043A \u0443\u0440\u043E\u043D\u0443, \u0435\u0441\u043B\u0438 \u0437\u0434\u043E\u0440\u043E\u0432\u044C\u044F \u043C\u0435\u043D\u044C\u0448\u0435 40%|\u0627\u0644\u0636\u0631\u0631 \u0639\u0646\u062F\u0645\u0627 \u062A\u0642\u0644 \u0635\u062D\u062A\u0643 \u0639\u0646 40% {p}|{p} de da\xF1o con menos del 40 % de vida
+st.sprintDmg|{p} damage while running|{p} \u043A \u0443\u0440\u043E\u043D\u0443 \u043D\u0430 \u0431\u0435\u0433\u0443|\u0627\u0644\u0636\u0631\u0631 \u0623\u062B\u0646\u0627\u0621 \u0627\u0644\u062C\u0631\u064A {p}|{p} de da\xF1o al correr
+st.stillDmg|{p} damage while standing still|{p} \u043A \u0443\u0440\u043E\u043D\u0443, \u0435\u0441\u043B\u0438 \u0441\u0442\u043E\u0438\u0448\u044C \u043D\u0430 \u043C\u0435\u0441\u0442\u0435|\u0627\u0644\u0636\u0631\u0631 \u0623\u062B\u0646\u0627\u0621 \u0627\u0644\u0648\u0642\u0648\u0641 {p}|{p} de da\xF1o al estar quieto
+st.lastShot|{p} damage on the last bullet of the magazine|{p} \u043A \u0443\u0440\u043E\u043D\u0443 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u0439 \u043F\u0443\u043B\u0438 \u043C\u0430\u0433\u0430\u0437\u0438\u043D\u0430|\u0636\u0631\u0631 \u0622\u062E\u0631 \u0631\u0635\u0627\u0635\u0629 \u0641\u064A \u0627\u0644\u0645\u062E\u0632\u0646 {p}|{p} de da\xF1o en la \xFAltima bala del cargador
+st.firstShot|{p} damage on the first bullet of the magazine|{p} \u043A \u0443\u0440\u043E\u043D\u0443 \u043F\u0435\u0440\u0432\u043E\u0439 \u043F\u0443\u043B\u0438 \u043C\u0430\u0433\u0430\u0437\u0438\u043D\u0430|\u0636\u0631\u0631 \u0623\u0648\u0644 \u0631\u0635\u0627\u0635\u0629 \u0641\u064A \u0627\u0644\u0645\u062E\u0632\u0646 {p}|{p} de da\xF1o en la primera bala del cargador
+st.stamOnHit|hits give {v} stamina|\u043F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u044F \u0434\u0430\u044E\u0442 {v} \u0432\u044B\u043D\u043E\u0441\u043B\u0438\u0432\u043E\u0441\u0442\u0438|\u0643\u0644 \u0625\u0635\u0627\u0628\u0629 \u062A\u0645\u0646\u062D {v} \u0645\u0646 \u0627\u0644\u0637\u0627\u0642\u0629|cada impacto da {v} de energ\xEDa
+st.hpOnHit|hits heal {v} HP|\u043F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u044F \u043B\u0435\u0447\u0430\u0442 \u043D\u0430 {v}|\u0643\u0644 \u0625\u0635\u0627\u0628\u0629 \u062A\u0633\u062A\u0639\u064A\u062F {v} \u0645\u0646 \u0627\u0644\u0635\u062D\u0629|cada impacto cura {v} de vida
+st.reloadNova|reloading fires a ring of {n} bullets|\u043F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0430 \u0432\u044B\u043F\u0443\u0441\u043A\u0430\u0435\u0442 \u043A\u043E\u043B\u044C\u0446\u043E \u043F\u0443\u043B\u044C: {n}|\u0627\u0644\u062A\u0644\u0642\u064A\u0645 \u064A\u0637\u0644\u0642 \u062D\u0644\u0642\u0629 \u0645\u0646 \u0627\u0644\u0631\u0635\u0627\u0635: {n}|recargar lanza un anillo de {n} balas
+st.mine|reloading drops {n:# mine/# mines}|\u043F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0430 \u043E\u0441\u0442\u0430\u0432\u043B\u044F\u0435\u0442 {n:# \u043C\u0438\u043D\u0443/# \u043C\u0438\u043D\u044B/# \u043C\u0438\u043D}|\u0627\u0644\u062A\u0644\u0642\u064A\u0645 \u064A\u062A\u0631\u0643 {n:\u0644\u063A\u0645\u064B\u0627/\u0644\u063A\u0645\u064A\u0646/# \u0623\u0644\u063A\u0627\u0645/# \u0644\u063A\u0645\u064B\u0627/# \u0644\u063A\u0645}|recargar suelta {n:# mina/# minas}
+st.shield|+{v} shield that recharges|+{v} \u043A \u0449\u0438\u0442\u0443, \u043E\u043D \u0432\u043E\u0441\u0441\u0442\u0430\u043D\u0430\u0432\u043B\u0438\u0432\u0430\u0435\u0442\u0441\u044F|\u062F\u0631\u0639 +{v} \u064A\u062A\u062C\u062F\u062F|+{v} de escudo que se recarga
+st.dodge|{a} chance to dodge a hit|\u0448\u0430\u043D\u0441 {a} \u0443\u0432\u0435\u0440\u043D\u0443\u0442\u044C\u0441\u044F \u043E\u0442 \u043F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u044F|\u0641\u0631\u0635\u0629 {a} \u0644\u062A\u0641\u0627\u062F\u064A \u0627\u0644\u0625\u0635\u0627\u0628\u0629|{a} de probabilidad de esquivar
+st.momentum|{p} damage per kill this life|{p} \u043A \u0443\u0440\u043E\u043D\u0443 \u0437\u0430 \u043A\u0430\u0436\u0434\u0443\u044E \u043F\u043E\u0431\u0435\u0434\u0443 \u043F\u043E\u0434\u0440\u044F\u0434|\u0627\u0644\u0636\u0631\u0631 \u0644\u0643\u0644 \u0641\u0648\u0632 \u062F\u0648\u0646 \u0625\u0642\u0635\u0627\u0626\u0643 {p}|{p} de da\xF1o por victoria sin caer
+st.adrenaline|hits make you {a} faster|\u043F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u044F \u0443\u0441\u043A\u043E\u0440\u044F\u044E\u0442 \u0442\u0435\u0431\u044F \u043D\u0430 {a}|\u0643\u0644 \u0625\u0635\u0627\u0628\u0629 \u062A\u0632\u064A\u062F \u0633\u0631\u0639\u062A\u0643 \u0628\u0646\u0633\u0628\u0629 {a}|los impactos te hacen un {a} m\xE1s r\xE1pido
+st.stomp|jumping on heads deals {v} damage|\u043F\u0440\u044B\u0436\u043E\u043A \u0432\u0440\u0430\u0433\u0443 \u043D\u0430 \u0433\u043E\u043B\u043E\u0432\u0443: {v} \u0443\u0440\u043E\u043D\u0430|\u0627\u0644\u0642\u0641\u0632 \u0639\u0644\u0649 \u0631\u0624\u0648\u0633 \u0627\u0644\u062E\u0635\u0648\u0645 \u064A\u0633\u0628\u0628 {v} \u0636\u0631\u0631\u064B\u0627|saltar sobre cabezas hace {v} de da\xF1o
+st.jumpBoom|air jumps send out a {v} damage shockwave|\u043F\u0440\u044B\u0436\u043E\u043A \u0432 \u0432\u043E\u0437\u0434\u0443\u0445\u0435 \u0434\u0430\u0451\u0442 \u0443\u0434\u0430\u0440\u043D\u0443\u044E \u0432\u043E\u043B\u043D\u0443: {v} \u0443\u0440\u043E\u043D\u0430|\u0627\u0644\u0642\u0641\u0632 \u0641\u064A \u0627\u0644\u0647\u0648\u0627\u0621 \u064A\u0637\u0644\u0642 \u0645\u0648\u062C\u0629 \u0628\u0636\u0631\u0631 {v}|los saltos en el aire lanzan una onda de {v} de da\xF1o
+st.dashHit|dashing into enemies deals {v} damage|\u0440\u044B\u0432\u043E\u043A \u0432\u043E \u0432\u0440\u0430\u0433\u0430: {v} \u0443\u0440\u043E\u043D\u0430|\u0627\u0644\u0627\u0646\u062F\u0641\u0627\u0639 \u0646\u062D\u0648 \u0627\u0644\u062E\u0635\u0648\u0645 \u064A\u0633\u0628\u0628 {v} \u0636\u0631\u0631\u064B\u0627|embestir a rivales hace {v} de da\xF1o
+st.coldAura|enemies near you are {a} slower|\u0432\u0440\u0430\u0433\u0438 \u0440\u044F\u0434\u043E\u043C \u043C\u0435\u0434\u043B\u0435\u043D\u043D\u0435\u0435 \u043D\u0430 {a}|\u0627\u0644\u062E\u0635\u0648\u0645 \u0627\u0644\u0642\u0631\u064A\u0628\u0648\u0646 \u0623\u0628\u0637\u0623 \u0628\u0646\u0633\u0628\u0629 {a}|los rivales cercanos van un {a} m\xE1s lentos
+st.fireTrail|leave a burning trail ({v} damage per second)|\u0433\u043E\u0440\u044F\u0449\u0438\u0439 \u0441\u043B\u0435\u0434 ({v} \u0443\u0440\u043E\u043D\u0430 \u0432 \u0441\u0435\u043A\u0443\u043D\u0434\u0443)|\u062A\u062A\u0631\u0643 \u0623\u062B\u0631\u064B\u0627 \u0645\u0634\u062A\u0639\u0644\u064B\u0627 ({v} \u0636\u0631\u0631 \u0641\u064A \u0627\u0644\u062B\u0627\u0646\u064A\u0629)|dejas un rastro ardiente ({v} de da\xF1o por segundo)
+st.bigShot|every 5th shot is huge and deals {p} damage|\u043A\u0430\u0436\u0434\u044B\u0439 5-\u0439 \u0432\u044B\u0441\u0442\u0440\u0435\u043B \u043E\u0433\u0440\u043E\u043C\u043D\u044B\u0439: {p} \u043A \u0443\u0440\u043E\u043D\u0443|\u0643\u0644 \u062E\u0627\u0645\u0633 \u0637\u0644\u0642\u0629 \u0636\u062E\u0645\u0629 \u0648\u0636\u0631\u0631\u0647\u0627 {p}|cada 5.\xBA disparo es enorme: {p} de da\xF1o
+st.execute|hits finish off enemies below {a} HP|\u043F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u0435 \u0441\u0440\u0430\u0437\u0443 \u0432\u044B\u0431\u0438\u0432\u0430\u0435\u0442 \u0432\u0440\u0430\u0433\u0430, \u0435\u0441\u043B\u0438 \u0437\u0434\u043E\u0440\u043E\u0432\u044C\u044F \u043C\u0435\u043D\u044C\u0448\u0435 {a}|\u0627\u0644\u0625\u0635\u0627\u0628\u0629 \u062A\u064F\u0642\u0635\u064A \u0645\u0646 \u062A\u0642\u0644 \u0635\u062D\u062A\u0647 \u0639\u0646 {a}|los impactos eliminan a rivales con menos del {a} de vida
+st.thunder|crits call down lightning for {v} damage|\u043A\u0440\u0438\u0442\u044B \u0432\u044B\u0437\u044B\u0432\u0430\u044E\u0442 \u043C\u043E\u043B\u043D\u0438\u044E: {v} \u0443\u0440\u043E\u043D\u0430|\u0627\u0644\u0636\u0631\u0628\u0627\u062A \u0627\u0644\u062D\u0631\u062C\u0629 \u062A\u0633\u062A\u062F\u0639\u064A \u0628\u0631\u0642\u064B\u0627 \u0628\u0636\u0631\u0631 {v}|los cr\xEDticos llaman un rayo de {v} de da\xF1o
+st.cloak|stand still to turn invisible|\u0437\u0430\u043C\u0440\u0438, \u0447\u0442\u043E\u0431\u044B \u0441\u0442\u0430\u0442\u044C \u043D\u0435\u0432\u0438\u0434\u0438\u043C\u043A\u043E\u0439|\u0642\u0641 \u062B\u0627\u0628\u062A\u064B\u0627 \u0644\u062A\u0635\u0628\u062D \u062E\u0641\u064A\u064B\u0627|qu\xE9date quieto para ser invisible
+st.cloak.fast|stand still briefly to turn invisible|\u0437\u0430\u043C\u0440\u0438 \u043D\u0430 \u043C\u0438\u0433, \u0447\u0442\u043E\u0431\u044B \u0441\u0442\u0430\u0442\u044C \u043D\u0435\u0432\u0438\u0434\u0438\u043C\u043A\u043E\u0439|\u0642\u0641 \u062B\u0627\u0628\u062A\u064B\u0627 \u0644\u062D\u0638\u0629 \u0644\u062A\u0635\u0628\u062D \u062E\u0641\u064A\u064B\u0627|qu\xE9date quieto un instante para ser invisible
+st.killReload|kills reload your gun|\u043F\u043E\u0431\u0435\u0434\u0430 \u043F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0436\u0430\u0435\u0442 \u043E\u0440\u0443\u0436\u0438\u0435|\u0643\u0644 \u0641\u0648\u0632 \u064A\u0644\u0642\u0651\u0645 \u0633\u0644\u0627\u062D\u0643|cada victoria recarga tu arma
+st.killHole|kills open a black hole|\u043F\u043E\u0431\u0435\u0434\u0430 \u043E\u0442\u043A\u0440\u044B\u0432\u0430\u0435\u0442 \u0447\u0451\u0440\u043D\u0443\u044E \u0434\u044B\u0440\u0443|\u0643\u0644 \u0641\u0648\u0632 \u064A\u0641\u062A\u062D \u062B\u0642\u0628\u064B\u0627 \u0623\u0633\u0648\u062F|cada victoria abre un agujero negro
+st.strike|an orbital laser hits the nearest enemy for {v} every 6 s|\u043E\u0440\u0431\u0438\u0442\u0430\u043B\u044C\u043D\u044B\u0439 \u043B\u0430\u0437\u0435\u0440 \u0431\u044C\u0451\u0442 \u0431\u043B\u0438\u0436\u0430\u0439\u0448\u0435\u0433\u043E \u0432\u0440\u0430\u0433\u0430 \u043A\u0430\u0436\u0434\u044B\u0435 6 \u0441: {v} \u0443\u0440\u043E\u043D\u0430|\u0644\u064A\u0632\u0631 \u0645\u062F\u0627\u0631\u064A \u064A\u0635\u064A\u0628 \u0623\u0642\u0631\u0628 \u062E\u0635\u0645 \u0628\u0636\u0631\u0631 {v} \u0643\u0644 6 \u062B\u0648\u0627\u0646\u064D|un l\xE1ser orbital golpea al rival m\xE1s cercano con {v} cada 6 s
+st.extraLife|+{n:# extra life/# extra lives}|+{n:# \u0437\u0430\u043F\u0430\u0441\u043D\u0430\u044F \u0436\u0438\u0437\u043D\u044C/# \u0437\u0430\u043F\u0430\u0441\u043D\u044B\u0435 \u0436\u0438\u0437\u043D\u0438/# \u0437\u0430\u043F\u0430\u0441\u043D\u044B\u0445 \u0436\u0438\u0437\u043D\u0435\u0439}|{n:\u062D\u064A\u0627\u0629 \u0625\u0636\u0627\u0641\u064A\u0629/\u062D\u064A\u0627\u062A\u0627\u0646 \u0625\u0636\u0627\u0641\u064A\u062A\u0627\u0646/# \u0623\u0631\u0648\u0627\u062D \u0625\u0636\u0627\u0641\u064A\u0629/# \u062D\u064A\u0627\u0629 \u0625\u0636\u0627\u0641\u064A\u0629/# \u062D\u064A\u0627\u0629 \u0625\u0636\u0627\u0641\u064A\u0629}|+{n:# vida extra/# vidas extra}
+st.expireBoom|bullets explode at the end of their range|\u043F\u0443\u043B\u0438 \u0432\u0437\u0440\u044B\u0432\u0430\u044E\u0442\u0441\u044F \u0432 \u043A\u043E\u043D\u0446\u0435 \u043F\u043E\u043B\u0451\u0442\u0430|\u064A\u0646\u0641\u062C\u0631 \u0627\u0644\u0631\u0635\u0627\u0635 \u0641\u064A \u0646\u0647\u0627\u064A\u0629 \u0645\u062F\u0627\u0647|las balas explotan al final de su alcance
+st.knife|knife +{v} damage|\u043D\u043E\u0436: +{v} \u0443\u0440\u043E\u043D\u0430|\u0633\u0643\u064A\u0646: \u0636\u0631\u0631 +{v}|cuchillo: +{v} de da\xF1o
+st.knifeKb|{p} knife knockback|{p} \u043A \u043E\u0442\u0431\u0440\u0430\u0441\u044B\u0432\u0430\u043D\u0438\u044E \u043D\u043E\u0436\u043E\u043C|\u0642\u0648\u0629 \u062F\u0641\u0639 \u0627\u0644\u0633\u0643\u064A\u0646 {p}|{p} de empuje del cuchillo
+st.knifeKb.pull|knife hits pull enemies in|\u0443\u0434\u0430\u0440 \u043D\u043E\u0436\u043E\u043C \u043F\u0440\u0438\u0442\u044F\u0433\u0438\u0432\u0430\u0435\u0442 \u0432\u0440\u0430\u0433\u043E\u0432|\u0636\u0631\u0628\u0629 \u0627\u0644\u0633\u0643\u064A\u0646 \u062A\u062C\u0630\u0628 \u0627\u0644\u062E\u0635\u0648\u0645|el cuchillo atrae a los rivales
+st.knifeCd.fast|knife swings {a} faster|\u0443\u0434\u0430\u0440\u044B \u043D\u043E\u0436\u043E\u043C \u0431\u044B\u0441\u0442\u0440\u0435\u0435 \u043D\u0430 {a}|\u0636\u0631\u0628\u0627\u062A \u0627\u0644\u0633\u0643\u064A\u0646 \u0623\u0633\u0631\u0639 \u0628\u0646\u0633\u0628\u0629 {a}|golpes de cuchillo un {a} m\xE1s r\xE1pidos
+st.knifeCd.slow|knife swings {a} slower|\u0443\u0434\u0430\u0440\u044B \u043D\u043E\u0436\u043E\u043C \u043C\u0435\u0434\u043B\u0435\u043D\u043D\u0435\u0435 \u043D\u0430 {a}|\u0636\u0631\u0628\u0627\u062A \u0627\u0644\u0633\u0643\u064A\u0646 \u0623\u0628\u0637\u0623 \u0628\u0646\u0633\u0628\u0629 {a}|golpes de cuchillo un {a} m\xE1s lentos
+st.knifeRange|{p} knife reach|{p} \u043A \u0434\u043B\u0438\u043D\u0435 \u0443\u0434\u0430\u0440\u0430 \u043D\u043E\u0436\u043E\u043C|\u0645\u062F\u0649 \u0627\u0644\u0633\u0643\u064A\u0646 {p}|{p} de alcance del cuchillo
+st.knifeSwap|switch weapons {a} faster|\u0441\u043C\u0435\u043D\u0430 \u043E\u0440\u0443\u0436\u0438\u044F \u0431\u044B\u0441\u0442\u0440\u0435\u0435 \u043D\u0430 {a}|\u062A\u0628\u062F\u064A\u0644 \u0627\u0644\u0623\u0633\u0644\u062D\u0629 \u0623\u0633\u0631\u0639 \u0628\u0646\u0633\u0628\u0629 {a}|cambias de arma un {a} m\xE1s r\xE1pido
+st.knifeSpd|{p} speed with the knife out|{p} \u043A \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u0438 \u0441 \u043D\u043E\u0436\u043E\u043C \u0432 \u0440\u0443\u043A\u0435|\u0627\u0644\u0633\u0631\u0639\u0629 \u0648\u0627\u0644\u0633\u0643\u064A\u0646 \u0641\u064A \u064A\u062F\u0643 {p}|{p} de velocidad con el cuchillo en mano
+st.knifeWave|+{n:# slash wave/# slash waves} per swing|+{n:# \u0432\u043E\u043B\u043D\u0430/# \u0432\u043E\u043B\u043D\u044B/# \u0432\u043E\u043B\u043D} \u0437\u0430 \u0443\u0434\u0430\u0440 \u043D\u043E\u0436\u043E\u043C|\u0632\u064A\u0627\u062F\u0629 {n:\u0645\u0648\u062C\u0629/\u0645\u0648\u062C\u062A\u064A\u0646/# \u0645\u0648\u062C\u0627\u062A/# \u0645\u0648\u062C\u0629/# \u0645\u0648\u062C\u0629} \u0644\u0643\u0644 \u0636\u0631\u0628\u0629 \u0633\u0643\u064A\u0646|+{n:# onda/# ondas} por golpe de cuchillo
+st.wavePierce|slash waves go through enemies|\u0432\u043E\u043B\u043D\u044B \u043D\u043E\u0436\u0430 \u043F\u0440\u043E\u0445\u043E\u0434\u044F\u0442 \u0441\u043A\u0432\u043E\u0437\u044C \u0432\u0440\u0430\u0433\u043E\u0432|\u0645\u0648\u062C\u0627\u062A \u0627\u0644\u0633\u0643\u064A\u0646 \u062A\u062E\u062A\u0631\u0642 \u0627\u0644\u062E\u0635\u0648\u0645|las ondas atraviesan a los rivales
+st.knifeCrit|{p} knife crit chance|{p} \u043A \u0448\u0430\u043D\u0441\u0443 \u043A\u0440\u0438\u0442\u0430 \u043D\u043E\u0436\u043E\u043C|\u0641\u0631\u0635\u0629 \u0627\u0644\u0636\u0631\u0628\u0629 \u0627\u0644\u062D\u0631\u062C\u0629 \u0628\u0627\u0644\u0633\u0643\u064A\u0646 {p}|{p} de prob. de cr\xEDtico con cuchillo
+st.knifeLeech|knife hits heal {a} of the damage|\u0443\u0434\u0430\u0440 \u043D\u043E\u0436\u043E\u043C \u043B\u0435\u0447\u0438\u0442 \u043D\u0430 {a} \u0443\u0440\u043E\u043D\u0430|\u0636\u0631\u0628\u0629 \u0627\u0644\u0633\u0643\u064A\u0646 \u062A\u0633\u062A\u0639\u064A\u062F {a} \u0645\u0646 \u0627\u0644\u0636\u0631\u0631|el cuchillo cura el {a} del da\xF1o
+st.knifeArmor|take {a} less damage with the knife out|\u0441 \u043D\u043E\u0436\u043E\u043C \u0432 \u0440\u0443\u043A\u0435 \u043D\u0430 {a} \u043C\u0435\u043D\u044C\u0448\u0435 \u0443\u0440\u043E\u043D\u0430|\u0636\u0631\u0631 \u0623\u0642\u0644 \u0628\u0646\u0633\u0628\u0629 {a} \u0648\u0627\u0644\u0633\u0643\u064A\u0646 \u0641\u064A \u064A\u062F\u0643|un {a} menos de da\xF1o con el cuchillo en mano
+st.waveDmg|{p} slash wave damage|{p} \u043A \u0443\u0440\u043E\u043D\u0443 \u0432\u043E\u043B\u043D \u043D\u043E\u0436\u0430|\u0636\u0631\u0631 \u0645\u0648\u062C\u0627\u062A \u0627\u0644\u0633\u0643\u064A\u0646 {p}|{p} de da\xF1o de las ondas
+st.waveSize|{p} slash wave size|{p} \u043A \u0440\u0430\u0437\u043C\u0435\u0440\u0443 \u0432\u043E\u043B\u043D \u043D\u043E\u0436\u0430|\u062D\u062C\u0645 \u0645\u0648\u062C\u0627\u062A \u0627\u0644\u0633\u0643\u064A\u0646 {p}|{p} de tama\xF1o de las ondas
+st.waveSpeed|{p} slash wave speed|{p} \u043A \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u0438 \u0432\u043E\u043B\u043D \u043D\u043E\u0436\u0430|\u0633\u0631\u0639\u0629 \u0645\u0648\u062C\u0627\u062A \u0627\u0644\u0633\u0643\u064A\u0646 {p}|{p} de velocidad de las ondas
+st.shotgun|shotgun +{v} damage|\u0434\u0440\u043E\u0431\u043E\u0432\u0438\u043A: +{v} \u0443\u0440\u043E\u043D\u0430|\u062E\u0631\u0637\u0648\u0634: \u0636\u0631\u0631 +{v}|escopeta: +{v} de da\xF1o
+st.sgRate|{p} shotgun fire rate|{p} \u043A \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u0440\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u0438 \u0434\u0440\u043E\u0431\u043E\u0432\u0438\u043A\u0430|\u0633\u0631\u0639\u0629 \u0625\u0637\u0644\u0627\u0642 \u0627\u0644\u062E\u0631\u0637\u0648\u0634 {p}|{p} de cadencia de escopeta
+st.sgReload.fast|{a} faster shotgun reload|\u043F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0430 \u0434\u0440\u043E\u0431\u043E\u0432\u0438\u043A\u0430 \u0431\u044B\u0441\u0442\u0440\u0435\u0435 \u043D\u0430 {a}|\u062A\u0644\u0642\u064A\u0645 \u0627\u0644\u062E\u0631\u0637\u0648\u0634 \u0623\u0633\u0631\u0639 \u0628\u0646\u0633\u0628\u0629 {a}|recarga de escopeta un {a} m\xE1s r\xE1pida
+st.sgReload.slow|{a} slower shotgun reload|\u043F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0430 \u0434\u0440\u043E\u0431\u043E\u0432\u0438\u043A\u0430 \u043C\u0435\u0434\u043B\u0435\u043D\u043D\u0435\u0435 \u043D\u0430 {a}|\u062A\u0644\u0642\u064A\u0645 \u0627\u0644\u062E\u0631\u0637\u0648\u0634 \u0623\u0628\u0637\u0623 \u0628\u0646\u0633\u0628\u0629 {a}|recarga de escopeta un {a} m\xE1s lenta
+st.sgMag|{p} shotgun shells|{p} \u043A \u043F\u0430\u0442\u0440\u043E\u043D\u0430\u043C \u0434\u0440\u043E\u0431\u043E\u0432\u0438\u043A\u0430|\u0633\u0639\u0629 \u0627\u0644\u062E\u0631\u0637\u0648\u0634 {p}|{p} de cartuchos
+st.sgPellets|+{n:# pellet/# pellets} per blast|+{n:# \u0434\u0440\u043E\u0431\u0438\u043D\u043A\u0430/# \u0434\u0440\u043E\u0431\u0438\u043D\u043A\u0438/# \u0434\u0440\u043E\u0431\u0438\u043D\u043E\u043A} \u0437\u0430 \u0432\u044B\u0441\u0442\u0440\u0435\u043B|\u0632\u064A\u0627\u062F\u0629 {n:\u062E\u0631\u062F\u0642\u0629/\u062E\u0631\u062F\u0642\u062A\u064A\u0646/# \u062E\u0631\u062F\u0642\u0627\u062A/# \u062E\u0631\u062F\u0642\u0629/# \u062E\u0631\u062F\u0642\u0629} \u0644\u0643\u0644 \u0637\u0644\u0642\u0629|+{n:# perdig\xF3n/# perdigones} por disparo
+st.sgSpread.tight|{a} tighter blast|\u0434\u0440\u043E\u0431\u044C \u043B\u0435\u0442\u0438\u0442 \u043A\u0443\u0447\u043D\u0435\u0435 \u043D\u0430 {a}|\u062A\u0634\u062A\u062A \u0627\u0644\u062E\u0631\u062F\u0642 \u0623\u0642\u0644 \u0628\u0646\u0633\u0628\u0629 {a}|perdigones un {a} m\xE1s juntos
+st.sgSpread.wide|{a} wider blast|\u0434\u0440\u043E\u0431\u044C \u043B\u0435\u0442\u0438\u0442 \u0448\u0438\u0440\u0435 \u043D\u0430 {a}|\u062A\u0634\u062A\u062A \u0627\u0644\u062E\u0631\u062F\u0642 \u0623\u0648\u0633\u0639 \u0628\u0646\u0633\u0628\u0629 {a}|perdigones un {a} m\xE1s abiertos
+st.sgKb|{p} shotgun knockback|{p} \u043A \u043E\u0442\u0431\u0440\u0430\u0441\u044B\u0432\u0430\u043D\u0438\u044E \u0434\u0440\u043E\u0431\u043E\u0432\u0438\u043A\u043E\u043C|\u0642\u0648\u0629 \u062F\u0641\u0639 \u0627\u0644\u062E\u0631\u0637\u0648\u0634 {p}|{p} de empuje de escopeta
+st.sgRange|{p} shotgun range|{p} \u043A \u0434\u0430\u043B\u044C\u043D\u043E\u0441\u0442\u0438 \u0434\u0440\u043E\u0431\u043E\u0432\u0438\u043A\u0430|\u0645\u062F\u0649 \u0627\u0644\u062E\u0631\u0637\u0648\u0634 {p}|{p} de alcance de escopeta
+st.sgSpd|{p} speed with the shotgun out|{p} \u043A \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u0438 \u0441 \u0434\u0440\u043E\u0431\u043E\u0432\u0438\u043A\u043E\u043C \u0432 \u0440\u0443\u043A\u0430\u0445|\u0627\u0644\u0633\u0631\u0639\u0629 \u0648\u0627\u0644\u062E\u0631\u0637\u0648\u0634 \u0641\u064A \u064A\u062F\u0643 {p}|{p} de velocidad con la escopeta en mano
+st.sgArmor|take {a} less damage with the shotgun out|\u0441 \u0434\u0440\u043E\u0431\u043E\u0432\u0438\u043A\u043E\u043C \u0432 \u0440\u0443\u043A\u0430\u0445 \u043D\u0430 {a} \u043C\u0435\u043D\u044C\u0448\u0435 \u0443\u0440\u043E\u043D\u0430|\u0636\u0631\u0631 \u0623\u0642\u0644 \u0628\u0646\u0633\u0628\u0629 {a} \u0648\u0627\u0644\u062E\u0631\u0637\u0648\u0634 \u0641\u064A \u064A\u062F\u0643|un {a} menos de da\xF1o con la escopeta en mano
+st.sgLeech|shotgun hits heal {a} of the damage|\u043F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u044F \u0434\u0440\u043E\u0431\u043E\u0432\u0438\u043A\u0430 \u043B\u0435\u0447\u0430\u0442 \u043D\u0430 {a} \u0443\u0440\u043E\u043D\u0430|\u0625\u0635\u0627\u0628\u0627\u062A \u0627\u0644\u062E\u0631\u0637\u0648\u0634 \u062A\u0633\u062A\u0639\u064A\u062F {a} \u0645\u0646 \u0627\u0644\u0636\u0631\u0631|la escopeta cura el {a} del da\xF1o
+st.sniper|sniper +{v} damage|\u0441\u043D\u0430\u0439\u043F\u0435\u0440\u043A\u0430: +{v} \u0443\u0440\u043E\u043D\u0430|\u0642\u0646\u0627\u0635\u0629: \u0636\u0631\u0631 +{v}|francotirador: +{v} de da\xF1o
+st.snRate|{p} sniper fire rate|{p} \u043A \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u0440\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u0438 \u0441\u043D\u0430\u0439\u043F\u0435\u0440\u043A\u0438|\u0633\u0631\u0639\u0629 \u0625\u0637\u0644\u0627\u0642 \u0627\u0644\u0642\u0646\u0627\u0635\u0629 {p}|{p} de cadencia de francotirador
+st.snReload|{a} faster sniper reload|\u043F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0430 \u0441\u043D\u0430\u0439\u043F\u0435\u0440\u043A\u0438 \u0431\u044B\u0441\u0442\u0440\u0435\u0435 \u043D\u0430 {a}|\u062A\u0644\u0642\u064A\u0645 \u0627\u0644\u0642\u0646\u0627\u0635\u0629 \u0623\u0633\u0631\u0639 \u0628\u0646\u0633\u0628\u0629 {a}|recarga de francotirador un {a} m\xE1s r\xE1pida
+st.snMag|+{n:# sniper round/# sniper rounds}|+{n:# \u043F\u0430\u0442\u0440\u043E\u043D/# \u043F\u0430\u0442\u0440\u043E\u043D\u0430/# \u043F\u0430\u0442\u0440\u043E\u043D\u043E\u0432} \u0441\u043D\u0430\u0439\u043F\u0435\u0440\u043A\u0438|\u0632\u064A\u0627\u062F\u0629 {n:\u0631\u0635\u0627\u0635\u0629/\u0631\u0635\u0627\u0635\u062A\u064A\u0646/# \u0631\u0635\u0627\u0635\u0627\u062A/# \u0631\u0635\u0627\u0635\u0629/# \u0631\u0635\u0627\u0635\u0629} \u0644\u0644\u0642\u0646\u0627\u0635\u0629|+{n:# bala/# balas} de francotirador
+st.snHead|{p} sniper headshot damage|{p} \u043A \u0443\u0440\u043E\u043D\u0443 \u0441\u043D\u0430\u0439\u043F\u0435\u0440\u043A\u0438 \u0432 \u0433\u043E\u043B\u043E\u0432\u0443|\u0636\u0631\u0631 \u0627\u0644\u0642\u0646\u0627\u0635\u0629 \u0641\u064A \u0627\u0644\u0631\u0623\u0633 {p}|{p} de da\xF1o a la cabeza con francotirador
+st.snPierce|sniper shots go through {n:# more enemy/# more enemies}|\u0441\u043D\u0430\u0439\u043F\u0435\u0440\u043A\u0430 \u043F\u0440\u043E\u0431\u0438\u0432\u0430\u0435\u0442 \u0435\u0449\u0451 {n:# \u0432\u0440\u0430\u0433\u0430/# \u0432\u0440\u0430\u0433\u043E\u0432/# \u0432\u0440\u0430\u0433\u043E\u0432}|\u0631\u0635\u0627\u0635 \u0627\u0644\u0642\u0646\u0627\u0635\u0629 \u064A\u062E\u062A\u0631\u0642 {n:\u062E\u0635\u0645\u064B\u0627 \u0625\u0636\u0627\u0641\u064A\u064B\u0627/\u062E\u0635\u0645\u064A\u0646 \u0625\u0636\u0627\u0641\u064A\u064A\u0646/# \u062E\u0635\u0648\u0645 \u0625\u0636\u0627\u0641\u064A\u064A\u0646/# \u062E\u0635\u0645\u064B\u0627 \u0625\u0636\u0627\u0641\u064A\u064B\u0627/# \u062E\u0635\u0645 \u0625\u0636\u0627\u0641\u064A}|el francotirador atraviesa {n:# rival m\xE1s/# rivales m\xE1s}
+st.snSpeed|{p} sniper bullet speed|{p} \u043A \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u0438 \u043F\u0443\u043B\u044C \u0441\u043D\u0430\u0439\u043F\u0435\u0440\u043A\u0438|\u0633\u0631\u0639\u0629 \u0631\u0635\u0627\u0635 \u0627\u0644\u0642\u0646\u0627\u0635\u0629 {p}|{p} de velocidad de bala de francotirador
+st.snCrit|{p} sniper crit chance|{p} \u043A \u0448\u0430\u043D\u0441\u0443 \u043A\u0440\u0438\u0442\u0430 \u0441\u043D\u0430\u0439\u043F\u0435\u0440\u043A\u0438|\u0641\u0631\u0635\u0629 \u0627\u0644\u0636\u0631\u0628\u0629 \u0627\u0644\u062D\u0631\u062C\u0629 \u0644\u0644\u0642\u0646\u0627\u0635\u0629 {p}|{p} de prob. de cr\xEDtico de francotirador
+st.snSpd|{p} speed with the sniper out|{p} \u043A \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u0438 \u0441\u043E \u0441\u043D\u0430\u0439\u043F\u0435\u0440\u043A\u043E\u0439 \u0432 \u0440\u0443\u043A\u0430\u0445|\u0627\u0644\u0633\u0631\u0639\u0629 \u0648\u0627\u0644\u0642\u0646\u0627\u0635\u0629 \u0641\u064A \u064A\u062F\u0643 {p}|{p} de velocidad con el francotirador en mano
+st.snLeech|sniper hits heal {a} of the damage|\u043F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u044F \u0441\u043D\u0430\u0439\u043F\u0435\u0440\u043A\u0438 \u043B\u0435\u0447\u0430\u0442 \u043D\u0430 {a} \u0443\u0440\u043E\u043D\u0430|\u0625\u0635\u0627\u0628\u0627\u062A \u0627\u0644\u0642\u0646\u0627\u0635\u0629 \u062A\u0633\u062A\u0639\u064A\u062F {a} \u0645\u0646 \u0627\u0644\u0636\u0631\u0631|el francotirador cura el {a} del da\xF1o
+st.snSteady|{a} steadier sniper shots without zoom|\u0431\u0435\u0437 \u043F\u0440\u0438\u0446\u0435\u043B\u0430 \u0441\u043D\u0430\u0439\u043F\u0435\u0440\u043A\u0430 \u0442\u043E\u0447\u043D\u0435\u0435 \u043D\u0430 {a}|\u0627\u0644\u0642\u0646\u0627\u0635\u0629 \u0623\u062F\u0642 \u0628\u0646\u0633\u0628\u0629 {a} \u0628\u0644\u0627 \u062A\u0642\u0631\u064A\u0628|disparos sin zoom un {a} m\xE1s firmes
+st.snCharge|{p} sniper damage while zoomed in|{p} \u043A \u0443\u0440\u043E\u043D\u0443 \u0441\u043D\u0430\u0439\u043F\u0435\u0440\u043A\u0438 \u0447\u0435\u0440\u0435\u0437 \u043F\u0440\u0438\u0446\u0435\u043B|\u0636\u0631\u0631 \u0627\u0644\u0642\u0646\u0627\u0635\u0629 \u0645\u0639 \u0627\u0644\u062A\u0642\u0631\u064A\u0628 {p}|{p} de da\xF1o de francotirador con zoom
+st.combo|{p} damage per hit in a row (up to 10 hits)|{p} \u043A \u0443\u0440\u043E\u043D\u0443 \u0437\u0430 \u043A\u0430\u0436\u0434\u043E\u0435 \u043F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u0435 \u043F\u043E\u0434\u0440\u044F\u0434 (\u0434\u043E 10)|\u0627\u0644\u0636\u0631\u0631 \u0644\u0643\u0644 \u0625\u0635\u0627\u0628\u0629 \u0645\u062A\u062A\u0627\u0644\u064A\u0629 {p} (\u062D\u062A\u0649 10 \u0625\u0635\u0627\u0628\u0627\u062A)|{p} de da\xF1o por impacto seguido (hasta 10)
+st.bounceDmg|{p} damage per bounce|{p} \u043A \u0443\u0440\u043E\u043D\u0443 \u0437\u0430 \u043E\u0442\u0441\u043A\u043E\u043A|\u0627\u0644\u0636\u0631\u0631 \u0644\u0643\u0644 \u0627\u0631\u062A\u062F\u0627\u062F {p}|{p} de da\xF1o por rebote
+st.pierceDmg|{p} damage per enemy gone through|{p} \u043A \u0443\u0440\u043E\u043D\u0443 \u0437\u0430 \u043A\u0430\u0436\u0434\u043E\u0433\u043E \u043F\u0440\u043E\u0431\u0438\u0442\u043E\u0433\u043E \u0432\u0440\u0430\u0433\u0430|\u0627\u0644\u0636\u0631\u0631 \u0644\u0643\u0644 \u062E\u0635\u0645 \u0645\u062E\u062A\u0631\u0642 {p}|{p} de da\xF1o por rival atravesado
+st.vsBurn|{p} damage to burning enemies|{p} \u043A \u0443\u0440\u043E\u043D\u0443 \u043F\u043E \u0433\u043E\u0440\u044F\u0449\u0438\u043C \u0432\u0440\u0430\u0433\u0430\u043C|\u0627\u0644\u0636\u0631\u0631 \u0639\u0644\u0649 \u0627\u0644\u062E\u0635\u0648\u0645 \u0627\u0644\u0645\u0634\u062A\u0639\u0644\u064A\u0646 {p}|{p} de da\xF1o a rivales en llamas
+st.vsSlow|{p} damage to slowed enemies|{p} \u043A \u0443\u0440\u043E\u043D\u0443 \u043F\u043E \u0437\u0430\u043C\u0435\u0434\u043B\u0435\u043D\u043D\u044B\u043C \u0432\u0440\u0430\u0433\u0430\u043C|\u0627\u0644\u0636\u0631\u0631 \u0639\u0644\u0649 \u0627\u0644\u062E\u0635\u0648\u0645 \u0627\u0644\u0645\u0628\u0637\u0651\u0626\u064A\u0646 {p}|{p} de da\xF1o a rivales ralentizados
+st.hpDmg|hits also deal {a} of the enemy's current HP|\u043F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u044F \u0441\u043D\u0438\u043C\u0430\u044E\u0442 \u0435\u0449\u0451 {a} \u0442\u0435\u043A\u0443\u0449\u0435\u0433\u043E \u0437\u0434\u043E\u0440\u043E\u0432\u044C\u044F \u0432\u0440\u0430\u0433\u0430|\u0643\u0644 \u0625\u0635\u0627\u0628\u0629 \u062A\u062E\u0635\u0645 \u0623\u064A\u0636\u064B\u0627 {a} \u0645\u0646 \u0635\u062D\u0629 \u0627\u0644\u062E\u0635\u0645 \u0627\u0644\u062D\u0627\u0644\u064A\u0629|cada impacto quita adem\xE1s el {a} de la vida actual del rival
+st.nearDmg|{p} damage within 10 m|{p} \u043A \u0443\u0440\u043E\u043D\u0443 \u0431\u043B\u0438\u0436\u0435 10 \u043C|\u0627\u0644\u0636\u0631\u0631 \u0636\u0645\u0646 10 \u0623\u0645\u062A\u0627\u0631 {p}|{p} de da\xF1o a menos de 10 m
+st.farDmg|{p} damage beyond 35 m|{p} \u043A \u0443\u0440\u043E\u043D\u0443 \u0434\u0430\u043B\u044C\u0448\u0435 35 \u043C|\u0627\u0644\u0636\u0631\u0631 \u0623\u0628\u0639\u062F \u0645\u0646 35 \u0645\u062A\u0631\u064B\u0627 {p}|{p} de da\xF1o a m\xE1s de 35 m
+st.killSpeed|{p} speed for 5 s after a kill|{p} \u043A \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u0438 \u043D\u0430 5 \u0441 \u043F\u043E\u0441\u043B\u0435 \u043F\u043E\u0431\u0435\u0434\u044B|\u0627\u0644\u0633\u0631\u0639\u0629 \u0644\u0645\u062F\u0629 5 \u062B\u0648\u0627\u0646\u064D \u0628\u0639\u062F \u0643\u0644 \u0641\u0648\u0632 {p}|{p} de velocidad 5 s tras una victoria
+st.killRage|{p} fire rate for 5 s after a kill|{p} \u043A \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u0440\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u0438 \u043D\u0430 5 \u0441 \u043F\u043E\u0441\u043B\u0435 \u043F\u043E\u0431\u0435\u0434\u044B|\u0633\u0631\u0639\u0629 \u0627\u0644\u0625\u0637\u0644\u0627\u0642 \u0644\u0645\u062F\u0629 5 \u062B\u0648\u0627\u0646\u064D \u0628\u0639\u062F \u0643\u0644 \u0641\u0648\u0632 {p}|{p} de cadencia 5 s tras una victoria
+st.killShield|kills give {v} shield|\u043F\u043E\u0431\u0435\u0434\u0430 \u0434\u0430\u0451\u0442 {v} \u0449\u0438\u0442\u0430|\u0643\u0644 \u0641\u0648\u0632 \u064A\u0645\u0646\u062D \u062F\u0631\u0639\u064B\u0627 \u0628\u0645\u0642\u062F\u0627\u0631 {v}|cada victoria da {v} de escudo
+st.echo|{a} chance to fire a shot twice|\u0448\u0430\u043D\u0441 {a} \u0432\u044B\u0441\u0442\u0440\u0435\u043B\u0438\u0442\u044C \u0434\u0432\u0430\u0436\u0434\u044B|\u0641\u0631\u0635\u0629 {a} \u0644\u062A\u0643\u0631\u0627\u0631 \u0627\u0644\u0637\u0644\u0642\u0629|{a} de probabilidad de disparo doble
+st.refund|{a} chance that a hit gives the bullet back|\u0448\u0430\u043D\u0441 {a} \u0432\u0435\u0440\u043D\u0443\u0442\u044C \u043F\u0443\u043B\u044E \u043F\u0440\u0438 \u043F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u0438|\u0641\u0631\u0635\u0629 {a} \u0644\u0627\u0633\u062A\u0639\u0627\u062F\u0629 \u0627\u0644\u0631\u0635\u0627\u0635\u0629 \u0639\u0646\u062F \u0627\u0644\u0625\u0635\u0627\u0628\u0629|{a} de probabilidad de recuperar la bala al acertar
+st.opener|{p} damage to enemies at full health|{p} \u043A \u0443\u0440\u043E\u043D\u0443 \u043F\u043E \u0432\u0440\u0430\u0433\u0430\u043C \u0441 \u043F\u043E\u043B\u043D\u044B\u043C \u0437\u0434\u043E\u0440\u043E\u0432\u044C\u0435\u043C|\u0627\u0644\u0636\u0631\u0631 \u0639\u0644\u0649 \u062E\u0635\u0645 \u0643\u0627\u0645\u0644 \u0627\u0644\u0635\u062D\u0629 {p}|{p} de da\xF1o a rivales con toda la vida
+st.lowAmmo|up to {p} damage as the magazine runs out|\u0434\u043E {p} \u043A \u0443\u0440\u043E\u043D\u0443, \u043A\u043E\u0433\u0434\u0430 \u043C\u0430\u0433\u0430\u0437\u0438\u043D \u043F\u043E\u0447\u0442\u0438 \u043F\u0443\u0441\u0442|\u0636\u0631\u0631 \u064A\u0635\u0644 \u0625\u0644\u0649 {p} \u0643\u0644\u0645\u0627 \u0642\u0644\u0651 \u0627\u0644\u0631\u0635\u0627\u0635|hasta {p} de da\xF1o al vaciarse el cargador
+st.swapDmg|{p} damage for 3 s after switching weapons|{p} \u043A \u0443\u0440\u043E\u043D\u0443 \u043D\u0430 3 \u0441 \u043F\u043E\u0441\u043B\u0435 \u0441\u043C\u0435\u043D\u044B \u043E\u0440\u0443\u0436\u0438\u044F|\u0627\u0644\u0636\u0631\u0631 \u0644\u0645\u062F\u0629 3 \u062B\u0648\u0627\u0646\u064D \u0628\u0639\u062F \u062A\u0628\u062F\u064A\u0644 \u0627\u0644\u0633\u0644\u0627\u062D {p}|{p} de da\xF1o 3 s tras cambiar de arma
+st.kbRes.less|{a} less knockback on you|\u0442\u0435\u0431\u044F \u043E\u0442\u0431\u0440\u0430\u0441\u044B\u0432\u0430\u0435\u0442 \u0441\u043B\u0430\u0431\u0435\u0435 \u043D\u0430 {a}|\u062A\u064F\u062F\u0641\u0639 \u0623\u0642\u0644 \u0628\u0646\u0633\u0628\u0629 {a}|te empujan un {a} menos
+st.kbRes.more|{a} more knockback on you|\u0442\u0435\u0431\u044F \u043E\u0442\u0431\u0440\u0430\u0441\u044B\u0432\u0430\u0435\u0442 \u0441\u0438\u043B\u044C\u043D\u0435\u0435 \u043D\u0430 {a}|\u062A\u064F\u062F\u0641\u0639 \u0623\u0643\u062B\u0631 \u0628\u0646\u0633\u0628\u0629 {a}|te empujan un {a} m\xE1s
+st.calmFast|heal back to full {v} s sooner|\u043F\u043E\u043B\u043D\u043E\u0435 \u043B\u0435\u0447\u0435\u043D\u0438\u0435 \u043D\u0430\u0447\u043D\u0451\u0442\u0441\u044F \u0440\u0430\u043D\u044C\u0448\u0435 \u043D\u0430 {v} \u0441|\u064A\u0628\u062F\u0623 \u0627\u0644\u0634\u0641\u0627\u0621 \u0627\u0644\u0643\u0627\u0645\u0644 \u0623\u0628\u0643\u0631 \u0628\u0645\u0642\u062F\u0627\u0631 {v} \u062B|la curaci\xF3n completa llega {v} s antes
+st.airRate|{p} fire rate in the air|{p} \u043A \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u0440\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u0438 \u0432 \u0432\u043E\u0437\u0434\u0443\u0445\u0435|\u0633\u0631\u0639\u0629 \u0627\u0644\u0625\u0637\u0644\u0627\u0642 \u0641\u064A \u0627\u0644\u0647\u0648\u0627\u0621 {p}|{p} de cadencia en el aire
+
+note.depleted-uranium|Slightly glowy. Probably fine.|\u0421\u043B\u0435\u0433\u043A\u0430 \u0441\u0432\u0435\u0442\u0438\u0442\u0441\u044F. \u041D\u0430\u0432\u0435\u0440\u043D\u043E\u0435, \u0432\u0441\u0451 \u0432 \u043F\u043E\u0440\u044F\u0434\u043A\u0435.|\u064A\u062A\u0648\u0647\u062C \u0642\u0644\u064A\u0644\u064B\u0627. \u0644\u0627 \u0628\u0623\u0633 \u0639\u0644\u0649 \u0627\u0644\u0623\u0631\u062C\u062D.|Brilla un poco. Seguro que no pasa nada.
+note.bullet-of-truth|No lies.|\u0427\u0438\u0441\u0442\u0430\u044F \u043F\u0440\u0430\u0432\u0434\u0430.|\u0628\u0644\u0627 \u0623\u0643\u0627\u0630\u064A\u0628.|Sin mentiras.
+note.angry-gun|It is upset.|\u041E\u043D\u043E \u043D\u0435 \u0432 \u0434\u0443\u0445\u0435.|\u0625\u0646\u0647 \u0645\u0646\u0632\u0639\u062C.|Est\xE1 enfadada.
+note.caffeinated-trigger|The gun is jittery.|\u041E\u0440\u0443\u0436\u0438\u0435 \u0441\u043B\u0435\u0433\u043A\u0430 \u0442\u0440\u044F\u0441\u0451\u0442.|\u0627\u0644\u0633\u0644\u0627\u062D \u0645\u062A\u0648\u062A\u0631 \u0645\u0646 \u0627\u0644\u0642\u0647\u0648\u0629.|El arma est\xE1 nerviosa.
+note.planet-rounds|Bullets are ENORMOUS.|\u041F\u0443\u043B\u0438 \u041E\u0413\u0420\u041E\u041C\u041D\u042B\u0415.|\u0627\u0644\u0631\u0635\u0627\u0635 \u0647\u0627\u0626\u0644 \u0627\u0644\u062D\u062C\u0645.|Las balas son ENORMES.
+note.bottomless-clip|What is reloading?|\u0427\u0442\u043E \u0442\u0430\u043A\u043E\u0435 \u043F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0430?|\u0645\u0627 \u0647\u0648 \u0627\u0644\u062A\u0644\u0642\u064A\u0645 \u0623\u0635\u0644\u064B\u0627\u061F|\xBFQu\xE9 es recargar?
+note.blockbuster-mode|EVERYTHING EXPLODES.|\u0412\u0417\u0420\u042B\u0412\u0410\u0415\u0422\u0421\u042F \u0412\u0421\u0401.|\u0643\u0644 \u0634\u064A\u0621 \u064A\u0646\u0641\u062C\u0631.|TODO EXPLOTA.
+note.parachute-pants|Very fashionable.|\u041E\u0447\u0435\u043D\u044C \u043C\u043E\u0434\u043D\u043E.|\u0623\u0646\u064A\u0642 \u0644\u0644\u063A\u0627\u064A\u0629.|Muy a la moda.
+note.recoil-surfing|Shoot down to fly.|\u0421\u0442\u0440\u0435\u043B\u044F\u0439 \u0432\u043D\u0438\u0437, \u0447\u0442\u043E\u0431\u044B \u0432\u0437\u043B\u0435\u0442\u0435\u0442\u044C.|\u0623\u0637\u0644\u0642 \u0646\u062D\u0648 \u0627\u0644\u0623\u0633\u0641\u0644 \u0644\u062A\u0637\u064A\u0631.|Dispara hacia abajo para volar.
+note.leaf-blower|Push them off the roof!|\u0421\u0434\u0443\u0432\u0430\u0439 \u0438\u0445 \u0441 \u043A\u0440\u044B\u0448\u0438!|\u0627\u062F\u0641\u0639\u0647\u0645 \u0639\u0646 \u0627\u0644\u0633\u0637\u062D!|\xA1\xC9chalos de la azotea!
+note.yeet-rounds|Bye bye.|\u041F\u043E\u043A\u0430-\u043F\u043E\u043A\u0430.|\u0648\u062F\u0627\u0639\u064B\u0627.|Adi\xF3s, adi\xF3s.
+note.rainbow-rounds|Fabulous.|\u0412\u043E\u0441\u0445\u0438\u0442\u0438\u0442\u0435\u043B\u044C\u043D\u043E.|\u0631\u0627\u0626\u0639.|Fabuloso.
+note.chaos-engine|Yes to everything.|\u0412\u0441\u0451 \u0438 \u0441\u0440\u0430\u0437\u0443.|\u0643\u0644 \u0634\u064A\u0621 \u062F\u0641\u0639\u0629 \u0648\u0627\u062D\u062F\u0629.|S\xED a todo.
+note.freezer-burn|Confusing.|\u0422\u0443\u0442 \u043B\u0435\u0433\u043A\u043E \u0437\u0430\u043F\u0443\u0442\u0430\u0442\u044C\u0441\u044F.|\u0623\u0645\u0631 \u0645\u062D\u064A\u0651\u0631.|Qu\xE9 l\xEDo.
+note.spare-shells|Also some lint.|\u0418 \u043D\u0435\u043C\u043D\u043E\u0433\u043E \u043F\u0443\u0445\u0430 \u0438\u0437 \u043A\u0430\u0440\u043C\u0430\u043D\u0430.|\u0645\u0639 \u0628\u0639\u0636 \u0627\u0644\u0648\u0628\u0631 \u0645\u0646 \u0627\u0644\u062C\u064A\u0628.|Y algo de pelusa.
+note.pocket-knife|F or the knife button draws it, click to swing.|F \u0438\u043B\u0438 \u043A\u043D\u043E\u043F\u043A\u0430 \u0441 \u043D\u043E\u0436\u043E\u043C \u0434\u043E\u0441\u0442\u0430\u0451\u0442 \u0435\u0433\u043E, \u0449\u0435\u043B\u0447\u043E\u043A \u2014 \u0443\u0434\u0430\u0440.|\u0632\u0631 F \u0623\u0648 \u0632\u0631 \u0627\u0644\u0633\u0643\u064A\u0646 \u064A\u062E\u0631\u062C\u0647\u060C \u0648\u0627\u0646\u0642\u0631 \u0644\u0644\u0636\u0631\u0628.|F o el bot\xF3n del cuchillo lo saca; clic para golpear.
+note.butcher-cleaver|CLEAVER: heavy chops.|\u0422\u0415\u0421\u0410\u041A: \u0442\u044F\u0436\u0451\u043B\u044B\u0435 \u0443\u0434\u0430\u0440\u044B.|\u0633\u0627\u0637\u0648\u0631: \u0636\u0631\u0628\u0627\u062A \u062B\u0642\u064A\u0644\u0629.|CUCHILLA: golpes pesados.
+note.machete|MACHETE: wider swing.|\u041C\u0410\u0427\u0415\u0422\u0415: \u0448\u0438\u0440\u043E\u043A\u0438\u0439 \u0432\u0437\u043C\u0430\u0445.|\u0645\u0646\u062C\u0644 \u0637\u0648\u064A\u0644: \u0636\u0631\u0628\u0629 \u0623\u0648\u0633\u0639.|MACHETE: golpe m\xE1s amplio.
+note.katana|KATANA: swings fire a slash wave.|\u041A\u0410\u0422\u0410\u041D\u0410: \u0432\u0437\u043C\u0430\u0445 \u0432\u044B\u043F\u0443\u0441\u043A\u0430\u0435\u0442 \u0432\u043E\u043B\u043D\u0443.|\u0643\u0627\u062A\u0627\u0646\u0627: \u0643\u0644 \u0636\u0631\u0628\u0629 \u062A\u0637\u0644\u0642 \u0645\u0648\u062C\u0629.|KATANA: cada golpe lanza una onda.
+note.chainsaw-blade|CHAINSAW: each hit chews twice more.|\u0411\u0415\u041D\u0417\u041E\u041F\u0418\u041B\u0410: \u043A\u0430\u0436\u0434\u044B\u0439 \u0443\u0434\u0430\u0440 \u0446\u0435\u043F\u043B\u044F\u0435\u0442 \u0435\u0449\u0451 \u0434\u0432\u0430\u0436\u0434\u044B.|\u0645\u0646\u0634\u0627\u0631 \u0622\u0644\u064A: \u0643\u0644 \u0636\u0631\u0628\u0629 \u062A\u0635\u064A\u0628 \u0645\u0631\u062A\u064A\u0646 \u0625\u0636\u0627\u0641\u064A\u062A\u064A\u0646.|MOTOSIERRA: cada golpe muerde dos veces m\xE1s.
+note.executioner-axe|AXE: ground shockwave.|\u0421\u0415\u041A\u0418\u0420\u0410: \u0443\u0434\u0430\u0440\u043D\u0430\u044F \u0432\u043E\u043B\u043D\u0430 \u043F\u043E \u0437\u0435\u043C\u043B\u0435.|\u0641\u0623\u0633: \u0645\u0648\u062C\u0629 \u0635\u0627\u062F\u0645\u0629 \u0639\u0644\u0649 \u0627\u0644\u0623\u0631\u0636.|HACHA: onda de choque en el suelo.
+note.dragon-fang|DRAGON FANG: swings fire a burning wave.|\u041A\u041B\u042B\u041A \u0414\u0420\u0410\u041A\u041E\u041D\u0410: \u0432\u0437\u043C\u0430\u0445 \u0432\u044B\u043F\u0443\u0441\u043A\u0430\u0435\u0442 \u043E\u0433\u043D\u0435\u043D\u043D\u0443\u044E \u0432\u043E\u043B\u043D\u0443.|\u0646\u0627\u0628 \u0627\u0644\u062A\u0646\u064A\u0646: \u0643\u0644 \u0636\u0631\u0628\u0629 \u062A\u0637\u0644\u0642 \u0645\u0648\u062C\u0629 \u0646\u0627\u0631\u064A\u0629.|COLMILLO DE DRAG\xD3N: cada golpe lanza una onda ardiente.
+note.plasma-blade|PLASMA BLADE: fast wave that goes through enemies.|\u041F\u041B\u0410\u0417\u041C\u0415\u041D\u041D\u042B\u0419 \u041A\u041B\u0418\u041D\u041E\u041A: \u0431\u044B\u0441\u0442\u0440\u0430\u044F \u0432\u043E\u043B\u043D\u0430 \u043F\u0440\u043E\u0445\u043E\u0434\u0438\u0442 \u0441\u043A\u0432\u043E\u0437\u044C \u0432\u0440\u0430\u0433\u043E\u0432.|\u0646\u0635\u0644 \u0627\u0644\u0628\u0644\u0627\u0632\u0645\u0627: \u0645\u0648\u062C\u0629 \u0633\u0631\u064A\u0639\u0629 \u062A\u062E\u062A\u0631\u0642 \u0627\u0644\u062E\u0635\u0648\u0645.|HOJA DE PLASMA: onda veloz que atraviesa rivales.
+note.samurai-soul|KATANA: swings fire a slash wave.|\u041A\u0410\u0422\u0410\u041D\u0410: \u0432\u0437\u043C\u0430\u0445 \u0432\u044B\u043F\u0443\u0441\u043A\u0430\u0435\u0442 \u0432\u043E\u043B\u043D\u0443.|\u0643\u0627\u062A\u0627\u0646\u0627: \u0643\u0644 \u0636\u0631\u0628\u0629 \u062A\u0637\u0644\u0642 \u0645\u0648\u062C\u0629.|KATANA: cada golpe lanza una onda.
+note.thousand-cuts|Swings fire 5 ghost waves.|\u0412\u0437\u043C\u0430\u0445 \u0432\u044B\u043F\u0443\u0441\u043A\u0430\u0435\u0442 5 \u043F\u0440\u0438\u0437\u0440\u0430\u0447\u043D\u044B\u0445 \u0432\u043E\u043B\u043D.|\u0643\u0644 \u0636\u0631\u0628\u0629 \u062A\u0637\u0644\u0642 5 \u0645\u0648\u062C\u0627\u062A \u0634\u0628\u062D\u064A\u0629.|Cada golpe lanza 5 ondas fantasma.
+note.twin-fang|Every hit lands twice, swings are 20% faster.|\u041A\u0430\u0436\u0434\u044B\u0439 \u0443\u0434\u0430\u0440 \u043F\u043E\u043F\u0430\u0434\u0430\u0435\u0442 \u0434\u0432\u0430\u0436\u0434\u044B, \u0432\u0437\u043C\u0430\u0445\u0438 \u0431\u044B\u0441\u0442\u0440\u0435\u0435 \u043D\u0430 20%.|\u0643\u0644 \u0636\u0631\u0628\u0629 \u062A\u0635\u064A\u0628 \u0645\u0631\u062A\u064A\u0646\u060C \u0648\u0627\u0644\u0636\u0631\u0628\u0627\u062A \u0623\u0633\u0631\u0639 \u0628\u0646\u0633\u0628\u0629 20%.|Cada golpe acierta dos veces y va un 20 % m\xE1s r\xE1pido.
+note.blood-reaver|Knife hits heal you 40% of the damage.|\u0423\u0434\u0430\u0440 \u043D\u043E\u0436\u043E\u043C \u043B\u0435\u0447\u0438\u0442 \u043D\u0430 40% \u0443\u0440\u043E\u043D\u0430.|\u0636\u0631\u0628\u0629 \u0627\u0644\u0633\u0643\u064A\u0646 \u062A\u0639\u064A\u062F \u0644\u0643 40% \u0645\u0646 \u0627\u0644\u0636\u0631\u0631.|El cuchillo te cura el 40 % del da\xF1o.
+note.gale-saber|Swings fire a wind wave that blasts enemies away and up.|\u0412\u0437\u043C\u0430\u0445 \u0432\u044B\u043F\u0443\u0441\u043A\u0430\u0435\u0442 \u0432\u0438\u0445\u0440\u044C, \u043A\u043E\u0442\u043E\u0440\u044B\u0439 \u0443\u043D\u043E\u0441\u0438\u0442 \u0432\u0440\u0430\u0433\u043E\u0432 \u043F\u0440\u043E\u0447\u044C \u0438 \u0432\u0432\u0435\u0440\u0445.|\u0643\u0644 \u0636\u0631\u0628\u0629 \u062A\u0637\u0644\u0642 \u0631\u064A\u062D\u064B\u0627 \u062A\u0642\u0630\u0641 \u0627\u0644\u062E\u0635\u0648\u0645 \u0628\u0639\u064A\u062F\u064B\u0627 \u0648\u0639\u0627\u0644\u064A\u064B\u0627.|Cada golpe lanza un viento que manda a los rivales lejos y arriba.
+note.titan-greatsword|Huge reach, wide heavy swings: +40% knife damage, but slower.|\u041E\u0433\u0440\u043E\u043C\u043D\u0430\u044F \u0434\u043B\u0438\u043D\u0430, \u0448\u0438\u0440\u043E\u043A\u0438\u0435 \u0442\u044F\u0436\u0451\u043B\u044B\u0435 \u0443\u0434\u0430\u0440\u044B: +40% \u043A \u0443\u0440\u043E\u043D\u0443 \u043D\u043E\u0436\u0430, \u043D\u043E \u043C\u0435\u0434\u043B\u0435\u043D\u043D\u0435\u0435.|\u0645\u062F\u0649 \u0643\u0628\u064A\u0631 \u0648\u0636\u0631\u0628\u0627\u062A \u062B\u0642\u064A\u0644\u0629 \u0648\u0627\u0633\u0639\u0629: \u0636\u0631\u0631 \u0623\u0643\u062B\u0631 \u0628\u0646\u0633\u0628\u0629 40% \u0644\u0643\u0646 \u0623\u0628\u0637\u0623.|Gran alcance y golpes amplios: 40 % m\xE1s de da\xF1o, pero m\xE1s lento.
+note.moon-glaive|Throws a spinning glaive that flies out and comes back.|\u0411\u0440\u043E\u0441\u0430\u0435\u0442 \u0432\u0440\u0430\u0449\u0430\u044E\u0449\u0443\u044E\u0441\u044F \u0433\u043B\u0435\u0444\u0443, \u043E\u043D\u0430 \u0443\u043B\u0435\u0442\u0430\u0435\u0442 \u0438 \u0432\u043E\u0437\u0432\u0440\u0430\u0449\u0430\u0435\u0442\u0441\u044F.|\u064A\u0631\u0645\u064A \u0646\u0635\u0644\u064B\u0627 \u062F\u0648\u0651\u0627\u0631\u064B\u0627 \u064A\u0646\u0637\u0644\u0642 \u062B\u0645 \u064A\u0639\u0648\u062F.|Lanza una guja giratoria que va y vuelve.
+note.sunforged-blade|Every hit explodes with fire.|\u041A\u0430\u0436\u0434\u044B\u0439 \u0443\u0434\u0430\u0440 \u2014 \u043E\u0433\u043D\u0435\u043D\u043D\u044B\u0439 \u0432\u0437\u0440\u044B\u0432.|\u0643\u0644 \u0636\u0631\u0628\u0629 \u062A\u0646\u0641\u062C\u0631 \u0646\u0627\u0631\u064B\u0627.|Cada golpe explota en llamas.
+note.shadow-kunai|Hits teleport you behind the enemy.|\u0423\u0434\u0430\u0440 \u043F\u0435\u0440\u0435\u043D\u043E\u0441\u0438\u0442 \u0442\u0435\u0431\u044F \u0437\u0430 \u0441\u043F\u0438\u043D\u0443 \u0432\u0440\u0430\u0433\u0430.|\u0627\u0644\u0636\u0631\u0628\u0629 \u062A\u0646\u0642\u0644\u0643 \u062E\u0644\u0641 \u0627\u0644\u062E\u0635\u0645.|Cada golpe te lleva detr\xE1s del rival.
+note.crystal-edge|Hits shatter into 6 crystal shards that hit others.|\u0423\u0434\u0430\u0440 \u0440\u0430\u0441\u0441\u044B\u043F\u0430\u0435\u0442\u0441\u044F \u043D\u0430 6 \u043A\u0440\u0438\u0441\u0442\u0430\u043B\u044C\u043D\u044B\u0445 \u043E\u0441\u043A\u043E\u043B\u043A\u043E\u0432, \u043E\u043D\u0438 \u0437\u0430\u0434\u0435\u0432\u0430\u044E\u0442 \u0434\u0440\u0443\u0433\u0438\u0445.|\u062A\u062A\u0646\u0627\u062B\u0631 \u0627\u0644\u0636\u0631\u0628\u0629 \u0625\u0644\u0649 6 \u0634\u0638\u0627\u064A\u0627 \u0628\u0644\u0648\u0631\u064A\u0629 \u062A\u0635\u064A\u0628 \u0627\u0644\u0622\u062E\u0631\u064A\u0646.|Cada golpe suelta 6 cristales que dan a otros.
+note.thunder-hammer|Every hit calls lightning from the sky.|\u041A\u0430\u0436\u0434\u044B\u0439 \u0443\u0434\u0430\u0440 \u0432\u044B\u0437\u044B\u0432\u0430\u0435\u0442 \u043C\u043E\u043B\u043D\u0438\u044E \u0441 \u043D\u0435\u0431\u0430.|\u0643\u0644 \u0636\u0631\u0628\u0629 \u062A\u0633\u062A\u062F\u0639\u064A \u0628\u0631\u0642\u064B\u0627 \u0645\u0646 \u0627\u0644\u0633\u0645\u0627\u0621.|Cada golpe llama un rayo del cielo.
+note.flash-step|Each swing dashes you forward at blinding speed through everything in your path.|\u041A\u0430\u0436\u0434\u044B\u0439 \u0432\u0437\u043C\u0430\u0445 \u0431\u0440\u043E\u0441\u0430\u0435\u0442 \u0442\u0435\u0431\u044F \u0432\u043F\u0435\u0440\u0451\u0434 \u0441 \u043E\u0441\u043B\u0435\u043F\u0438\u0442\u0435\u043B\u044C\u043D\u043E\u0439 \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u044C\u044E \u0441\u043A\u0432\u043E\u0437\u044C \u0432\u0441\u0451 \u043D\u0430 \u043F\u0443\u0442\u0438.|\u0643\u0644 \u0636\u0631\u0628\u0629 \u062A\u062F\u0641\u0639\u0643 \u0644\u0644\u0623\u0645\u0627\u0645 \u0628\u0633\u0631\u0639\u0629 \u062E\u0627\u0637\u0641\u0629 \u0639\u0628\u0631 \u0643\u0644 \u0645\u0627 \u0641\u064A \u0637\u0631\u064A\u0642\u0643.|Cada golpe te lanza hacia delante a toda velocidad a trav\xE9s de todo.
+note.sawed-off|Huge damage up close, 2 shells, quick reload.|\u041E\u0433\u0440\u043E\u043C\u043D\u044B\u0439 \u0443\u0440\u043E\u043D \u0432\u0431\u043B\u0438\u0437\u0438, 2 \u043F\u0430\u0442\u0440\u043E\u043D\u0430, \u0431\u044B\u0441\u0442\u0440\u0430\u044F \u043F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0430.|\u0636\u0631\u0631 \u0647\u0627\u0626\u0644 \u0639\u0646 \u0642\u0631\u0628\u060C \u062E\u0631\u0637\u0648\u0634\u062A\u0627\u0646\u060C \u062A\u0644\u0642\u064A\u0645 \u0633\u0631\u064A\u0639.|Da\xF1o enorme de cerca, 2 cartuchos y recarga r\xE1pida.
+note.over-under|Two quick blasts, the kick throws you backwards.|\u0414\u0432\u0430 \u0431\u044B\u0441\u0442\u0440\u044B\u0445 \u0432\u044B\u0441\u0442\u0440\u0435\u043B\u0430, \u043E\u0442\u0434\u0430\u0447\u0430 \u043E\u0442\u0431\u0440\u0430\u0441\u044B\u0432\u0430\u0435\u0442 \u0442\u0435\u0431\u044F \u043D\u0430\u0437\u0430\u0434.|\u0637\u0644\u0642\u062A\u0627\u0646 \u0633\u0631\u064A\u0639\u062A\u0627\u0646\u060C \u0648\u0627\u0644\u0627\u0631\u062A\u062F\u0627\u062F \u064A\u062F\u0641\u0639\u0643 \u0625\u0644\u0649 \u0627\u0644\u062E\u0644\u0641.|Dos disparos r\xE1pidos; el retroceso te lanza hacia atr\xE1s.
+note.street-sweeper|Fully automatic with a drum of 14 shells.|\u0421\u0442\u0440\u0435\u043B\u044F\u0435\u0442 \u043E\u0447\u0435\u0440\u0435\u0434\u044F\u043C\u0438, \u0431\u0430\u0440\u0430\u0431\u0430\u043D \u043D\u0430 14 \u043F\u0430\u0442\u0440\u043E\u043D\u043E\u0432.|\u0622\u0644\u064A \u0628\u0627\u0644\u0643\u0627\u0645\u0644 \u0645\u0639 \u0623\u0633\u0637\u0648\u0627\u0646\u0629 \u0645\u0646 14 \u062E\u0631\u0637\u0648\u0634\u0629.|Autom\xE1tica, con tambor de 14 cartuchos.
+note.slug-cannon|One huge slug, accurate at long range.|\u041E\u0434\u043D\u0430 \u043E\u0433\u0440\u043E\u043C\u043D\u0430\u044F \u043F\u0443\u043B\u044F, \u0442\u043E\u0447\u043D\u0430\u044F \u0438 \u0432\u0434\u0430\u043B\u0438.|\u0637\u0644\u0642\u0629 \u0648\u0627\u062D\u062F\u0629 \u0636\u062E\u0645\u0629 \u062F\u0642\u064A\u0642\u0629 \u0645\u0646 \u0628\u0639\u064A\u062F.|Una bala enorme, precisa a distancia.
+note.frostbiter|Freezing pellets slow enemies.|\u041B\u0435\u0434\u044F\u043D\u0430\u044F \u0434\u0440\u043E\u0431\u044C \u0437\u0430\u043C\u0435\u0434\u043B\u044F\u0435\u0442 \u0432\u0440\u0430\u0433\u043E\u0432.|\u062E\u0631\u062F\u0642 \u0645\u062A\u062C\u0645\u062F \u064A\u0628\u0637\u0626 \u0627\u0644\u062E\u0635\u0648\u0645.|Perdigones helados que ralentizan.
+note.dragon-s-roar|A cone of fire that keeps burning.|\u041A\u043E\u043D\u0443\u0441 \u043E\u0433\u043D\u044F, \u043A\u043E\u0442\u043E\u0440\u044B\u0439 \u043F\u0440\u043E\u0434\u043E\u043B\u0436\u0430\u0435\u0442 \u0433\u043E\u0440\u0435\u0442\u044C.|\u0645\u062E\u0631\u0648\u0637 \u0645\u0646 \u0646\u0627\u0631 \u062A\u0633\u062A\u0645\u0631 \u0641\u064A \u0627\u0644\u0627\u0634\u062A\u0639\u0627\u0644.|Un cono de fuego que sigue ardiendo.
+note.pinball-blaster|Pellets bounce 3 times.|\u0414\u0440\u043E\u0431\u044C \u043E\u0442\u0441\u043A\u0430\u043A\u0438\u0432\u0430\u0435\u0442 3 \u0440\u0430\u0437\u0430.|\u064A\u0631\u062A\u062F \u0627\u0644\u062E\u0631\u062F\u0642 3 \u0645\u0631\u0627\u062A.|Los perdigones rebotan 3 veces.
+note.stormbreaker|Every blast chains lightning to 3 more enemies.|\u041C\u043E\u043B\u043D\u0438\u044F \u043E\u0442 \u0432\u044B\u0441\u0442\u0440\u0435\u043B\u0430 \u043F\u0435\u0440\u0435\u0441\u043A\u0430\u043A\u0438\u0432\u0430\u0435\u0442 \u0435\u0449\u0451 \u043D\u0430 3 \u0432\u0440\u0430\u0433\u043E\u0432.|\u064A\u0646\u062A\u0642\u0644 \u0628\u0631\u0642 \u0643\u0644 \u0637\u0644\u0642\u0629 \u0625\u0644\u0649 3 \u062E\u0635\u0648\u0645 \u0622\u062E\u0631\u064A\u0646.|El rayo de cada disparo salta a 3 rivales m\xE1s.
+note.flak-cannon|Shells explode on impact and at the end of their range.|\u0421\u043D\u0430\u0440\u044F\u0434\u044B \u0432\u0437\u0440\u044B\u0432\u0430\u044E\u0442\u0441\u044F \u043F\u0440\u0438 \u043F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u0438 \u0438 \u0432 \u043A\u043E\u043D\u0446\u0435 \u043F\u043E\u043B\u0451\u0442\u0430.|\u062A\u0646\u0641\u062C\u0631 \u0627\u0644\u0642\u0630\u0627\u0626\u0641 \u0639\u0646\u062F \u0627\u0644\u0625\u0635\u0627\u0628\u0629 \u0648\u0641\u064A \u0646\u0647\u0627\u064A\u0629 \u0645\u062F\u0627\u0647\u0627.|Los cartuchos explotan al impactar y al final de su alcance.
+note.void-mauler|Homing pellets that drag enemies toward you.|\u0421\u0430\u043C\u043E\u043D\u0430\u0432\u043E\u0434\u044F\u0449\u0430\u044F\u0441\u044F \u0434\u0440\u043E\u0431\u044C \u043F\u0440\u0438\u0442\u044F\u0433\u0438\u0432\u0430\u0435\u0442 \u0432\u0440\u0430\u0433\u043E\u0432 \u043A \u0442\u0435\u0431\u0435.|\u062E\u0631\u062F\u0642 \u0645\u062A\u062A\u0628\u0639 \u064A\u062C\u0630\u0628 \u0627\u0644\u062E\u0635\u0648\u0645 \u0646\u062D\u0648\u0643.|Perdigones teledirigidos que atraen a los rivales.
+note.judgement-day|Four barrels, 20 pellets, nobody left standing.|\u0427\u0435\u0442\u044B\u0440\u0435 \u0441\u0442\u0432\u043E\u043B\u0430, 20 \u0434\u0440\u043E\u0431\u0438\u043D, \u043D\u0438\u043A\u0442\u043E \u043D\u0435 \u0443\u0441\u0442\u043E\u0438\u0442.|\u0623\u0631\u0628\u0639 \u0645\u0648\u0627\u0633\u064A\u0631 \u064820 \u062E\u0631\u062F\u0642\u0629\u060C \u0648\u0644\u0627 \u0623\u062D\u062F \u064A\u0635\u0645\u062F.|Cuatro ca\xF1ones, 20 perdigones y nadie en pie.
+note.longwatch|Bolt action, brutal headshots.|\u041F\u0440\u043E\u0434\u043E\u043B\u044C\u043D\u044B\u0439 \u0437\u0430\u0442\u0432\u043E\u0440, \u043C\u043E\u0449\u043D\u044B\u0435 \u043F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u044F \u0432 \u0433\u043E\u043B\u043E\u0432\u0443.|\u0645\u0632\u0644\u0627\u062C \u064A\u062F\u0648\u064A \u0648\u0625\u0635\u0627\u0628\u0627\u062A \u0631\u0623\u0633 \u0642\u0648\u064A\u0629.|De cerrojo, con tiros a la cabeza demoledores.
+note.rapid-marksman|Semi-automatic, 14 rounds.|\u041F\u043E\u043B\u0443\u0430\u0432\u0442\u043E\u043C\u0430\u0442, 14 \u043F\u0430\u0442\u0440\u043E\u043D\u043E\u0432.|\u0646\u0635\u0641 \u0622\u0644\u064A\u0629\u060C 14 \u0631\u0635\u0627\u0635\u0629.|Semiautom\xE1tico, 14 balas.
+note.silent-crossbow|Silent: bots do not hear it.|\u0411\u0435\u0441\u0448\u0443\u043C\u043D\u044B\u0439: \u0431\u043E\u0442\u044B \u0435\u0433\u043E \u043D\u0435 \u0441\u043B\u044B\u0448\u0430\u0442.|\u0635\u0627\u0645\u062A: \u0644\u0627 \u062A\u0633\u0645\u0639\u0647 \u0627\u0644\u0631\u0648\u0628\u0648\u062A\u0627\u062A.|Silenciosa: los bots no la oyen.
+note.cryo-lance|Hits freeze enemies almost solid.|\u041F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u0435 \u043F\u043E\u0447\u0442\u0438 \u043F\u043E\u043B\u043D\u043E\u0441\u0442\u044C\u044E \u0437\u0430\u043C\u043E\u0440\u0430\u0436\u0438\u0432\u0430\u0435\u0442 \u0432\u0440\u0430\u0433\u0430.|\u0627\u0644\u0625\u0635\u0627\u0628\u0629 \u062A\u062C\u0645\u0651\u062F \u0627\u0644\u062E\u0635\u0645 \u062A\u0642\u0631\u064A\u0628\u064B\u0627.|Los impactos casi congelan al rival.
+note.phoenix-rifle|Hits set enemies ablaze.|\u041F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u0435 \u043F\u043E\u0434\u0436\u0438\u0433\u0430\u0435\u0442 \u0432\u0440\u0430\u0433\u0430.|\u0627\u0644\u0625\u0635\u0627\u0628\u0629 \u062A\u0634\u0639\u0644 \u0627\u0644\u062E\u0635\u0645.|Los impactos prenden fuego.
+note.trickshot-rifle|Bounces 5 times, +40% damage per bounce.|5 \u043E\u0442\u0441\u043A\u043E\u043A\u043E\u0432, +40% \u043A \u0443\u0440\u043E\u043D\u0443 \u0437\u0430 \u043A\u0430\u0436\u0434\u044B\u0439.|\u064A\u0631\u062A\u062F 5 \u0645\u0631\u0627\u062A\u060C \u0648\u0643\u0644 \u0627\u0631\u062A\u062F\u0627\u062F \u064A\u0632\u064A\u062F \u0627\u0644\u0636\u0631\u0631 40%.|Rebota 5 veces, +40 % de da\xF1o por rebote.
+note.tesla-longbow|Lightning jumps to 5 more enemies.|\u041C\u043E\u043B\u043D\u0438\u044F \u043F\u0435\u0440\u0435\u0441\u043A\u0430\u043A\u0438\u0432\u0430\u0435\u0442 \u0435\u0449\u0451 \u043D\u0430 5 \u0432\u0440\u0430\u0433\u043E\u0432.|\u064A\u0646\u062A\u0642\u0644 \u0627\u0644\u0628\u0631\u0642 \u0625\u0644\u0649 5 \u062E\u0635\u0648\u0645 \u0622\u062E\u0631\u064A\u0646.|El rayo salta a 5 rivales m\xE1s.
+note.fifty-caliber|Enormous damage and knockback, goes through 2 enemies.|\u041E\u0433\u0440\u043E\u043C\u043D\u044B\u0439 \u0443\u0440\u043E\u043D \u0438 \u043E\u0442\u0431\u0440\u043E\u0441, \u043F\u0440\u043E\u0431\u0438\u0432\u0430\u0435\u0442 2 \u0432\u0440\u0430\u0433\u043E\u0432.|\u0636\u0631\u0631 \u0648\u062F\u0641\u0639 \u0647\u0627\u0626\u0644\u0627\u0646\u060C \u0648\u064A\u062E\u062A\u0631\u0642 \u062E\u0635\u0645\u064A\u0646.|Da\xF1o y empuje enormes; atraviesa a 2 rivales.
+note.seeker-rifle|Bullets chase their target.|\u041F\u0443\u043B\u0438 \u0433\u043E\u043D\u044F\u0442\u0441\u044F \u0437\u0430 \u0446\u0435\u043B\u044C\u044E.|\u064A\u0637\u0627\u0631\u062F \u0627\u0644\u0631\u0635\u0627\u0635 \u0647\u062F\u0641\u0647.|Las balas persiguen a su blanco.
+note.wraith-rifle|Shoots straight through walls.|\u0421\u0442\u0440\u0435\u043B\u044F\u0435\u0442 \u043F\u0440\u044F\u043C\u043E \u0441\u043A\u0432\u043E\u0437\u044C \u0441\u0442\u0435\u043D\u044B.|\u062A\u0637\u0644\u0642 \u0639\u0628\u0631 \u0627\u0644\u062C\u062F\u0631\u0627\u0646 \u0645\u0628\u0627\u0634\u0631\u0629.|Dispara a trav\xE9s de las paredes.
+note.siegebreaker|Every hit is a big explosion.|\u041A\u0430\u0436\u0434\u043E\u0435 \u043F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u0435 \u2014 \u0431\u043E\u043B\u044C\u0448\u043E\u0439 \u0432\u0437\u0440\u044B\u0432.|\u0643\u0644 \u0625\u0635\u0627\u0628\u0629 \u0627\u0646\u0641\u062C\u0627\u0631 \u0643\u0628\u064A\u0631.|Cada impacto es una gran explosi\xF3n.
+note.railspike|Almost instant, goes through everyone in line.|\u041F\u043E\u0447\u0442\u0438 \u043C\u0433\u043D\u043E\u0432\u0435\u043D\u043D\u043E, \u043F\u0440\u043E\u0431\u0438\u0432\u0430\u0435\u0442 \u0432\u0441\u0435\u0445 \u043D\u0430 \u043B\u0438\u043D\u0438\u0438.|\u0634\u0628\u0647 \u0641\u0648\u0631\u064A\u0629 \u0648\u062A\u062E\u062A\u0631\u0642 \u0643\u0644 \u0645\u0646 \u0641\u064A \u0627\u0644\u062E\u0637.|Casi instant\xE1neo; atraviesa a todos en l\xEDnea.
+note.starpiercer|Shots burst into 6 shards on hit.|\u041F\u0440\u0438 \u043F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u0438 \u0440\u0430\u0437\u043B\u0435\u0442\u0430\u0435\u0442\u0441\u044F \u043D\u0430 6 \u043E\u0441\u043A\u043E\u043B\u043A\u043E\u0432.|\u062A\u062A\u0646\u0627\u062B\u0631 \u0627\u0644\u0637\u0644\u0642\u0629 \u0639\u0646\u062F \u0627\u0644\u0625\u0635\u0627\u0628\u0629 \u0625\u0644\u0649 6 \u0634\u0638\u0627\u064A\u0627.|Al impactar estalla en 6 fragmentos.
+note.birdshot|For birds. Big ones.|\u0414\u043B\u044F \u043F\u0442\u0438\u0446. \u0414\u043B\u044F \u043A\u0440\u0443\u043F\u043D\u044B\u0445.|\u0644\u0644\u0637\u064A\u0648\u0631. \u0627\u0644\u0643\u0628\u064A\u0631\u0629 \u0645\u0646\u0647\u0627.|Para p\xE1jaros. De los grandes.
+note.door-knocker|Knock knock.|\u0422\u0443\u043A-\u0442\u0443\u043A.|\u0637\u0642 \u0637\u0642.|Toc, toc.
+note.porch-defender|Get off my roof.|\u041A\u044B\u0448 \u0441 \u043C\u043E\u0435\u0439 \u043A\u0440\u044B\u0448\u0438.|\u0627\u0646\u0632\u0644 \u0639\u0646 \u0633\u0637\u062D\u064A.|Fuera de mi azotea.
+note.close-talker|Personal space is overrated.|\u041B\u0438\u0447\u043D\u043E\u0435 \u043F\u0440\u043E\u0441\u0442\u0440\u0430\u043D\u0441\u0442\u0432\u043E \u043F\u0435\u0440\u0435\u043E\u0446\u0435\u043D\u0435\u043D\u043E.|\u0627\u0644\u0645\u0633\u0627\u062D\u0629 \u0627\u0644\u0634\u062E\u0635\u064A\u0629 \u0645\u0628\u0627\u0644\u063A \u0641\u064A\u0647\u0627.|El espacio personal est\xE1 sobrevalorado.
+note.barn-door|You cannot miss it.|\u041D\u0435 \u043F\u0440\u043E\u043C\u0430\u0445\u043D\u0451\u0448\u044C\u0441\u044F.|\u0644\u0627 \u064A\u0645\u0643\u0646\u0643 \u0623\u0646 \u062A\u062E\u0637\u0626\u0647.|Imposible fallar.
+note.quarter-shells|Loaded with loose change.|\u0417\u0430\u0440\u044F\u0436\u0435\u043D\u043E \u043C\u0435\u043B\u043E\u0447\u044C\u044E.|\u0645\u062D\u0634\u0648\u0629 \u0628\u0627\u0644\u0641\u0643\u0629.|Cargados con calderilla.
+note.angry-goose|HONK.|\u0413\u0410-\u0413\u0410-\u0413\u0410.|\u0643\u0648\u0627\u0643!|\xA1CUAC!
+note.bulletproof-barkeep|Last call.|\u0417\u0430\u043A\u0440\u044B\u0432\u0430\u0435\u043C\u0441\u044F.|\u0622\u062E\u0631 \u0637\u0644\u0628.|Vamos a cerrar.
+note.overloaded-shells|Do not try this at home.|\u041D\u0435 \u043F\u043E\u0432\u0442\u043E\u0440\u044F\u0439\u0442\u0435 \u044D\u0442\u043E \u0434\u043E\u043C\u0430.|\u0644\u0627 \u062A\u062C\u0631\u0651\u0628 \u0647\u0630\u0627 \u0641\u064A \u0627\u0644\u0645\u0646\u0632\u0644.|No lo intentes en casa.
+note.sniper-shotgun|Best of both worlds.|\u041B\u0443\u0447\u0448\u0435\u0435 \u0438\u0437 \u0434\u0432\u0443\u0445 \u043C\u0438\u0440\u043E\u0432.|\u0627\u0644\u0623\u0641\u0636\u0644 \u0645\u0646 \u0627\u0644\u0639\u0627\u0644\u0645\u064A\u0646.|Lo mejor de ambos mundos.
+note.hell-s-doorbell|Ding dong.|\u0414\u0438\u043D\u044C-\u0434\u043E\u043D.|\u062F\u064A\u0646\u063A \u062F\u0648\u0646\u063A.|Ding, dong.
+note.no-scope|Montage not included.|\u041D\u0430\u0440\u0435\u0437\u043A\u0430 \u043C\u043E\u043C\u0435\u043D\u0442\u043E\u0432 \u0432 \u043A\u043E\u043C\u043F\u043B\u0435\u043A\u0442 \u043D\u0435 \u0432\u0445\u043E\u0434\u0438\u0442.|\u0645\u0642\u0637\u0639 \u0627\u0644\u0644\u0642\u0637\u0627\u062A \u063A\u064A\u0631 \u0645\u0634\u0645\u0648\u0644.|El v\xEDdeo \xE9pico no viene incluido.
+note.kebab|With extra sauce.|\u0418 \u043F\u043E\u0431\u043E\u043B\u044C\u0448\u0435 \u0441\u043E\u0443\u0441\u0430.|\u0645\u0639 \u0635\u0644\u0635\u0629 \u0625\u0636\u0627\u0641\u064A\u0629.|Con extra de salsa.
+note.two-birds|One stone.|\u041E\u0434\u043D\u0438\u043C \u0432\u044B\u0441\u0442\u0440\u0435\u043B\u043E\u043C.|\u0628\u062D\u062C\u0631 \u0648\u0627\u062D\u062F.|De un tiro.
+note.gatling-sniper|Who approved this?|\u041A\u0442\u043E \u044D\u0442\u043E \u0440\u0430\u0437\u0440\u0435\u0448\u0438\u043B?|\u0645\u0646 \u0648\u0627\u0641\u0642 \u0639\u0644\u0649 \u0647\u0630\u0627\u061F|\xBFQui\xE9n aprob\xF3 esto?
+note.gravity-rifle|Come here.|\u0418\u0434\u0438-\u043A\u0430 \u0441\u044E\u0434\u0430.|\u062A\u0639\u0627\u0644 \u0625\u0644\u0649 \u0647\u0646\u0627.|Ven aqu\xED.
+note.combo-meter|Keep it going.|\u041D\u0435 \u043E\u0441\u0442\u0430\u043D\u0430\u0432\u043B\u0438\u0432\u0430\u0439\u0441\u044F.|\u0648\u0627\u0635\u0644.|Sigue as\xED.
+note.billiard-chalk|Corner pocket.|\u0412 \u0443\u0433\u043B\u043E\u0432\u0443\u044E \u043B\u0443\u0437\u0443.|\u0641\u064A \u062C\u064A\u0628 \u0627\u0644\u0632\u0627\u0648\u064A\u0629.|A la tronera.
+note.recycling-bin|Reduce, reuse, reload.|\u0421\u043E\u0440\u0442\u0438\u0440\u0443\u0439, \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0439, \u0437\u0430\u0440\u044F\u0436\u0430\u0439.|\u0642\u0644\u0651\u0644\u060C \u0623\u0639\u062F \u0627\u0644\u0627\u0633\u062A\u062E\u062F\u0627\u0645\u060C \u0644\u0642\u0651\u0645.|Reduce, reutiliza, recarga.
+note.banana|Potassium!|\u041A\u0430\u043B\u0438\u0439!|\u0628\u0648\u062A\u0627\u0633\u064A\u0648\u0645!|\xA1Potasio!
+note.tin-bucket|Fits like a helmet.|\u0421\u0438\u0434\u0438\u0442 \u043A\u0430\u043A \u0448\u043B\u0435\u043C.|\u064A\u0646\u0627\u0633\u0628 \u0627\u0644\u0631\u0623\u0633 \u0643\u062E\u0648\u0630\u0629.|Queda como un casco.
+note.crayon-box|64 colours.|64 \u0446\u0432\u0435\u0442\u0430.|64 \u0644\u0648\u0646\u064B\u0627.|64 colores.
+note.swiss-army-tool|Something for everyone.|\u041A\u0430\u0436\u0434\u043E\u043C\u0443 \u043D\u0430\u0439\u0434\u0451\u0442\u0441\u044F \u0447\u0442\u043E-\u043D\u0438\u0431\u0443\u0434\u044C.|\u0634\u064A\u0621 \u0644\u0643\u0644 \u0634\u062E\u0635.|Algo para cada cual.
+note.rhythm-game|Perfect! Perfect! Good.|\u0418\u0434\u0435\u0430\u043B\u044C\u043D\u043E! \u0418\u0434\u0435\u0430\u043B\u044C\u043D\u043E! \u0425\u043E\u0440\u043E\u0448\u043E.|\u0645\u0645\u062A\u0627\u0632! \u0645\u0645\u062A\u0627\u0632! \u062C\u064A\u062F.|\xA1Perfecto! \xA1Perfecto! Bien.
+note.deja-vu|Deja vu.|\u0413\u0434\u0435-\u0442\u043E \u044D\u0442\u043E \u0443\u0436\u0435 \u0431\u044B\u043B\u043E.|\u0631\u0623\u064A\u062A \u0647\u0630\u0627 \u0645\u0646 \u0642\u0628\u0644.|Esto ya lo he visto.
+note.tax-collector|He always comes back.|\u041E\u043D \u0432\u0441\u0435\u0433\u0434\u0430 \u0432\u043E\u0437\u0432\u0440\u0430\u0449\u0430\u0435\u0442\u0441\u044F.|\u064A\u0639\u0648\u062F \u062F\u0627\u0626\u0645\u064B\u0627.|Siempre vuelve.
+note.garden-gnome|Do not blink.|\u041D\u0435 \u043C\u043E\u0440\u0433\u0430\u0439.|\u0644\u0627 \u062A\u0631\u0645\u0634.|No parpadees.
+note.whoopee-cushion|Classy.|\u041E\u0447\u0435\u043D\u044C \u0438\u0437\u044B\u0441\u043A\u0430\u043D\u043D\u043E.|\u0631\u0627\u0642\u064D \u062C\u062F\u064B\u0627.|Qu\xE9 elegancia.
+note.frying-pan|Bonk.|\u0411\u0443\u043C-\u043C.|\u0628\u0648\u0646\u0643.|\xA1Bonk!
+note.magic-eight-ball|Outlook good.|\u0412\u0441\u0451 \u0443\u043A\u0430\u0437\u044B\u0432\u0430\u0435\u0442 \u043D\u0430 \xAB\u0434\u0430\xBB.|\u0627\u0644\u062A\u0648\u0642\u0639\u0627\u062A \u062C\u064A\u062F\u0629.|Todo apunta a que s\xED.
+note.pet-rock|Loyal.|\u0412\u0435\u0440\u043D\u044B\u0439 \u0434\u0440\u0443\u0433.|\u0645\u062E\u0644\u0635.|Es muy leal.
+note.meat-hook|Stay.|\u041D\u0435 \u0443\u0445\u043E\u0434\u0438.|\u0627\u0628\u0642\u064E \u0647\u0646\u0627.|Quieto ah\xED.
+note.headbutt|Not recommended.|\u041D\u0435 \u0440\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0443\u0435\u0442\u0441\u044F.|\u063A\u064A\u0631 \u0645\u0633\u062A\u062D\u0633\u0646.|No recomendado.
+note.immovable-object|Meets no force it dislikes.|\u041D\u0438 \u043E\u0434\u043D\u0430 \u0441\u0438\u043B\u0430 \u0435\u043C\u0443 \u043D\u0435 \u0441\u0442\u0440\u0430\u0448\u043D\u0430.|\u0644\u0627 \u0642\u0648\u0629 \u062A\u0632\u0639\u062C\u0647.|Ninguna fuerza le molesta.
+note.xerox|Out of paper.|\u0417\u0430\u043A\u043E\u043D\u0447\u0438\u043B\u0430\u0441\u044C \u0431\u0443\u043C\u0430\u0433\u0430.|\u0646\u0641\u062F \u0627\u0644\u0648\u0631\u0642.|Sin papel.
+note.wobbly-master|Wobbly but effective.|\u0428\u0430\u0442\u043A\u043E, \u043D\u043E \u0434\u0435\u0439\u0441\u0442\u0432\u0435\u043D\u043D\u043E.|\u0645\u062A\u0645\u0627\u064A\u0644 \u0644\u0643\u0646\u0647 \u0641\u0639\u0651\u0627\u0644.|Tambaleante pero eficaz.
+note.matryoshka|There is always a smaller one.|\u0412\u043D\u0443\u0442\u0440\u0438 \u0432\u0441\u0435\u0433\u0434\u0430 \u0435\u0441\u0442\u044C \u0435\u0449\u0451 \u043E\u0434\u043D\u0430.|\u0647\u0646\u0627\u0643 \u062F\u0627\u0626\u0645\u064B\u0627 \u0648\u0627\u062D\u062F\u0629 \u0623\u0635\u063A\u0631.|Siempre hay otra m\xE1s peque\xF1a.
+note.tungsten-cube|It is so heavy.|\u041E\u043D \u0442\u0430\u043A\u043E\u0439 \u0442\u044F\u0436\u0451\u043B\u044B\u0439.|\u0625\u0646\u0647 \u062B\u0642\u064A\u0644 \u062C\u062F\u064B\u0627.|Pesa much\xEDsimo.
+note.dentist-appointment|Open wide.|\u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0440\u043E\u0442 \u043F\u043E\u0448\u0438\u0440\u0435.|\u0627\u0641\u062A\u062D \u0641\u0645\u0643 \u062C\u064A\u062F\u064B\u0627.|Abra bien la boca.
+note.too-much-coffee|Decaf is for quitters.|\u0411\u0435\u0437 \u043A\u043E\u0444\u0435\u0438\u043D\u0430 \u2014 \u043D\u0435 \u0441\u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044F.|\u0628\u0644\u0627 \u0643\u0627\u0641\u064A\u064A\u0646 \u0644\u0627 \u064A\u064F\u062D\u0633\u0628.|El descafeinado no cuenta.
+note.hell-s-kitchen|It is RAW!|\u041E\u043D\u043E \u0421\u042B\u0420\u041E\u0415!|\u0625\u0646\u0647 \u0646\u064A\u0621!|\xA1Est\xE1 CRUDO!
+note.money-printer|Brrrr.|\u0411\u0440-\u0440-\u0440.|\u0628\u0631\u0631\u0631\u0631.|Brrrr.
+note.janus|Looks both ways.|\u0421\u043C\u043E\u0442\u0440\u0438\u0442 \u0432 \u043E\u0431\u0435 \u0441\u0442\u043E\u0440\u043E\u043D\u044B.|\u064A\u0646\u0638\u0631 \u0641\u064A \u0627\u0644\u0627\u062A\u062C\u0627\u0647\u064A\u0646.|Mira a ambos lados.
+note.puppet-master|Dance.|\u0422\u0430\u043D\u0446\u0443\u0439.|\u0627\u0631\u0642\u0635.|Baila.
+note.laser-pointer-of-doom|The cat will love it.|\u041A\u043E\u0442 \u0431\u0443\u0434\u0435\u0442 \u0432 \u0432\u043E\u0441\u0442\u043E\u0440\u0433\u0435.|\u0633\u062A\u062D\u0628\u0647 \u0627\u0644\u0642\u0637\u0629.|Al gato le encantar\xE1.
+note.all-in|Push the chips forward.|\u0421\u0442\u0430\u0432\u043B\u044E \u0432\u0441\u0451 \u043D\u0430 \u044D\u0442\u043E\u0442 \u0432\u044B\u0441\u0442\u0440\u0435\u043B.|\u0643\u0644 \u0634\u064A\u0621 \u0639\u0644\u0649 \u0647\u0630\u0647 \u0627\u0644\u0637\u0644\u0642\u0629.|Todo a este disparo.
+note.ouroboros|It feeds itself.|\u041F\u0438\u0442\u0430\u0435\u0442 \u0441\u0430\u043C \u0441\u0435\u0431\u044F.|\u064A\u063A\u0630\u0651\u064A \u0646\u0641\u0633\u0647.|Se alimenta de s\xED mismo.
+note.black-friday|Everyone, one door.|\u0412\u0441\u0435 \u0432 \u043E\u0434\u043D\u0443 \u0434\u0432\u0435\u0440\u044C.|\u0627\u0644\u062C\u0645\u064A\u0639 \u0646\u062D\u0648 \u0628\u0627\u0628 \u0648\u0627\u062D\u062F.|Todos por una sola puerta.
+note.eternal-magazine|Reload? Never heard of it.|\u041F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0430? \u041D\u0435 \u0441\u043B\u044B\u0448\u0430\u043B\u0438.|\u062A\u0644\u0642\u064A\u0645\u061F \u0644\u0645 \u0623\u0633\u0645\u0639 \u0628\u0647.|\xBFRecargar? Ni idea.
+`;
+  var LANGS = ["en", "ru", "ar", "es"];
+  var DICT = { en: {}, ru: {}, ar: {}, es: {} };
+  for (const line of LINES.split("\n")) {
+    if (!line.trim()) continue;
+    const c = line.split("|");
+    if (c.length !== 5) throw new Error("lang/text.js: four translations needed: " + line.slice(0, 80));
+    if (c[0] in DICT.en) throw new Error("lang/text.js: key twice: " + c[0]);
+    LANGS.forEach((l, i) => {
+      DICT[l][c[0]] = c[i + 1];
+    });
+  }
+
+  // js/lang/names.js
+  var LIST = `
+Sharpened Lead|\u0417\u0430\u0442\u043E\u0447\u0435\u043D\u043D\u044B\u0439 \u0441\u0432\u0438\u043D\u0435\u0446|\u0631\u0635\u0627\u0635 \u0645\u0633\u0646\u0648\u0646|Plomo afilado
+Hollow Points|\u041F\u043E\u043B\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0624\u0648\u0633 \u0645\u062C\u0648\u0641\u0629|Puntas huecas
+Depleted Uranium|\u041E\u0431\u0435\u0434\u043D\u0451\u043D\u043D\u044B\u0439 \u0443\u0440\u0430\u043D|\u064A\u0648\u0631\u0627\u0646\u064A\u0648\u0645 \u0645\u0646\u0636\u0628|Uranio empobrecido
+Neutron Core|\u041D\u0435\u0439\u0442\u0440\u043E\u043D\u043D\u043E\u0435 \u044F\u0434\u0440\u043E|\u0646\u0648\u0627\u0629 \u0646\u064A\u0648\u062A\u0631\u0648\u0646\u064A\u0629|N\xFAcleo de neutrones
+Bullet of Truth|\u041F\u0443\u043B\u044F \u043F\u0440\u0430\u0432\u0434\u044B|\u0631\u0635\u0627\u0635\u0629 \u0627\u0644\u062D\u0642\u064A\u0642\u0629|Bala de la verdad
+Spicy Bullets|\u041E\u0441\u0442\u0440\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u062D\u0627\u0631|Balas picantes
+Angry Gun|\u0417\u043B\u0430\u044F \u043F\u0443\u0448\u043A\u0430|\u0633\u0644\u0627\u062D \u063A\u0627\u0636\u0628|Arma enfadada
+Glass Cannon|\u0421\u0442\u0435\u043A\u043B\u044F\u043D\u043D\u0430\u044F \u043F\u0443\u0448\u043A\u0430|\u0645\u062F\u0641\u0639 \u0632\u062C\u0627\u062C\u064A|Ca\xF1\xF3n de cristal
+Paper Cannon|\u0411\u0443\u043C\u0430\u0436\u043D\u0430\u044F \u043F\u0443\u0448\u043A\u0430|\u0645\u062F\u0641\u0639 \u0648\u0631\u0642\u064A|Ca\xF1\xF3n de papel
+Overkill|\u041F\u0435\u0440\u0435\u0431\u043E\u0440|\u0642\u0648\u0629 \u0645\u0641\u0631\u0637\u0629|Exageraci\xF3n
+Heavy Metal|\u0425\u0435\u0432\u0438-\u043C\u0435\u0442\u0430\u043B|\u0645\u0639\u062F\u0646 \u062B\u0642\u064A\u0644|Metal pesado
+Cursed Coin|\u041F\u0440\u043E\u043A\u043B\u044F\u0442\u0430\u044F \u043C\u043E\u043D\u0435\u0442\u0430|\u0639\u0645\u0644\u0629 \u0645\u0644\u0639\u0648\u0646\u0629|Moneda maldita
+Screamer Rounds|\u0412\u0438\u0437\u0436\u0430\u0449\u0438\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0635\u0627\u0631\u062E|Balas chillonas
+Trigger Finger|\u041F\u0430\u043B\u0435\u0446 \u043D\u0430 \u043A\u0443\u0440\u043A\u0435|\u0625\u0635\u0628\u0639 \u0627\u0644\u0632\u0646\u0627\u062F|Dedo de gatillo
+Overclock|\u0420\u0430\u0437\u0433\u043E\u043D|\u0643\u0633\u0631 \u0627\u0644\u0633\u0631\u0639\u0629|Sobrecarga
+Caffeinated Trigger|\u041A\u0443\u0440\u043E\u043A \u043D\u0430 \u043A\u043E\u0444\u0435\u0438\u043D\u0435|\u0632\u0646\u0627\u062F \u0628\u0627\u0644\u0643\u0627\u0641\u064A\u064A\u0646|Gatillo con cafe\xEDna
+Hummingbird|\u041A\u043E\u043B\u0438\u0431\u0440\u0438|\u0627\u0644\u0637\u0627\u0626\u0631 \u0627\u0644\u0637\u0646\u0627\u0646|Colibr\xED
+Minigun Mode|\u0420\u0435\u0436\u0438\u043C \u043C\u0438\u043D\u0438\u0433\u0430\u043D\u0430|\u0648\u0636\u0639 \u0627\u0644\u0631\u0634\u0627\u0634 \u0627\u0644\u062F\u0648\u0627\u0631|Modo ametralladora
+Spray and Pray|\u041F\u0430\u043B\u0438 \u043D\u0430\u0443\u0433\u0430\u0434|\u0631\u0634 \u0648\u062A\u0645\u0646\u064E\u0651|Dispara y reza
+Pea Shooter|\u0413\u043E\u0440\u043E\u0445\u043E\u0441\u0442\u0440\u0435\u043B|\u0642\u0627\u0630\u0641 \u0627\u0644\u0628\u0627\u0632\u0644\u0627\u0621|Lanzaguisantes
+Steady Hands|\u0422\u0432\u0451\u0440\u0434\u0430\u044F \u0440\u0443\u043A\u0430|\u064A\u062F \u062B\u0627\u0628\u062A\u0629|Pulso firme
+Laser Sight|\u041B\u0430\u0437\u0435\u0440\u043D\u044B\u0439 \u043F\u0440\u0438\u0446\u0435\u043B|\u0645\u0624\u0634\u0631 \u0644\u064A\u0632\u0631|Mira l\xE1ser
+Precision Engineering|\u0422\u043E\u0447\u043D\u0430\u044F \u043C\u0435\u0445\u0430\u043D\u0438\u043A\u0430|\u0647\u0646\u062F\u0633\u0629 \u062F\u0642\u064A\u0642\u0629|Ingenier\xEDa de precisi\xF3n
+Fast Bullets|\u0411\u044B\u0441\u0442\u0440\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0633\u0631\u064A\u0639|Balas r\xE1pidas
+Railgun Rounds|\u0420\u0435\u043B\u044C\u0441\u043E\u0432\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0643\u0647\u0631\u0648\u0645\u063A\u0646\u0627\u0637\u064A\u0633\u064A|Balas de riel
+Sniper Kit|\u041D\u0430\u0431\u043E\u0440 \u0441\u043D\u0430\u0439\u043F\u0435\u0440\u0430|\u0639\u062F\u0629 \u0627\u0644\u0642\u0646\u0627\u0635|Kit de francotirador
+Slow-Mo Bullets|\u0417\u0430\u043C\u0435\u0434\u043B\u0435\u043D\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0628\u0637\u064A\u0621|Balas a c\xE1mara lenta
+Big Bullets|\u0411\u043E\u043B\u044C\u0448\u0438\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0643\u0628\u064A\u0631|Balas grandes
+Beach Ball Ammo|\u041F\u043B\u044F\u0436\u043D\u044B\u0435 \u043C\u044F\u0447\u0438|\u0643\u0631\u0627\u062A \u0627\u0644\u0634\u0627\u0637\u0626|Pelotas de playa
+Planet Rounds|\u041F\u0443\u043B\u0438-\u043F\u043B\u0430\u043D\u0435\u0442\u044B|\u0631\u0635\u0627\u0635 \u0643\u0648\u0643\u0628\u064A|Balas planeta
+Tiny Bullets|\u041A\u0440\u043E\u0448\u0435\u0447\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0635\u063A\u064A\u0631|Balas diminutas
+Long Barrel|\u0414\u043B\u0438\u043D\u043D\u044B\u0439 \u0441\u0442\u0432\u043E\u043B|\u0645\u0627\u0633\u0648\u0631\u0629 \u0637\u0648\u064A\u0644\u0629|Ca\xF1\xF3n largo
+Short Fuse|\u041A\u043E\u0440\u043E\u0442\u043A\u0438\u0439 \u0444\u0438\u0442\u0438\u043B\u044C|\u0641\u062A\u064A\u0644 \u0642\u0635\u064A\u0631|Mecha corta
+Bullet Train|\u041F\u0443\u043B\u044F-\u043F\u043E\u0435\u0437\u0434|\u0642\u0637\u0627\u0631 \u0627\u0644\u0631\u0635\u0627\u0635|Tren bala
+Ammo Belt|\u041F\u0430\u0442\u0440\u043E\u043D\u043D\u0430\u044F \u043B\u0435\u043D\u0442\u0430|\u062D\u0632\u0627\u0645 \u0630\u062E\u064A\u0631\u0629|Cinta de munici\xF3n
+Extended Mag|\u0423\u0432\u0435\u043B\u0438\u0447\u0435\u043D\u043D\u044B\u0439 \u043C\u0430\u0433\u0430\u0437\u0438\u043D|\u0645\u062E\u0632\u0646 \u0645\u0648\u0633\u0639|Cargador ampliado
+Drum Mag|\u0411\u0430\u0440\u0430\u0431\u0430\u043D\u043D\u044B\u0439 \u043C\u0430\u0433\u0430\u0437\u0438\u043D|\u0645\u062E\u0632\u0646 \u0623\u0633\u0637\u0648\u0627\u0646\u064A|Cargador de tambor
+Bottomless Pit|\u0411\u0435\u0437\u0434\u043E\u043D\u043D\u0430\u044F \u044F\u043C\u0430|\u062D\u0641\u0631\u0629 \u0628\u0644\u0627 \u0642\u0627\u0639|Pozo sin fondo
+Bottomless Clip|\u0411\u0435\u0437\u0434\u043E\u043D\u043D\u044B\u0439 \u043C\u0430\u0433\u0430\u0437\u0438\u043D|\u0645\u062E\u0632\u0646 \u0628\u0644\u0627 \u0642\u0627\u0639|Cargador sin fondo
+Quick Reload|\u0411\u044B\u0441\u0442\u0440\u0430\u044F \u043F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0430|\u062A\u0644\u0642\u064A\u0645 \u0633\u0631\u064A\u0639|Recarga r\xE1pida
+Speed Loader|\u0421\u043A\u043E\u0440\u043E\u0437\u0430\u0440\u044F\u0434\u043D\u0438\u043A|\u0645\u0644\u0642\u0645 \u0633\u0631\u064A\u0639|Cargador veloz
+Spring-Loaded Mag|\u041F\u043E\u0434\u043F\u0440\u0443\u0436\u0438\u043D\u0435\u043D\u043D\u044B\u0439 \u043C\u0430\u0433\u0430\u0437\u0438\u043D|\u0645\u062E\u0632\u0646 \u0628\u0646\u0627\u0628\u0636|Cargador con muelle
+Reload Ring|\u041A\u043E\u043B\u044C\u0446\u043E \u043F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0438|\u062D\u0644\u0642\u0629 \u0627\u0644\u062A\u0644\u0642\u064A\u0645|Anillo de recarga
+Reload Storm|\u0411\u0443\u0440\u044F \u043F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0438|\u0639\u0627\u0635\u0641\u0629 \u0627\u0644\u062A\u0644\u0642\u064A\u0645|Tormenta de recarga
+Grand Finale|\u0413\u0440\u0430\u043D\u0434\u0438\u043E\u0437\u043D\u044B\u0439 \u0444\u0438\u043D\u0430\u043B|\u0627\u0644\u062E\u062A\u0627\u0645 \u0627\u0644\u0643\u0628\u064A\u0631|Gran final
+Opening Act|\u041D\u0430 \u0440\u0430\u0437\u043E\u0433\u0440\u0435\u0432\u0435|\u0639\u0631\u0636 \u0627\u0644\u0627\u0641\u062A\u062A\u0627\u062D|Acto de apertura
+Double Tap|\u0414\u0432\u043E\u0439\u043D\u043E\u0439 \u0432\u044B\u0441\u0442\u0440\u0435\u043B|\u0637\u0644\u0642\u062A\u0627\u0646 \u0645\u062A\u062A\u0627\u0644\u064A\u062A\u0627\u0646|Doble disparo
+Triple Threat|\u0422\u0440\u043E\u0439\u043D\u0430\u044F \u0443\u0433\u0440\u043E\u0437\u0430|\u062A\u0647\u062F\u064A\u062F \u062B\u0644\u0627\u062B\u064A|Triple amenaza
+Shotgun Conversion|\u041F\u0435\u0440\u0435\u0434\u0435\u043B\u043A\u0430 \u0432 \u0434\u0440\u043E\u0431\u043E\u0432\u0438\u043A|\u062A\u062D\u0648\u064A\u0644 \u0644\u0628\u0646\u062F\u0642\u064A\u0629 \u062E\u0631\u0637\u0648\u0634|Conversi\xF3n a escopeta
+Party Popper|\u0425\u043B\u043E\u043F\u0443\u0448\u043A\u0430|\u0645\u0641\u0631\u0642\u0639\u0629 \u0627\u0644\u062D\u0641\u0644\u0629|Lanzaconfeti
+Bullet Hose|\u041F\u0443\u043B\u0435\u0432\u043E\u0439 \u0448\u043B\u0430\u043D\u0433|\u062E\u0631\u0637\u0648\u0645 \u0631\u0635\u0627\u0635|Manguera de balas
+Fan Club|\u0424\u0430\u043D-\u043A\u043B\u0443\u0431|\u0646\u0627\u062F\u064A \u0627\u0644\u0645\u0639\u062C\u0628\u064A\u0646|Club de fans
+Peacock|\u041F\u0430\u0432\u043B\u0438\u043D|\u0627\u0644\u0637\u0627\u0648\u0648\u0633|Pavo real
+Rear Guard|\u0422\u044B\u043B\u043E\u0432\u0430\u044F \u043E\u0445\u0440\u0430\u043D\u0430|\u062D\u0631\u0633 \u0627\u0644\u062E\u0644\u0641|Retaguardia
+Paranoid|\u041F\u0430\u0440\u0430\u043D\u043E\u0438\u043A|\u0627\u0644\u0645\u0631\u062A\u0627\u0628|Paranoico
+Lucky Shot|\u0423\u0434\u0430\u0447\u043D\u044B\u0439 \u0432\u044B\u0441\u0442\u0440\u0435\u043B|\u0637\u0644\u0642\u0629 \u0645\u062D\u0638\u0648\u0638\u0629|Tiro afortunado
+Four-Leaf|\u0427\u0435\u0442\u044B\u0440\u0435 \u043B\u0438\u0441\u0442\u0438\u043A\u0430|\u0623\u0631\u0628\u0639 \u0648\u0631\u0642\u0627\u062A|Cuatro hojas
+Jackpot|\u0411\u043E\u043B\u044C\u0448\u0430\u044F \u0443\u0434\u0430\u0447\u0430|\u0627\u0644\u062D\u0638 \u0627\u0644\u0623\u0643\u0628\u0631|Gran premio
+Hailstorm|\u0413\u0440\u0430\u0434|\u0639\u0627\u0635\u0641\u0629 \u0628\u0631\u062F|Granizada
+Bee Hive|\u0423\u043B\u0435\u0439|\u062E\u0644\u064A\u0629 \u0646\u062D\u0644|Colmena
+The Swarm|\u0420\u043E\u0439|\u0627\u0644\u0633\u0631\u0628|El enjambre
+Firecrackers|\u041F\u0435\u0442\u0430\u0440\u0434\u044B|\u0645\u0641\u0631\u0642\u0639\u0627\u062A|Petardos
+Explosive Rounds|\u0420\u0430\u0437\u0440\u044B\u0432\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0645\u062A\u0641\u062C\u0631|Balas explosivas
+HE Shells|\u0424\u0443\u0433\u0430\u0441\u043D\u044B\u0435 \u0441\u043D\u0430\u0440\u044F\u0434\u044B|\u0642\u0630\u0627\u0626\u0641 \u0634\u062F\u064A\u062F\u0629 \u0627\u0644\u0627\u0646\u0641\u062C\u0627\u0631|Proyectiles explosivos
+Nuke Lite|\u041C\u0438\u043D\u0438-\u0431\u043E\u043C\u0431\u0430|\u0642\u0646\u0628\u0644\u0629 \u0645\u062E\u0641\u0641\u0629|Bomba ligera
+Blockbuster Mode|\u0420\u0435\u0436\u0438\u043C \u0431\u043B\u043E\u043A\u0431\u0430\u0441\u0442\u0435\u0440\u0430|\u0648\u0636\u0639 \u0627\u0644\u0641\u064A\u0644\u0645 \u0627\u0644\u0636\u062E\u0645|Modo superproducci\xF3n
+Rocket Jumper|\u0420\u0430\u043A\u0435\u0442\u043D\u044B\u0439 \u043F\u0440\u044B\u0433\u0443\u043D|\u0642\u0627\u0641\u0632 \u0627\u0644\u0635\u0648\u0627\u0631\u064A\u062E|Saltador de cohetes
+Sticky Bombs|\u041B\u0438\u043F\u043A\u0438\u0435 \u0431\u043E\u043C\u0431\u044B|\u0642\u0646\u0627\u0628\u0644 \u0644\u0627\u0635\u0642\u0629|Bombas pegajosas
+Sticky Situation|\u041B\u0438\u043F\u043A\u043E\u0435 \u0434\u0435\u043B\u043E|\u0645\u0648\u0642\u0641 \u0644\u0627\u0635\u0642|Situaci\xF3n pegajosa
+Timebomb|\u0411\u043E\u043C\u0431\u0430 \u0441 \u0442\u0430\u0439\u043C\u0435\u0440\u043E\u043C|\u0642\u0646\u0628\u0644\u0629 \u0645\u0648\u0642\u0648\u062A\u0629|Bomba de tiempo
+Cluster Rounds|\u041A\u0430\u0441\u0441\u0435\u0442\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0639\u0646\u0642\u0648\u062F\u064A|Balas de racimo
+Popcorn|\u041F\u043E\u043F\u043A\u043E\u0440\u043D|\u0641\u0634\u0627\u0631|Palomitas
+Fireworks Show|\u0421\u0430\u043B\u044E\u0442|\u0639\u0631\u0636 \u0623\u0644\u0639\u0627\u0628 \u0646\u0627\u0631\u064A\u0629|Fuegos artificiales
+Splitter|\u0420\u0430\u0441\u0449\u0435\u043F\u0438\u0442\u0435\u043B\u044C|\u0627\u0644\u0645\u064F\u062C\u0632\u0650\u0651\u0626|Divisor
+Hydra Rounds|\u041F\u0443\u043B\u0438 \u0433\u0438\u0434\u0440\u044B|\u0631\u0635\u0627\u0635 \u0627\u0644\u0647\u064A\u062F\u0631\u0627|Balas hidra
+Mitosis|\u041C\u0438\u0442\u043E\u0437|\u0627\u0646\u0642\u0633\u0627\u0645 \u062E\u0644\u0648\u064A|Mitosis
+Grenade Gun|\u0413\u0440\u0430\u043D\u0430\u0442\u043D\u0430\u044F \u043F\u0443\u0448\u043A\u0430|\u0642\u0627\u0630\u0641 \u0642\u0646\u0627\u0628\u0644|Lanzagranadas
+Mortar|\u041C\u0438\u043D\u043E\u043C\u0451\u0442|\u0645\u062F\u0641\u0639 \u0647\u0627\u0648\u0646|Mortero
+Hot Potato|\u0413\u043E\u0440\u044F\u0447\u0430\u044F \u043A\u0430\u0440\u0442\u043E\u0448\u043A\u0430|\u0628\u0637\u0627\u0637\u0627 \u0633\u0627\u062E\u0646\u0629|Patata caliente
+Loud Exit|\u0413\u0440\u043E\u043C\u043A\u0438\u0439 \u0443\u0445\u043E\u0434|\u0631\u062D\u064A\u0644 \u0635\u0627\u062E\u0628|Salida ruidosa
+Farewell Boom|\u041F\u0440\u043E\u0449\u0430\u043B\u044C\u043D\u044B\u0439 \u0431\u0430\u0431\u0430\u0445|\u0627\u0646\u0641\u062C\u0627\u0631 \u0627\u0644\u0648\u062F\u0627\u0639|Adi\xF3s explosivo
+Spite|\u041D\u0430\u0437\u043B\u043E|\u0646\u0643\u0627\u064A\u0629|Despecho
+Rubber Bullets|\u0420\u0435\u0437\u0438\u043D\u043E\u0432\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0645\u0637\u0627\u0637\u064A|Balas de goma
+Bunny Bounce|\u0417\u0430\u044F\u0447\u0438\u0439 \u043E\u0442\u0441\u043A\u043E\u043A|\u0642\u0641\u0632\u0629 \u0627\u0644\u0623\u0631\u0646\u0628|Rebote de conejo
+Super Bouncy|\u0421\u0443\u043F\u0435\u0440\u043F\u0440\u044B\u0433\u0443\u0447\u0438\u0439|\u0627\u0631\u062A\u062F\u0627\u062F \u062E\u0627\u0631\u0642|Superrebote
+Pinball Wizard|\u041C\u0430\u0441\u0442\u0435\u0440 \u043F\u0438\u043D\u0431\u043E\u043B\u0430|\u0633\u0627\u062D\u0631 \u0627\u0644\u0628\u064A\u0646\u0628\u0648\u0644|Mago del pinball
+Flubber|\u0424\u043B\u0430\u0431\u0431\u0435\u0440|\u0645\u0637\u0627\u0637 \u0639\u062C\u064A\u0628|Superchicle
+Doom Ricochet|\u0420\u043E\u043A\u043E\u0432\u043E\u0439 \u0440\u0438\u043A\u043E\u0448\u0435\u0442|\u0627\u0631\u062A\u062F\u0627\u062F \u0627\u0644\u0647\u0644\u0627\u0643|Rebote fatal
+Dodgeball|\u0412\u044B\u0448\u0438\u0431\u0430\u043B\u044B|\u0643\u0631\u0629 \u0627\u0644\u0645\u0631\u0627\u0648\u063A\u0629|Bal\xF3n prisionero
+Drill Bits|\u0421\u0432\u0451\u0440\u043B\u0430|\u0631\u0624\u0648\u0633 \u0645\u062B\u0642\u0627\u0628|Brocas
+Armor Piercing|\u0411\u0440\u043E\u043D\u0435\u0431\u043E\u0439\u043D\u044B\u0435|\u062E\u0627\u0631\u0642 \u0627\u0644\u062F\u0631\u0648\u0639|Perforante
+Ghost Bullets|\u041F\u0443\u043B\u0438-\u043F\u0440\u0438\u0437\u0440\u0430\u043A\u0438|\u0631\u0635\u0627\u0635 \u0634\u0628\u062D\u064A|Balas fantasma
+Phantom Rounds|\u0424\u0430\u043D\u0442\u043E\u043C\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0637\u0644\u0642\u0627\u062A \u0627\u0644\u0637\u064A\u0641|Balas espectro
+Cosmic Ray|\u041A\u043E\u0441\u043C\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u043B\u0443\u0447|\u0634\u0639\u0627\u0639 \u0643\u0648\u0646\u064A|Rayo c\xF3smico
+Magnetic Ammo|\u041C\u0430\u0433\u043D\u0438\u0442\u043D\u044B\u0435 \u043F\u0430\u0442\u0440\u043E\u043D\u044B|\u0630\u062E\u064A\u0631\u0629 \u0645\u063A\u0646\u0627\u0637\u064A\u0633\u064A\u0629|Munici\xF3n magn\xE9tica
+Heat Seekers|\u0422\u0435\u043F\u043B\u043E\u0432\u044B\u0435 \u0438\u0441\u043A\u0430\u0442\u0435\u043B\u0438|\u0645\u062A\u0639\u0642\u0628\u0627\u062A \u0627\u0644\u062D\u0631\u0627\u0631\u0629|Buscacalor
+Smart Bullets|\u0423\u043C\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0630\u0643\u064A|Balas listas
+Guided Missiles|\u0423\u043F\u0440\u0430\u0432\u043B\u044F\u0435\u043C\u044B\u0435 \u0440\u0430\u043A\u0435\u0442\u044B|\u0635\u0648\u0627\u0631\u064A\u062E \u0645\u0648\u062C\u0647\u0629|Misiles guiados
+Magic Missile|\u0412\u043E\u043B\u0448\u0435\u0431\u043D\u0430\u044F \u0440\u0430\u043A\u0435\u0442\u0430|\u0635\u0627\u0631\u0648\u062E \u0633\u062D\u0631\u064A|Misil m\xE1gico
+Boomerang|\u0411\u0443\u043C\u0435\u0440\u0430\u043D\u0433|\u0628\u0648\u0645\u064A\u0631\u0627\u0646\u063A|Bumer\xE1n
+Return to Sender|\u0412\u0435\u0440\u043D\u0443\u0442\u044C \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u0435\u043B\u044E|\u0625\u0639\u0627\u062F\u0629 \u0625\u0644\u0649 \u0627\u0644\u0645\u0631\u0633\u0644|Devuelto al remitente
+Zigzag|\u0417\u0438\u0433\u0437\u0430\u0433|\u062A\u0639\u0631\u062C|Zigzag
+Dizzy Bullets|\u0428\u0430\u043B\u044C\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0645\u062A\u0631\u0646\u062D|Balas mareadas
+Snake Shot|\u0417\u043C\u0435\u0438\u043D\u044B\u0439 \u0432\u044B\u0441\u0442\u0440\u0435\u043B|\u0637\u0644\u0642\u0629 \u0627\u0644\u0623\u0641\u0639\u0649|Tiro serpiente
+Accelerator|\u0423\u0441\u043A\u043E\u0440\u0438\u0442\u0435\u043B\u044C|\u0627\u0644\u0645\u0633\u0631\u0651\u0639|Acelerador
+Light Speed|\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C \u0441\u0432\u0435\u0442\u0430|\u0633\u0631\u0639\u0629 \u0627\u0644\u0636\u0648\u0621|Velocidad de la luz
+Snowball|\u0421\u043D\u0435\u0436\u043E\u043A|\u0643\u0631\u0629 \u062B\u0644\u062C|Bola de nieve
+Avalanche|\u041B\u0430\u0432\u0438\u043D\u0430|\u0627\u0646\u0647\u064A\u0627\u0631 \u062B\u0644\u062C\u064A|Avalancha
+Feather Bullets|\u041F\u0443\u043B\u0438-\u043F\u0451\u0440\u044B\u0448\u043A\u0438|\u0631\u0635\u0627\u0635 \u0631\u064A\u0634\u064A|Balas pluma
+Anti-Grav Rounds|\u0410\u043D\u0442\u0438\u0433\u0440\u0430\u0432\u0438\u0442\u0430\u0446\u0438\u044F|\u0631\u0635\u0627\u0635 \u0645\u0636\u0627\u062F \u0644\u0644\u062C\u0627\u0630\u0628\u064A\u0629|Balas antigravedad
+Hot Sauce|\u041E\u0441\u0442\u0440\u044B\u0439 \u0441\u043E\u0443\u0441|\u0635\u0644\u0635\u0629 \u062D\u0627\u0631\u0629|Salsa picante
+Flamethrower Ammo|\u041E\u0433\u043D\u0435\u043C\u0451\u0442\u043D\u044B\u0435 \u043F\u0430\u0442\u0440\u043E\u043D\u044B|\u0630\u062E\u064A\u0631\u0629 \u0642\u0627\u0630\u0641 \u0627\u0644\u0644\u0647\u0628|Munici\xF3n lanzallamas
+Dragon Breath|\u0414\u044B\u0445\u0430\u043D\u0438\u0435 \u0434\u0440\u0430\u043A\u043E\u043D\u0430|\u0623\u0646\u0641\u0627\u0633 \u0627\u0644\u062A\u0646\u064A\u0646|Aliento de drag\xF3n
+Sun in a Shell|\u0421\u043E\u043B\u043D\u0446\u0435 \u0432 \u043F\u0430\u0442\u0440\u043E\u043D\u0435|\u0634\u0645\u0633 \u0641\u064A \u062E\u0631\u0637\u0648\u0634\u0629|Sol en un cartucho
+Pocket Sun|\u041A\u0430\u0440\u043C\u0430\u043D\u043D\u043E\u0435 \u0441\u043E\u043B\u043D\u0446\u0435|\u0634\u0645\u0633 \u0627\u0644\u062C\u064A\u0628|Sol de bolsillo
+Ice Cubes|\u041A\u0443\u0431\u0438\u043A\u0438 \u043B\u044C\u0434\u0430|\u0645\u0643\u0639\u0628\u0627\u062A \u062B\u0644\u062C|Cubitos de hielo
+Frostbite|\u041E\u0431\u043C\u043E\u0440\u043E\u0436\u0435\u043D\u0438\u0435|\u0644\u0633\u0639\u0629 \u0627\u0644\u0635\u0642\u064A\u0639|Congelaci\xF3n
+Cold Blooded|\u0425\u043B\u0430\u0434\u043D\u043E\u043A\u0440\u043E\u0432\u043D\u044B\u0439|\u0628\u062F\u0645 \u0628\u0627\u0631\u062F|Sangre fr\xEDa
+Absolute Zero|\u0410\u0431\u0441\u043E\u043B\u044E\u0442\u043D\u044B\u0439 \u043D\u043E\u043B\u044C|\u0627\u0644\u0635\u0641\u0631 \u0627\u0644\u0645\u0637\u0644\u0642|Cero absoluto
+Snowman|\u0421\u043D\u0435\u0433\u043E\u0432\u0438\u043A|\u0631\u062C\u0644 \u0627\u0644\u062B\u0644\u062C|Mu\xF1eco de nieve
+Static Shock|\u0423\u0434\u0430\u0440 \u0441\u0442\u0430\u0442\u0438\u043A\u043E\u0439|\u0635\u062F\u0645\u0629 \u0633\u0627\u0643\u0646\u0629|Descarga est\xE1tica
+Stun Gun|\u042D\u043B\u0435\u043A\u0442\u0440\u043E\u0448\u043E\u043A\u0435\u0440|\u0645\u0633\u062F\u0633 \u0635\u0627\u0639\u0642|Pistola el\xE9ctrica
+Tesla Coil|\u041A\u0430\u0442\u0443\u0448\u043A\u0430 \u0422\u0435\u0441\u043B\u044B|\u0645\u0644\u0641 \u062A\u0633\u0644\u0627|Bobina Tesla
+Electric Boogaloo|\u042D\u043B\u0435\u043A\u0442\u0440\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u0431\u0443\u0433\u0438|\u0631\u0642\u0635\u0629 \u0627\u0644\u0643\u0647\u0631\u0628\u0627\u0621|Boogaloo el\xE9ctrico
+Thunder God|\u041F\u043E\u0432\u0435\u043B\u0438\u0442\u0435\u043B\u044C \u0433\u0440\u043E\u043C\u0430|\u0633\u064A\u062F \u0627\u0644\u0631\u0639\u062F|Se\xF1or del trueno
+Tiny Tornado|\u041A\u0440\u043E\u0448\u0435\u0447\u043D\u044B\u0439 \u0442\u043E\u0440\u043D\u0430\u0434\u043E|\u0625\u0639\u0635\u0627\u0631 \u0635\u063A\u064A\u0631|Tornadito
+Mini Singularity|\u041C\u0438\u043D\u0438-\u0441\u0438\u043D\u0433\u0443\u043B\u044F\u0440\u043D\u043E\u0441\u0442\u044C|\u062A\u0641\u0631\u062F \u0645\u0635\u063A\u0631|Minisingularidad
+Event Horizon|\u0413\u043E\u0440\u0438\u0437\u043E\u043D\u0442 \u0441\u043E\u0431\u044B\u0442\u0438\u0439|\u0623\u0641\u0642 \u0627\u0644\u062D\u062F\u062B|Horizonte de sucesos
+Lucky Socks|\u0421\u0447\u0430\u0441\u0442\u043B\u0438\u0432\u044B\u0435 \u043D\u043E\u0441\u043A\u0438|\u062C\u0648\u0627\u0631\u0628 \u0627\u0644\u062D\u0638|Calcetines de la suerte
+Weak Spot Finder|\u0418\u0441\u043A\u0430\u0442\u0435\u043B\u044C \u0441\u043B\u0430\u0431\u044B\u0445 \u043C\u0435\u0441\u0442|\u0643\u0627\u0634\u0641 \u0646\u0642\u0627\u0637 \u0627\u0644\u0636\u0639\u0641|Buscapuntos d\xE9biles
+Assassin Training|\u0423\u0440\u043E\u043A\u0438 \u043D\u0438\u043D\u0434\u0437\u044F|\u062A\u062F\u0631\u064A\u0628 \u0627\u0644\u062A\u0633\u0644\u0644|Entrenamiento sigiloso
+Crit Machine|\u041A\u0440\u0438\u0442-\u043C\u0430\u0448\u0438\u043D\u0430|\u0622\u0644\u0629 \u0627\u0644\u0636\u0631\u0628\u0627\u062A \u0627\u0644\u062D\u0631\u062C\u0629|M\xE1quina de cr\xEDticos
+Headhunter|\u041E\u0445\u043E\u0442\u043D\u0438\u043A \u0437\u0430 \u0433\u043E\u043B\u043E\u0432\u0430\u043C\u0438|\u0635\u064A\u0627\u062F \u0627\u0644\u0631\u0624\u0648\u0633|Cazacabezas
+Big Brain Aim|\u0423\u043C\u043D\u044B\u0439 \u043F\u0440\u0438\u0446\u0435\u043B|\u062A\u0635\u0648\u064A\u0628 \u0627\u0644\u0639\u0628\u0627\u0642\u0631\u0629|Punter\xEDa de genio
+Vampire Fangs|\u041A\u043B\u044B\u043A\u0438 \u0432\u0430\u043C\u043F\u0438\u0440\u0430|\u0623\u0646\u064A\u0627\u0628 \u0645\u0635\u0627\u0635 \u0627\u0644\u062F\u0645\u0627\u0621|Colmillos de vampiro
+Blood Bank|\u0411\u0430\u043D\u043A \u043A\u0440\u043E\u0432\u0438|\u0628\u0646\u0643 \u0627\u0644\u062F\u0645|Banco de sangre
+Count Bitealot|\u0413\u0440\u0430\u0444 \u041A\u0443\u0441\u0430\u043A\u0430|\u0627\u0644\u0643\u0648\u0646\u062A \u0639\u0636\u0627\u0636|Conde Mordiscos
+Leech Field|\u041F\u043E\u043B\u0435 \u043F\u0438\u044F\u0432\u043E\u043A|\u062D\u0642\u0644 \u0627\u0644\u0639\u0644\u0642|Campo de sanguijuelas
+Snack Break|\u041F\u0435\u0440\u0435\u043A\u0443\u0441|\u0627\u0633\u062A\u0631\u0627\u062D\u0629 \u0648\u062C\u0628\u0629|Pausa para picar
+All-You-Can-Eat|\u0428\u0432\u0435\u0434\u0441\u043A\u0438\u0439 \u0441\u0442\u043E\u043B|\u0628\u0648\u0641\u064A\u0647 \u0645\u0641\u062A\u0648\u062D|Buf\xE9 libre
+Band-Aid|\u041F\u043B\u0430\u0441\u0442\u044B\u0440\u044C|\u0644\u0635\u0642\u0629 \u062C\u0631\u0648\u062D|Tirita
+Troll Blood|\u041A\u0440\u043E\u0432\u044C \u0442\u0440\u043E\u043B\u043B\u044F|\u062F\u0645 \u0627\u0644\u062A\u0631\u0648\u0644|Sangre de trol
+Phoenix Down Jacket|\u041F\u0443\u0445\u043E\u0432\u0438\u043A \u0444\u0435\u043D\u0438\u043A\u0441\u0430|\u0633\u062A\u0631\u0629 \u0627\u0644\u0639\u0646\u0642\u0627\u0621|Plum\xEDfero de f\xE9nix
+Extra Snack|\u0415\u0449\u0451 \u0432\u043A\u0443\u0441\u043D\u044F\u0448\u043A\u0430|\u0648\u062C\u0628\u0629 \u0625\u0636\u0627\u0641\u064A\u0629|Bocado extra
+Thick Skin|\u0422\u043E\u043B\u0441\u0442\u0430\u044F \u043A\u043E\u0436\u0430|\u062C\u0644\u062F \u0633\u0645\u064A\u0643|Piel gruesa
+Chonky|\u041F\u0443\u0445\u043B\u044F\u0448|\u0645\u0645\u062A\u0644\u0626|Regordete
+Absolute Unit|\u041D\u0430\u0441\u0442\u043E\u044F\u0449\u0430\u044F \u0433\u043B\u044B\u0431\u0430|\u0636\u062E\u0645 \u0644\u0644\u063A\u0627\u064A\u0629|Mole absoluta
+Juggernaut|\u0414\u0436\u0430\u0433\u0433\u0435\u0440\u043D\u0430\u0443\u0442|\u0627\u0644\u0639\u0645\u0644\u0627\u0642 \u0627\u0644\u0643\u0627\u0633\u062D|Gigante imparable
+Kevlar Vest|\u041A\u0435\u0432\u043B\u0430\u0440\u043E\u0432\u044B\u0439 \u0436\u0438\u043B\u0435\u0442|\u0633\u062A\u0631\u0629 \u0643\u064A\u0641\u0644\u0627\u0631|Chaleco de kevlar
+Riot Shield|\u0429\u0438\u0442 \u0441\u043F\u0435\u0446\u043D\u0430\u0437\u0430|\u062F\u0631\u0639 \u0645\u0643\u0627\u0641\u062D\u0629 \u0627\u0644\u0634\u063A\u0628|Escudo antidisturbios
+Fortress|\u041A\u0440\u0435\u043F\u043E\u0441\u0442\u044C|\u0627\u0644\u062D\u0635\u0646|Fortaleza
+Cactus Suit|\u041A\u043E\u0441\u0442\u044E\u043C \u043A\u0430\u043A\u0442\u0443\u0441\u0430|\u0628\u062F\u0644\u0629 \u0627\u0644\u0635\u0628\u0627\u0631|Traje de cactus
+Porcupine|\u0414\u0438\u043A\u043E\u0431\u0440\u0430\u0437|\u0627\u0644\u0646\u064A\u0635|Puercoesp\xEDn
+Shrink Ray|\u041B\u0443\u0447 \u0443\u043C\u0435\u043D\u044C\u0448\u0435\u043D\u0438\u044F|\u0634\u0639\u0627\u0639 \u0627\u0644\u062A\u0635\u063A\u064A\u0631|Rayo reductor
+Ant Mode|\u0420\u0435\u0436\u0438\u043C \u043C\u0443\u0440\u0430\u0432\u044C\u044F|\u0648\u0636\u0639 \u0627\u0644\u0646\u0645\u0644\u0629|Modo hormiga
+Featherweight|\u041B\u0435\u0433\u043A\u043E\u0432\u0435\u0441|\u0648\u0632\u0646 \u0627\u0644\u0631\u064A\u0634\u0629|Peso pluma
+Running Shoes|\u0411\u0435\u0433\u043E\u0432\u044B\u0435 \u043A\u0440\u043E\u0441\u0441\u043E\u0432\u043A\u0438|\u062D\u0630\u0627\u0621 \u0627\u0644\u062C\u0631\u064A|Zapatillas de correr
+Rocket Boots|\u0420\u0430\u043A\u0435\u0442\u043D\u044B\u0435 \u0431\u043E\u0442\u0438\u043D\u043A\u0438|\u062D\u0630\u0627\u0621 \u0635\u0627\u0631\u0648\u062E\u064A|Botas cohete
+Supersonic Socks|\u0421\u0432\u0435\u0440\u0445\u0437\u0432\u0443\u043A\u043E\u0432\u044B\u0435 \u043D\u043E\u0441\u043A\u0438|\u062C\u0648\u0627\u0631\u0628 \u0623\u0633\u0631\u0639 \u0645\u0646 \u0627\u0644\u0635\u0648\u062A|Calcetines supers\xF3nicos
+Speed Demon|\u0414\u0435\u043C\u043E\u043D \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u0438|\u0634\u064A\u0637\u0627\u0646 \u0627\u0644\u0633\u0631\u0639\u0629|Demonio veloz
+Marathon Lungs|\u041B\u0451\u0433\u043A\u0438\u0435 \u043C\u0430\u0440\u0430\u0444\u043E\u043D\u0446\u0430|\u0631\u0626\u062A\u0627 \u0627\u0644\u0639\u062F\u0651\u0627\u0621|Pulmones de marat\xF3n
+Second Wind|\u0412\u0442\u043E\u0440\u043E\u0435 \u0434\u044B\u0445\u0430\u043D\u0438\u0435|\u0646\u064E\u0641\u064E\u0633 \u062B\u0627\u0646\u064D|Segundo aliento
+Iron Lungs|\u0416\u0435\u043B\u0435\u0437\u043D\u044B\u0435 \u043B\u0451\u0433\u043A\u0438\u0435|\u0631\u0626\u062A\u0627\u0646 \u0645\u0646 \u062D\u062F\u064A\u062F|Pulmones de hierro
+Endless Lungs|\u0411\u0435\u0441\u043A\u043E\u043D\u0435\u0447\u043D\u043E\u0435 \u0434\u044B\u0445\u0430\u043D\u0438\u0435|\u0646\u0641\u0633 \u0644\u0627 \u064A\u0646\u062A\u0647\u064A|Pulmones infinitos
+Energy Drink|\u042D\u043D\u0435\u0440\u0433\u0435\u0442\u0438\u043A|\u0645\u0634\u0631\u0648\u0628 \u0637\u0627\u0642\u0629|Bebida energ\xE9tica
+Adrenaline|\u0410\u0434\u0440\u0435\u043D\u0430\u043B\u0438\u043D|\u0623\u062F\u0631\u064A\u0646\u0627\u0644\u064A\u0646|Adrenalina
+Nitro|\u041D\u0438\u0442\u0440\u043E|\u0646\u064A\u062A\u0631\u0648|Nitro
+Turbo Legs|\u0422\u0443\u0440\u0431\u043E\u043D\u043E\u0433\u0438|\u0633\u0627\u0642\u0627 \u0627\u0644\u062A\u064A\u0631\u0628\u0648|Piernas turbo
+Springs|\u041F\u0440\u0443\u0436\u0438\u043D\u044B|\u0646\u0648\u0627\u0628\u0636|Muelles
+Pogo Stick|\u041F\u0430\u043B\u043A\u0430-\u043F\u0440\u044B\u0433\u0430\u043B\u043A\u0430|\u0639\u0635\u0627 \u0627\u0644\u0642\u0641\u0632|Saltador
+Bunny Hop|\u0417\u0430\u044F\u0447\u0438\u0439 \u043F\u0440\u044B\u0436\u043E\u043A|\u0646\u0637\u0651\u0629 \u0627\u0644\u0623\u0631\u0646\u0628|Salto de conejo
+Extra Jump|\u0415\u0449\u0451 \u043F\u0440\u044B\u0436\u043E\u043A|\u0642\u0641\u0632\u0629 \u0625\u0636\u0627\u0641\u064A\u0629|Salto extra
+Triple Jump|\u0422\u0440\u043E\u0439\u043D\u043E\u0439 \u043F\u0440\u044B\u0436\u043E\u043A|\u0642\u0641\u0632\u0629 \u062B\u0644\u0627\u062B\u064A\u0629|Triple salto
+Cloud Walker|\u0418\u0434\u0443\u0449\u0438\u0439 \u043F\u043E \u043E\u0431\u043B\u0430\u043A\u0430\u043C|\u0627\u0644\u0645\u0627\u0634\u064A \u0639\u0644\u0649 \u0627\u0644\u063A\u064A\u0648\u0645|Caminante de nubes
+Parkour Master|\u041C\u0430\u0441\u0442\u0435\u0440 \u043F\u0430\u0440\u043A\u0443\u0440\u0430|\u062E\u0628\u064A\u0631 \u0627\u0644\u0628\u0627\u0631\u0643\u0648\u0631|Maestro del parkour
+Moon Shoes|\u041B\u0443\u043D\u043D\u044B\u0435 \u0442\u0443\u0444\u043B\u0438|\u062D\u0630\u0627\u0621 \u0627\u0644\u0642\u0645\u0631|Zapatos lunares
+Astronaut|\u041A\u043E\u0441\u043C\u043E\u043D\u0430\u0432\u0442|\u0631\u0627\u0626\u062F \u0641\u0636\u0627\u0621|Astronauta
+Anvil Boots|\u0411\u043E\u0442\u0438\u043D\u043A\u0438-\u043D\u0430\u043A\u043E\u0432\u0430\u043B\u044C\u043D\u0438|\u062D\u0630\u0627\u0621 \u0627\u0644\u0633\u0646\u062F\u0627\u0646|Botas yunque
+Dash|\u0420\u044B\u0432\u043E\u043A|\u0627\u0646\u062F\u0641\u0627\u0639\u0629|Embestida
+Blink Dash|\u041C\u0433\u043D\u043E\u0432\u0435\u043D\u043D\u044B\u0439 \u0440\u044B\u0432\u043E\u043A|\u0627\u0646\u062F\u0641\u0627\u0639\u0629 \u062E\u0627\u0637\u0641\u0629|Embestida rel\xE1mpago
+Ninja|\u041D\u0438\u043D\u0434\u0437\u044F|\u0646\u064A\u0646\u062C\u0627|Ninja
+Glider|\u041F\u043B\u0430\u043D\u0435\u0440|\u0637\u0627\u0626\u0631\u0629 \u0634\u0631\u0627\u0639\u064A\u0629|Planeador
+Parachute Pants|\u0428\u0442\u0430\u043D\u044B-\u043F\u0430\u0440\u0430\u0448\u044E\u0442|\u0633\u0631\u0648\u0627\u0644 \u0627\u0644\u0645\u0638\u0644\u0629|Pantalones paraca\xEDdas
+Flying Circus|\u041B\u0435\u0442\u0430\u044E\u0449\u0438\u0439 \u0446\u0438\u0440\u043A|\u0633\u064A\u0631\u0643 \u0637\u0627\u0626\u0631|Circo volador
+Ground Pound|\u0423\u0434\u0430\u0440 \u043E \u0437\u0435\u043C\u043B\u044E|\u0636\u0631\u0628\u0629 \u0623\u0631\u0636\u064A\u0629|Golpe al suelo
+Meteor Strike|\u0423\u0434\u0430\u0440 \u043C\u0435\u0442\u0435\u043E\u0440\u0430|\u0636\u0631\u0628\u0629 \u0646\u064A\u0632\u0643|Impacto de meteoro
+Hammer of Thunder|\u041C\u043E\u043B\u043E\u0442 \u0433\u0440\u043E\u043C\u0430|\u0645\u0637\u0631\u0642\u0629 \u0627\u0644\u0631\u0639\u062F|Martillo del trueno
+Recoil Surfing|\u0421\u0451\u0440\u0444\u0438\u043D\u0433 \u043D\u0430 \u043E\u0442\u0434\u0430\u0447\u0435|\u0631\u0643\u0648\u0628 \u0627\u0644\u0627\u0631\u062A\u062F\u0627\u062F|Surf de retroceso
+Gun Grenade|\u041F\u0443\u0448\u043A\u0430-\u0433\u0440\u0430\u043D\u0430\u0442\u0430|\u0627\u0644\u0633\u0644\u0627\u062D \u0627\u0644\u0642\u0646\u0628\u0644\u0629|Arma granada
+Yeet Cannon|\u0428\u0432\u044B\u0440\u044F\u0442\u0435\u043B\u044C|\u0645\u062F\u0641\u0639 \u0627\u0644\u0642\u0630\u0641|Ca\xF1\xF3n lanzador
+Bullet Pinata|\u041F\u0443\u043B\u0435\u0432\u0430\u044F \u043F\u0438\u043D\u044C\u044F\u0442\u0430|\u0628\u064A\u0646\u064A\u0627\u062A\u0627 \u0627\u0644\u0631\u0635\u0627\u0635|Pi\xF1ata de balas
+Quick Hands|\u041B\u043E\u0432\u043A\u0438\u0435 \u0440\u0443\u043A\u0438|\u064A\u062F\u0627\u0646 \u0633\u0631\u064A\u0639\u062A\u0627\u0646|Manos r\xE1pidas
+Yeetageddon|\u0428\u0432\u044B\u0440\u043C\u0430\u0433\u0435\u0434\u0434\u043E\u043D|\u0645\u0639\u0631\u0643\u0629 \u0627\u0644\u0642\u0630\u0641 \u0627\u0644\u0643\u0628\u0631\u0649|Lanzaged\xF3n
+Buddy Orb|\u0428\u0430\u0440-\u043F\u0440\u0438\u044F\u0442\u0435\u043B\u044C|\u0643\u0631\u0629 \u0635\u062F\u064A\u0642\u0629|Orbe amigo
+Orb Squad|\u041E\u0442\u0440\u044F\u0434 \u0448\u0430\u0440\u043E\u0432|\u0641\u0631\u0642\u0629 \u0627\u0644\u0643\u0631\u0627\u062A|Escuadr\xF3n de orbes
+Planetary System|\u041F\u043B\u0430\u043D\u0435\u0442\u043D\u0430\u044F \u0441\u0438\u0441\u0442\u0435\u043C\u0430|\u0646\u0638\u0627\u0645 \u0643\u0648\u0643\u0628\u064A|Sistema planetario
+Nova|\u041D\u043E\u0432\u0430|\u0646\u0648\u0641\u0627|Nova
+Supernova|\u0421\u0432\u0435\u0440\u0445\u043D\u043E\u0432\u0430\u044F|\u0645\u0633\u062A\u0639\u0631 \u0623\u0639\u0638\u0645|Supernova
+Knockback Rounds|\u041E\u0442\u0431\u0440\u0430\u0441\u044B\u0432\u0430\u044E\u0449\u0438\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u062F\u0627\u0641\u0639|Balas de empuje
+Leaf Blower|\u0412\u043E\u0437\u0434\u0443\u0445\u043E\u0434\u0443\u0432\u043A\u0430|\u0646\u0627\u0641\u062E \u0627\u0644\u0623\u0648\u0631\u0627\u0642|Soplador de hojas
+Wrecking Ball|\u0428\u0430\u0440-\u0440\u0430\u0437\u0440\u0443\u0448\u0438\u0442\u0435\u043B\u044C|\u0643\u0631\u0629 \u0627\u0644\u0647\u062F\u0645|Bola de demolici\xF3n
+Yeet Rounds|\u0428\u0432\u044B\u0440\u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u0642\u0630\u0641 \u0628\u0639\u064A\u062F\u064B\u0627|Balas lanzadoras
+Lasso Bullets|\u041F\u0443\u043B\u0438-\u043B\u0430\u0441\u0441\u043E|\u0631\u0635\u0627\u0635 \u0627\u0644\u062D\u0628\u0644|Balas lazo
+Air Ace|\u0410\u0441 \u0432\u043E\u0437\u0434\u0443\u0445\u0430|\u0628\u0637\u0644 \u0627\u0644\u062C\u0648|As del aire
+Sky Pirate|\u041D\u0435\u0431\u0435\u0441\u043D\u044B\u0439 \u043F\u0438\u0440\u0430\u0442|\u0642\u0631\u0635\u0627\u0646 \u0627\u0644\u0633\u0645\u0627\u0621|Pirata del cielo
+Berserker|\u0411\u0435\u0440\u0441\u0435\u0440\u043A|\u0627\u0644\u0645\u0642\u0627\u062A\u0644 \u0627\u0644\u0647\u0627\u0626\u062C|Berserker
+Last Stand|\u041F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0439 \u0440\u0443\u0431\u0435\u0436|\u0627\u0644\u0635\u0645\u0648\u062F \u0627\u0644\u0623\u062E\u064A\u0631|\xDAltima defensa
+Drive-By|\u0421\u0442\u0440\u0435\u043B\u044C\u0431\u0430 \u043D\u0430 \u0431\u0435\u0433\u0443|\u0625\u0637\u0644\u0627\u0642 \u0623\u062B\u0646\u0627\u0621 \u0627\u0644\u062C\u0631\u064A|Disparo en marcha
+Camper|\u041A\u0435\u043C\u043F\u0435\u0440|\u0627\u0644\u0645\u062A\u0631\u0628\u0635|Campero
+Turret Mode|\u0420\u0435\u0436\u0438\u043C \u0442\u0443\u0440\u0435\u043B\u0438|\u0648\u0636\u0639 \u0627\u0644\u0628\u0631\u062C|Modo torreta
+Rainbow Rounds|\u0420\u0430\u0434\u0443\u0436\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0642\u0648\u0633 \u0642\u0632\u062D|Balas arco\xEDris
+Confetti Cannon|\u041A\u043E\u043D\u0444\u0435\u0442\u0442\u0438-\u043F\u0443\u0448\u043A\u0430|\u0645\u062F\u0641\u0639 \u0627\u0644\u0642\u0635\u0627\u0635\u0627\u062A|Ca\xF1\xF3n de confeti
+Disco Ball|\u0414\u0438\u0441\u043A\u043E-\u0448\u0430\u0440|\u0643\u0631\u0629 \u0627\u0644\u062F\u064A\u0633\u0643\u0648|Bola de discoteca
+Black Hole Sun|\u0421\u043E\u043B\u043D\u0446\u0435 \u0447\u0451\u0440\u043D\u043E\u0439 \u0434\u044B\u0440\u044B|\u0634\u0645\u0633 \u0627\u0644\u062B\u0642\u0628 \u0627\u0644\u0623\u0633\u0648\u062F|Sol de agujero negro
+God Gun|\u041B\u0435\u0433\u0435\u043D\u0434\u0430\u0440\u043D\u0430\u044F \u043F\u0443\u0448\u043A\u0430|\u0627\u0644\u0633\u0644\u0627\u062D \u0627\u0644\u0623\u0633\u0637\u0648\u0631\u064A|Arma suprema
+Chaos Engine|\u0414\u0432\u0438\u0433\u0430\u0442\u0435\u043B\u044C \u0445\u0430\u043E\u0441\u0430|\u0645\u062D\u0631\u0643 \u0627\u0644\u0641\u0648\u0636\u0649|Motor del caos
+Bullet Hell|\u041F\u0443\u043B\u0435\u0432\u043E\u0439 \u0430\u0434|\u062C\u062D\u064A\u0645 \u0627\u0644\u0631\u0635\u0627\u0635|Infierno de balas
+Duct Tape Scope|\u041F\u0440\u0438\u0446\u0435\u043B \u043D\u0430 \u0441\u043A\u043E\u0442\u0447\u0435|\u0645\u0646\u0638\u0627\u0631 \u0628\u0634\u0631\u064A\u0637 \u0644\u0627\u0635\u0642|Mira con cinta
+Greased Barrel|\u0421\u043C\u0430\u0437\u0430\u043D\u043D\u044B\u0439 \u0441\u0442\u0432\u043E\u043B|\u0645\u0627\u0633\u0648\u0631\u0629 \u0645\u0632\u064A\u062A\u0629|Ca\xF1\xF3n engrasado
+Pocket Lint|\u041A\u0430\u0440\u043C\u0430\u043D\u043D\u044B\u0439 \u043F\u0443\u0445|\u0648\u0628\u0631 \u0627\u0644\u062C\u064A\u0628|Pelusa de bolsillo
+Protein Shake|\u041F\u0440\u043E\u0442\u0435\u0438\u043D\u043E\u0432\u044B\u0439 \u043A\u043E\u043A\u0442\u0435\u0439\u043B\u044C|\u0645\u062E\u0641\u0648\u0642 \u0627\u0644\u0628\u0631\u0648\u062A\u064A\u0646|Batido de prote\xEDnas
+Comfy Sneakers|\u0423\u0434\u043E\u0431\u043D\u044B\u0435 \u043A\u0435\u0434\u044B|\u062D\u0630\u0627\u0621 \u0631\u064A\u0627\u0636\u064A \u0645\u0631\u064A\u062D|Zapatillas c\xF3modas
+Hot Coffee|\u0413\u043E\u0440\u044F\u0447\u0438\u0439 \u043A\u043E\u0444\u0435|\u0642\u0647\u0648\u0629 \u0633\u0627\u062E\u0646\u0629|Caf\xE9 caliente
+Shiny Casing|\u0411\u043B\u0435\u0441\u0442\u044F\u0449\u0430\u044F \u0433\u0438\u043B\u044C\u0437\u0430|\u063A\u0644\u0627\u0641 \u0644\u0627\u0645\u0639|Casquillo brillante
+Bubble Wrap|\u041F\u0443\u043F\u044B\u0440\u043A\u0430|\u0641\u0642\u0627\u0639\u0627\u062A \u0627\u0644\u062A\u063A\u0644\u064A\u0641|Pl\xE1stico de burbujas
+Mild Salsa|\u041B\u0451\u0433\u043A\u0430\u044F \u0441\u0430\u043B\u044C\u0441\u0430|\u0635\u0644\u0635\u0629 \u062E\u0641\u064A\u0641\u0629|Salsa suave
+Cold Brew|\u0425\u043E\u043B\u043E\u0434\u043D\u044B\u0439 \u043A\u043E\u0444\u0435|\u0642\u0647\u0648\u0629 \u0628\u0627\u0631\u062F\u0629|Caf\xE9 fr\xEDo
+Trick Shot|\u0422\u0440\u044E\u043A\u043E\u0432\u043E\u0439 \u0432\u044B\u0441\u0442\u0440\u0435\u043B|\u0637\u0644\u0642\u0629 \u0627\u0633\u062A\u0639\u0631\u0627\u0636\u064A\u0629|Tiro con truco
+Pinwheel|\u0412\u0435\u0440\u0442\u0443\u0448\u043A\u0430|\u0645\u0631\u0648\u062D\u0629 \u0648\u0631\u0642\u064A\u0629|Molinillo
+Kinetic Battery|\u041A\u0438\u043D\u0435\u0442\u0438\u0447\u0435\u0441\u043A\u0430\u044F \u0431\u0430\u0442\u0430\u0440\u0435\u044F|\u0628\u0637\u0627\u0631\u064A\u0629 \u062D\u0631\u0643\u064A\u0629|Bater\xEDa cin\xE9tica
+Thermite|\u0422\u0435\u0440\u043C\u0438\u0442|\u062B\u064A\u0631\u0645\u0627\u064A\u062A|Termita
+Glacier Gun|\u041B\u0435\u0434\u043D\u0438\u043A\u043E\u0432\u0430\u044F \u043F\u0443\u0448\u043A\u0430|\u0633\u0644\u0627\u062D \u0627\u0644\u062C\u0644\u064A\u062F|Arma glaciar
+Storm Chaser|\u041E\u0445\u043E\u0442\u043D\u0438\u043A \u0437\u0430 \u0431\u0443\u0440\u0435\u0439|\u0645\u0637\u0627\u0631\u062F \u0627\u0644\u0639\u0648\u0627\u0635\u0641|Cazatormentas
+Vampire Bats|\u041B\u0435\u0442\u0443\u0447\u0438\u0435 \u0432\u0430\u043C\u043F\u0438\u0440\u044B|\u062E\u0641\u0627\u0641\u064A\u0634 \u0645\u0635\u0627\u0635\u0629 \u062F\u0645\u0627\u0621|Murci\xE9lagos vampiro
+Shockwave Boots|\u0411\u043E\u0442\u0438\u043D\u043A\u0438 \u0443\u0434\u0430\u0440\u043D\u043E\u0439 \u0432\u043E\u043B\u043D\u044B|\u062D\u0630\u0627\u0621 \u0627\u0644\u0645\u0648\u062C\u0629 \u0627\u0644\u0635\u0627\u062F\u0645\u0629|Botas de choque
+Atomic Pinata|\u0410\u0442\u043E\u043C\u043D\u0430\u044F \u043F\u0438\u043D\u044C\u044F\u0442\u0430|\u0628\u064A\u0646\u064A\u0627\u062A\u0627 \u0630\u0631\u064A\u0629|Pi\xF1ata at\xF3mica
+Dragon Lord|\u041F\u043E\u0432\u0435\u043B\u0438\u0442\u0435\u043B\u044C \u0434\u0440\u0430\u043A\u043E\u043D\u043E\u0432|\u0633\u064A\u062F \u0627\u0644\u062A\u0646\u0627\u0646\u064A\u0646|Se\xF1or drag\xF3n
+Time Warp|\u0418\u0441\u043A\u0430\u0436\u0435\u043D\u0438\u0435 \u0432\u0440\u0435\u043C\u0435\u043D\u0438|\u062A\u0634\u0648\u064A\u0647 \u0627\u0644\u0632\u0645\u0646|Distorsi\xF3n temporal
+Infinity Orb|\u0428\u0430\u0440 \u0431\u0435\u0441\u043A\u043E\u043D\u0435\u0447\u043D\u043E\u0441\u0442\u0438|\u0643\u0631\u0629 \u0627\u0644\u0644\u0627\u0646\u0647\u0627\u064A\u0629|Orbe infinito
+Espresso Shot|\u042D\u0441\u043F\u0440\u0435\u0441\u0441\u043E|\u062C\u0631\u0639\u0629 \u0625\u0633\u0628\u0631\u064A\u0633\u0648|Caf\xE9 expreso
+Pocket Sand|\u041A\u0430\u0440\u043C\u0430\u043D\u043D\u044B\u0439 \u043F\u0435\u0441\u043E\u043A|\u0631\u0645\u0644 \u0627\u0644\u062C\u064A\u0628|Arena de bolsillo
+Rubber Duck Ammo|\u0420\u0435\u0437\u0438\u043D\u043E\u0432\u044B\u0435 \u0443\u0442\u043E\u0447\u043A\u0438|\u0630\u062E\u064A\u0631\u0629 \u0627\u0644\u0628\u0637 \u0627\u0644\u0645\u0637\u0627\u0637\u064A|Munici\xF3n patito
+Spicy Sauce|\u041F\u0440\u044F\u043D\u044B\u0439 \u0441\u043E\u0443\u0441|\u0635\u0644\u0635\u0629 \u0644\u0627\u0630\u0639\u0629|Salsa especiada
+Barrel Extension|\u0423\u0434\u043B\u0438\u043D\u0438\u0442\u0435\u043B\u044C \u0441\u0442\u0432\u043E\u043B\u0430|\u0627\u0645\u062A\u062F\u0627\u062F \u0627\u0644\u0645\u0627\u0633\u0648\u0631\u0629|Extensi\xF3n de ca\xF1\xF3n
+Snack Pouch Mag|\u041C\u0430\u0433\u0430\u0437\u0438\u043D \u0434\u043B\u044F \u0441\u043D\u0435\u043A\u043E\u0432|\u0645\u062E\u0632\u0646 \u0627\u0644\u0648\u062C\u0628\u0627\u062A|Cargador de meriendas
+Butter Fingers (Good Kind)|\u041F\u0430\u043B\u044C\u0446\u044B \u0432 \u043C\u0430\u0441\u043B\u0435 (\u0432 \u0445\u043E\u0440\u043E\u0448\u0435\u043C \u0441\u043C\u044B\u0441\u043B\u0435)|\u0623\u0635\u0627\u0628\u0639 \u0632\u0628\u062F\u064A\u0629 (\u0628\u0627\u0644\u0645\u0639\u0646\u0649 \u0627\u0644\u062C\u064A\u062F)|Dedos de mantequilla (de los buenos)
+Comfy Shoes|\u0423\u0434\u043E\u0431\u043D\u044B\u0435 \u0442\u0443\u0444\u043B\u0438|\u062D\u0630\u0627\u0621 \u0645\u0631\u064A\u062D|Zapatos c\xF3modos
+Trampoline Socks|\u041D\u043E\u0441\u043A\u0438-\u0431\u0430\u0442\u0443\u0442\u044B|\u062C\u0648\u0627\u0631\u0628 \u0627\u0644\u062A\u0631\u0627\u0645\u0628\u0648\u0644\u064A\u0646|Calcetines trampol\xEDn
+Vitamin Gummies|\u0412\u0438\u0442\u0430\u043C\u0438\u043D\u043D\u044B\u0435 \u043C\u0430\u0440\u043C\u0435\u043B\u0430\u0434\u043A\u0438|\u062D\u0644\u0648\u0649 \u0641\u064A\u062A\u0627\u0645\u064A\u0646\u0627\u062A|Gominolas vitaminadas
+Lucky Penny|\u0421\u0447\u0430\u0441\u0442\u043B\u0438\u0432\u0430\u044F \u043C\u043E\u043D\u0435\u0442\u043A\u0430|\u0642\u0631\u0634 \u0627\u0644\u062D\u0638|Centavo de la suerte
+Sharp Eyes|\u0417\u043E\u0440\u043A\u0438\u0439 \u0433\u043B\u0430\u0437|\u0639\u064A\u0646\u0627\u0646 \u062D\u0627\u062F\u062A\u0627\u0646|Vista aguda
+Cardio Day|\u0414\u0435\u043D\u044C \u043A\u0430\u0440\u0434\u0438\u043E|\u064A\u0648\u0645 \u0627\u0644\u0643\u0627\u0631\u062F\u064A\u0648|D\xEDa de cardio
+Shoulder Pads|\u041D\u0430\u043F\u043B\u0435\u0447\u043D\u0438\u043A\u0438|\u0648\u0627\u0642\u064A\u0627\u062A \u0627\u0644\u0643\u062A\u0641|Hombreras
+Baby Orb|\u0428\u0430\u0440\u0438\u043A-\u043C\u0430\u043B\u044B\u0448|\u0643\u0631\u0629 \u0635\u063A\u064A\u0631\u0629|Orbe beb\xE9
+Fizzy Rounds|\u0428\u0438\u043F\u0443\u0447\u0438\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0641\u0648\u0627\u0631|Balas con gas
+Wobble Gun|\u041A\u0430\u0447\u0430\u044E\u0449\u0430\u044F\u0441\u044F \u043F\u0443\u0448\u043A\u0430|\u0633\u0644\u0627\u062D \u0645\u062A\u0645\u0627\u064A\u0644|Arma temblona
+Heavy Slugs|\u0422\u044F\u0436\u0451\u043B\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u062B\u0642\u064A\u0644|Balas pesadas
+Feather Boots|\u0411\u043E\u0442\u0438\u043D\u043A\u0438-\u043F\u0451\u0440\u044B\u0448\u043A\u0438|\u062D\u0630\u0627\u0621 \u0627\u0644\u0631\u064A\u0634|Botas de plumas
+Pep Talk|\u041E\u0431\u043E\u0434\u0440\u044F\u044E\u0449\u0430\u044F \u0440\u0435\u0447\u044C|\u0643\u0644\u0645\u0629 \u062A\u0634\u062C\u064A\u0639|Charla motivadora
+Spare Battery|\u0417\u0430\u043F\u0430\u0441\u043D\u0430\u044F \u0431\u0430\u0442\u0430\u0440\u0435\u0439\u043A\u0430|\u0628\u0637\u0627\u0631\u064A\u0629 \u0627\u062D\u062A\u064A\u0627\u0637\u064A\u0629|Pila de repuesto
+Twin Pop|\u0414\u0432\u043E\u0439\u043D\u043E\u0439 \u0445\u043B\u043E\u043F\u043E\u043A|\u0641\u0631\u0642\u0639\u0629 \u0645\u0632\u062F\u0648\u062C\u0629|Doble pum
+Hot Wings|\u0413\u043E\u0440\u044F\u0447\u0438\u0435 \u043A\u0440\u044B\u043B\u044B\u0448\u043A\u0438|\u0623\u062C\u0646\u062D\u0629 \u062D\u0627\u0631\u0629|Alitas picantes
+Freezer Burn|\u041B\u0435\u0434\u044F\u043D\u043E\u0439 \u043E\u0436\u043E\u0433|\u062D\u0631\u0642 \u0627\u0644\u0645\u062C\u0645\u0651\u062F|Quemadura de hielo
+Pinball Machine|\u041F\u0438\u043D\u0431\u043E\u043B-\u0430\u0432\u0442\u043E\u043C\u0430\u0442|\u0622\u0644\u0629 \u0627\u0644\u0628\u064A\u0646\u0628\u0648\u0644|M\xE1quina de pinball
+Mosquito Swarm|\u0420\u043E\u0439 \u043A\u043E\u043C\u0430\u0440\u043E\u0432|\u0633\u0631\u0628 \u0628\u0639\u0648\u0636|Nube de mosquitos
+Laser Pointer|\u041B\u0430\u0437\u0435\u0440\u043D\u0430\u044F \u0443\u043A\u0430\u0437\u043A\u0430|\u0645\u0624\u0634\u0631 \u0644\u064A\u0632\u0631\u064A|Puntero l\xE1ser
+Bulk Order|\u041E\u043F\u0442\u043E\u0432\u044B\u0439 \u0437\u0430\u043A\u0430\u0437|\u0637\u0644\u0628 \u0628\u0627\u0644\u062C\u0645\u0644\u0629|Pedido al por mayor
+Pogo Pro|\u041F\u0440\u043E\u0444\u0438 \u043F\u0440\u044B\u0436\u043A\u043E\u0432|\u0645\u062D\u062A\u0631\u0641 \u0627\u0644\u0642\u0641\u0632|Saltador pro
+Hamster Wheel|\u041A\u043E\u043B\u0435\u0441\u043E \u0445\u043E\u043C\u044F\u043A\u0430|\u0639\u062C\u0644\u0629 \u0627\u0644\u0647\u0627\u0645\u0633\u062A\u0631|Rueda de h\xE1mster
+Squeaky Hammer|\u041F\u0438\u0449\u0430\u0449\u0438\u0439 \u043C\u043E\u043B\u043E\u0442\u043E\u043A|\u0645\u0637\u0631\u0642\u0629 \u0635\u0627\u0631\u0651\u0629|Martillo chill\xF3n
+Disco Inferno|\u0414\u0438\u0441\u043A\u043E-\u043F\u043E\u0436\u0430\u0440|\u062F\u064A\u0633\u0643\u0648 \u0646\u0627\u0631\u064A|Disco en llamas
+Ninja Stars|\u0417\u0432\u0451\u0437\u0434\u044B \u043D\u0438\u043D\u0434\u0437\u044F|\u0646\u062C\u0648\u0645 \u0627\u0644\u0646\u064A\u0646\u062C\u0627|Estrellas ninja
+Hot Air Balloon|\u0412\u043E\u0437\u0434\u0443\u0448\u043D\u044B\u0439 \u0448\u0430\u0440|\u0645\u0646\u0637\u0627\u062F|Globo aerost\xE1tico
+Blood Orange|\u041A\u0440\u0430\u0441\u043D\u044B\u0439 \u0430\u043F\u0435\u043B\u044C\u0441\u0438\u043D|\u0628\u0631\u062A\u0642\u0627\u0644 \u0623\u062D\u0645\u0631|Naranja sanguina
+Sneaky Snake|\u0425\u0438\u0442\u0440\u0430\u044F \u0437\u043C\u0435\u044F|\u0623\u0641\u0639\u0649 \u0645\u0627\u0643\u0631\u0629|Serpiente astuta
+Pressure Cooker|\u0421\u043A\u043E\u0440\u043E\u0432\u0430\u0440\u043A\u0430|\u0642\u062F\u0631 \u0627\u0644\u0636\u063A\u0637|Olla a presi\xF3n
+Coffee Grinder|\u041A\u043E\u0444\u0435\u043C\u043E\u043B\u043A\u0430|\u0645\u0637\u062D\u0646\u0629 \u0642\u0647\u0648\u0629|Molinillo de caf\xE9
+Rubber Band Gun|\u0420\u0435\u0437\u0438\u043D\u043A\u043E\u0441\u0442\u0440\u0435\u043B|\u0645\u0633\u062F\u0633 \u0627\u0644\u0631\u0628\u0627\u0637 \u0627\u0644\u0645\u0637\u0627\u0637\u064A|Pistola de gomas
+Parkour Gloves|\u041F\u0435\u0440\u0447\u0430\u0442\u043A\u0438 \u0434\u043B\u044F \u043F\u0430\u0440\u043A\u0443\u0440\u0430|\u0642\u0641\u0627\u0632\u0627\u062A \u0627\u0644\u0628\u0627\u0631\u0643\u0648\u0631|Guantes de parkour
+Bubble Shield|\u0429\u0438\u0442-\u043F\u0443\u0437\u044B\u0440\u044C|\u062F\u0631\u0639 \u0627\u0644\u0641\u0642\u0627\u0639\u0629|Escudo burbuja
+Lunar Sneakers|\u041B\u0443\u043D\u043D\u044B\u0435 \u043A\u0440\u043E\u0441\u0441\u043E\u0432\u043A\u0438|\u062D\u0630\u0627\u0621 \u0631\u064A\u0627\u0636\u064A \u0642\u0645\u0631\u064A|Zapatillas lunares
+Sticky Fingers|\u041B\u0438\u043F\u043A\u0438\u0435 \u043F\u0430\u043B\u044C\u0446\u044B|\u0623\u0635\u0627\u0628\u0639 \u0644\u0627\u0635\u0642\u0629|Dedos pegajosos
+Revenge Plot|\u041F\u043B\u0430\u043D \u043C\u0435\u0441\u0442\u0438|\u062E\u0637\u0629 \u0627\u0646\u062A\u0642\u0627\u0645|Plan de venganza
+Rooftop Runner|\u0411\u0435\u0433\u0443\u043D \u043F\u043E \u043A\u0440\u044B\u0448\u0430\u043C|\u0639\u062F\u0651\u0627\u0621 \u0627\u0644\u0623\u0633\u0637\u062D|Corredor de azoteas
+Patient Sniper|\u0422\u0435\u0440\u043F\u0435\u043B\u0438\u0432\u044B\u0439 \u0441\u043D\u0430\u0439\u043F\u0435\u0440|\u0642\u0646\u0627\u0635 \u0635\u0628\u0648\u0631|Francotirador paciente
+Fortune Cookie|\u041F\u0435\u0447\u0435\u043D\u044C\u0435 \u0441 \u043F\u0440\u0435\u0434\u0441\u043A\u0430\u0437\u0430\u043D\u0438\u0435\u043C|\u0643\u0639\u0643\u0629 \u0627\u0644\u062D\u0638|Galleta de la fortuna
+Kite Runner|\u0411\u0435\u0433\u0443\u0449\u0438\u0439 \u0441\u043E \u0437\u043C\u0435\u0435\u043C|\u0631\u0627\u0643\u0636 \u0627\u0644\u0637\u0627\u0626\u0631\u0629 \u0627\u0644\u0648\u0631\u0642\u064A\u0629|Corredor de cometas
+Mini Gun Mode|\u0420\u0435\u0436\u0438\u043C \u043C\u0438\u043D\u0438-\u043F\u0443\u0448\u043A\u0438|\u0648\u0636\u0639 \u0627\u0644\u0633\u0644\u0627\u062D \u0627\u0644\u0645\u0635\u063A\u0631|Modo miniarma
+Encore|\u041D\u0430 \u0431\u0438\u0441|\u0625\u0639\u0627\u062F\u0629 \u0627\u0644\u0639\u0631\u0636|Otra, otra
+Ice Cube Tray|\u0424\u043E\u0440\u043C\u0430 \u0434\u043B\u044F \u043B\u044C\u0434\u0430|\u0642\u0627\u0644\u0628 \u0627\u0644\u062B\u0644\u062C|Bandeja de hielo
+Lightning Rod|\u0413\u0440\u043E\u043C\u043E\u043E\u0442\u0432\u043E\u0434|\u0645\u0627\u0646\u0639\u0629 \u0627\u0644\u0635\u0648\u0627\u0639\u0642|Pararrayos
+Self Care|\u0417\u0430\u0431\u043E\u0442\u0430 \u043E \u0441\u0435\u0431\u0435|\u0627\u0644\u0639\u0646\u0627\u064A\u0629 \u0628\u0627\u0644\u0646\u0641\u0633|Cuidado personal
+Bowling Ball|\u0428\u0430\u0440 \u0434\u043B\u044F \u0431\u043E\u0443\u043B\u0438\u043D\u0433\u0430|\u0643\u0631\u0629 \u0628\u0648\u0644\u064A\u0646\u063A|Bola de bolos
+Spaghetti Code|\u0421\u043F\u0430\u0433\u0435\u0442\u0442\u0438-\u043A\u043E\u0434|\u0634\u064A\u0641\u0631\u0629 \u0627\u0644\u0633\u0628\u0627\u063A\u064A\u062A\u064A|C\xF3digo espagueti
+Pinata Party|\u041F\u0440\u0430\u0437\u0434\u043D\u0438\u043A \u0441 \u043F\u0438\u043D\u044C\u044F\u0442\u043E\u0439|\u062D\u0641\u0644\u0629 \u0627\u0644\u0628\u064A\u0646\u064A\u0627\u062A\u0627|Fiesta de pi\xF1atas
+Bat Out of Hell|\u0411\u044B\u0441\u0442\u0440\u0435\u0435 \u0432\u0435\u0442\u0440\u0430|\u0623\u0633\u0631\u0639 \u0645\u0646 \u0627\u0644\u0631\u064A\u062D|Alma que lleva el viento
+Snow Globe|\u0421\u043D\u0435\u0436\u043D\u044B\u0439 \u0448\u0430\u0440|\u0643\u0631\u0629 \u0627\u0644\u062B\u0644\u062C \u0627\u0644\u0632\u062C\u0627\u062C\u064A\u0629|Bola de cristal nevada
+Heat Seeker|\u0418\u0441\u043A\u0430\u0442\u0435\u043B\u044C \u0442\u0435\u043F\u043B\u0430|\u0628\u0627\u062D\u062B \u0627\u0644\u062D\u0631\u0627\u0631\u0629|Buscador t\xE9rmico
+Zap Coil|\u0418\u0441\u043A\u0440\u043E\u0432\u0430\u044F \u043A\u0430\u0442\u0443\u0448\u043A\u0430|\u0645\u0644\u0641 \u0627\u0644\u0635\u0639\u0642|Bobina chispeante
+Railgun|\u0420\u0435\u043B\u044C\u0441\u043E\u0442\u0440\u043E\u043D|\u0627\u0644\u0645\u062F\u0641\u0639 \u0627\u0644\u0633\u0643\u0643\u064A|Ca\xF1\xF3n de riel
+Kangaroo Legs|\u041D\u043E\u0433\u0438 \u043A\u0435\u043D\u0433\u0443\u0440\u0443|\u0633\u0627\u0642\u0627 \u0627\u0644\u0643\u0646\u063A\u0631|Piernas de canguro
+Jet Sneakers|\u0420\u0435\u0430\u043A\u0442\u0438\u0432\u043D\u044B\u0435 \u043A\u0435\u0434\u044B|\u062D\u0630\u0627\u0621 \u0646\u0641\u0627\u062B|Zapatillas a reacci\xF3n
+Trash Can Lid|\u041A\u0440\u044B\u0448\u043A\u0430 \u043E\u0442 \u0431\u0430\u043A\u0430|\u063A\u0637\u0627\u0621 \u0633\u0644\u0629 \u0627\u0644\u0645\u0647\u0645\u0644\u0627\u062A|Tapa de basura
+Hydra Blood|\u041A\u0440\u043E\u0432\u044C \u0433\u0438\u0434\u0440\u044B|\u062F\u0645 \u0627\u0644\u0647\u064A\u062F\u0631\u0627|Sangre de hidra
+Pocket Galaxy|\u041A\u0430\u0440\u043C\u0430\u043D\u043D\u0430\u044F \u0433\u0430\u043B\u0430\u043A\u0442\u0438\u043A\u0430|\u0645\u062C\u0631\u0629 \u0627\u0644\u062C\u064A\u0628|Galaxia de bolsillo
+Shotgun Wedding|\u0421\u0432\u0430\u0434\u044C\u0431\u0430 \u0441 \u0437\u0430\u043B\u043F\u043E\u043C|\u0632\u0641\u0627\u0641 \u0628\u0627\u0644\u062E\u0631\u0637\u0648\u0634|Boda con escopeta
+Bouncy Castle|\u041D\u0430\u0434\u0443\u0432\u043D\u043E\u0439 \u0437\u0430\u043C\u043E\u043A|\u0642\u0644\u0639\u0629 \u0646\u0637\u0627\u0637\u0629|Castillo hinchable
+Cluster Truck|\u0413\u0440\u0443\u0437\u043E\u0432\u0438\u043A \u0441 \u0431\u043E\u043C\u0431\u043E\u0447\u043A\u0430\u043C\u0438|\u0634\u0627\u062D\u0646\u0629 \u0627\u0644\u0639\u0646\u0627\u0642\u064A\u062F|Cami\xF3n de racimos
+Wall Hacks|\u0421\u043A\u0432\u043E\u0437\u044C \u0441\u0442\u0435\u043D\u044B|\u0639\u0628\u0631 \u0627\u0644\u062C\u062F\u0631\u0627\u0646|A trav\xE9s de muros
+Gravity Well|\u0413\u0440\u0430\u0432\u0438\u0442\u0430\u0446\u0438\u043E\u043D\u043D\u044B\u0439 \u043A\u043E\u043B\u043E\u0434\u0435\u0446|\u0628\u0626\u0631 \u0627\u0644\u062C\u0627\u0630\u0628\u064A\u0629|Pozo gravitatorio
+Phoenix Feather|\u041F\u0435\u0440\u043E \u0444\u0435\u043D\u0438\u043A\u0441\u0430|\u0631\u064A\u0634\u0629 \u0627\u0644\u0639\u0646\u0642\u0627\u0621|Pluma de f\xE9nix
+Reload Fireworks|\u0421\u0430\u043B\u044E\u0442 \u043F\u0440\u0438 \u043F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0435|\u0623\u0644\u0639\u0627\u0628 \u0646\u0627\u0631\u064A\u0629 \u0639\u0646\u062F \u0627\u0644\u062A\u0644\u0642\u064A\u0645|Fuegos de recarga
+Cannonball Dive|\u041F\u0440\u044B\u0436\u043E\u043A \u0431\u043E\u043C\u0431\u043E\u0447\u043A\u043E\u0439|\u063A\u0637\u0633\u0629 \u0627\u0644\u0642\u0630\u064A\u0641\u0629|Salto bomba
+Assassin Creed|\u041F\u0443\u0442\u044C \u043D\u0438\u043D\u0434\u0437\u044F|\u0639\u0647\u062F \u0627\u0644\u0645\u062A\u0633\u0644\u0644|Credo sigiloso
+Iron Lunchbox|\u0416\u0435\u043B\u0435\u0437\u043D\u044B\u0439 \u043B\u0430\u043D\u0447\u0431\u043E\u043A\u0441|\u0639\u0644\u0628\u0629 \u063A\u062F\u0627\u0621 \u062D\u062F\u064A\u062F\u064A\u0629|Fiambrera de hierro
+Grenade Juggler|\u0416\u043E\u043D\u0433\u043B\u0451\u0440 \u0433\u0440\u0430\u043D\u0430\u0442\u0430\u043C\u0438|\u0628\u0647\u0644\u0648\u0627\u0646 \u0627\u0644\u0642\u0646\u0627\u0628\u0644|Malabarista de granadas
+Swiss Cheese|\u0428\u0432\u0435\u0439\u0446\u0430\u0440\u0441\u043A\u0438\u0439 \u0441\u044B\u0440|\u062C\u0628\u0646 \u0633\u0648\u064A\u0633\u0631\u064A|Queso suizo
+Thunderdome|\u041A\u0443\u043F\u043E\u043B \u0433\u0440\u043E\u043C\u0430|\u0642\u0628\u0629 \u0627\u0644\u0631\u0639\u062F|C\xFApula del trueno
+Meteor Shower|\u041C\u0435\u0442\u0435\u043E\u0440\u0438\u0442\u043D\u044B\u0439 \u0434\u043E\u0436\u0434\u044C|\u0632\u062E\u0627\u062A \u0627\u0644\u0634\u0647\u0628|Lluvia de meteoros
+Saturn Rings|\u041A\u043E\u043B\u044C\u0446\u0430 \u0421\u0430\u0442\u0443\u0440\u043D\u0430|\u062D\u0644\u0642\u0627\u062A \u0632\u062D\u0644|Anillos de Saturno
+Shadow Clone|\u0422\u0435\u043D\u0435\u0432\u043E\u0439 \u043A\u043B\u043E\u043D|\u0646\u0633\u062E\u0629 \u0627\u0644\u0638\u0644|Clon de sombra
+Volcano|\u0412\u0443\u043B\u043A\u0430\u043D|\u0628\u0631\u0643\u0627\u0646|Volc\xE1n
+Blizzard|\u041C\u0435\u0442\u0435\u043B\u044C|\u0639\u0627\u0635\u0641\u0629 \u062B\u0644\u062C\u064A\u0629|Ventisca
+Demolition Derby|\u0413\u043E\u043D\u043A\u0438 \u043D\u0430 \u0432\u044B\u0436\u0438\u0432\u0430\u043D\u0438\u0435|\u0633\u0628\u0627\u0642 \u0627\u0644\u062A\u062D\u0637\u064A\u0645|Derbi de demolici\xF3n
+Angel Wings|\u041A\u0440\u044B\u043B\u044C\u044F \u0430\u043D\u0433\u0435\u043B\u0430|\u0623\u062C\u0646\u062D\u0629 \u0645\u0644\u0627\u0643|Alas de \xE1ngel
+Cell Division|\u0414\u0435\u043B\u0435\u043D\u0438\u0435 \u043A\u043B\u0435\u0442\u043E\u043A|\u0627\u0646\u0642\u0633\u0627\u0645 \u0627\u0644\u062E\u0644\u0627\u064A\u0627|Divisi\xF3n celular
+Turbo Mode|\u0422\u0443\u0440\u0431\u043E\u0440\u0435\u0436\u0438\u043C|\u0648\u0636\u0639 \u0627\u0644\u062A\u064A\u0631\u0628\u0648|Modo turbo
+Vampire Lord|\u041B\u043E\u0440\u0434 \u0432\u0430\u043C\u043F\u0438\u0440\u043E\u0432|\u0633\u064A\u062F \u0645\u0635\u0627\u0635\u064A \u0627\u0644\u062F\u0645\u0627\u0621|Se\xF1or vampiro
+Bullet Storm Deluxe|\u0411\u0443\u0440\u044F \u043F\u0443\u043B\u044C \u0434\u0435\u043B\u044E\u043A\u0441|\u0639\u0627\u0635\u0641\u0629 \u0631\u0635\u0627\u0635 \u0641\u0627\u062E\u0631\u0629|Tormenta de balas deluxe
+Comet Tail|\u0425\u0432\u043E\u0441\u0442 \u043A\u043E\u043C\u0435\u0442\u044B|\u0630\u064A\u0644 \u0627\u0644\u0645\u0630\u0646\u0628|Cola de cometa
+Spaghettification|\u0421\u043F\u0430\u0433\u0435\u0442\u0442\u0438\u0444\u0438\u043A\u0430\u0446\u0438\u044F|\u0627\u0644\u062A\u0645\u062F\u062F \u0627\u0644\u0633\u0628\u0627\u063A\u064A\u062A\u064A|Espaguetizaci\xF3n
+Thor Hammer|\u041C\u043E\u043B\u043E\u0442 \u0422\u043E\u0440\u0430|\u0645\u0637\u0631\u0642\u0629 \u062B\u0648\u0631|Martillo de Thor
+Infinite Ammo Glitch|\u0413\u043B\u044E\u043A \u0431\u0435\u0441\u043A\u043E\u043D\u0435\u0447\u043D\u044B\u0445 \u043F\u0430\u0442\u0440\u043E\u043D\u043E\u0432|\u062E\u0644\u0644 \u0627\u0644\u0630\u062E\u064A\u0631\u0629 \u0627\u0644\u0644\u0627\u0646\u0647\u0627\u0626\u064A\u0629|Truco de munici\xF3n infinita
+Superhero Cape|\u041F\u043B\u0430\u0449 \u0441\u0443\u043F\u0435\u0440\u0433\u0435\u0440\u043E\u044F|\u0639\u0628\u0627\u0621\u0629 \u0627\u0644\u0628\u0637\u0644 \u0627\u0644\u062E\u0627\u0631\u0642|Capa de superh\xE9roe
+Wyvern Roar|\u0420\u0451\u0432 \u0432\u0438\u0432\u0435\u0440\u043D\u044B|\u0632\u0626\u064A\u0631 \u0627\u0644\u0648\u064A\u0641\u0631\u0646|Rugido de guiverno
+Walking Castle|\u0425\u043E\u0434\u044F\u0447\u0438\u0439 \u0437\u0430\u043C\u043E\u043A|\u0627\u0644\u0642\u0644\u0639\u0629 \u0627\u0644\u0645\u062A\u062D\u0631\u0643\u0629|Castillo ambulante
+Galaxy Brain|\u0413\u0430\u043B\u0430\u043A\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u043C\u043E\u0437\u0433|\u0639\u0642\u0644 \u0627\u0644\u0645\u062C\u0631\u0629|Cerebro gal\xE1ctico
+Big Bang|\u0411\u043E\u043B\u044C\u0448\u043E\u0439 \u0432\u0437\u0440\u044B\u0432|\u0627\u0644\u0627\u0646\u0641\u062C\u0627\u0631 \u0627\u0644\u0639\u0638\u064A\u0645|Big Bang
+Rooftop God|\u041A\u043E\u0440\u043E\u043B\u044C \u043A\u0440\u044B\u0448|\u0645\u0644\u0643 \u0627\u0644\u0623\u0633\u0637\u062D|Rey de las azoteas
+Final Boss|\u0424\u0438\u043D\u0430\u043B\u044C\u043D\u044B\u0439 \u0431\u043E\u0441\u0441|\u0627\u0644\u0632\u0639\u064A\u0645 \u0627\u0644\u0623\u062E\u064A\u0631|Jefe final
+Oiled Slide|\u0421\u043C\u0430\u0437\u0430\u043D\u043D\u044B\u0439 \u0437\u0430\u0442\u0432\u043E\u0440|\u0645\u0632\u0644\u0627\u062C \u0645\u0632\u064A\u062A|Corredera engrasada
+Pebble Rounds|\u041F\u0443\u043B\u0438-\u043A\u0430\u043C\u0435\u0448\u043A\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u062D\u0635\u0649|Balas guijarro
+Sport Socks|\u0421\u043F\u043E\u0440\u0442\u0438\u0432\u043D\u044B\u0435 \u043D\u043E\u0441\u043A\u0438|\u062C\u0648\u0627\u0631\u0628 \u0631\u064A\u0627\u0636\u064A\u0629|Calcetines deportivos
+Granola Bar|\u0411\u0430\u0442\u043E\u043D\u0447\u0438\u043A \u043C\u044E\u0441\u043B\u0438|\u0644\u0648\u062D \u063A\u0631\u0627\u0646\u0648\u0644\u0627|Barrita de granola
+Bandana|\u0411\u0430\u043D\u0434\u0430\u043D\u0430|\u0639\u0635\u0627\u0628\u0629 \u0631\u0623\u0633|Bandana
+Scope Cap|\u041A\u0440\u044B\u0448\u043A\u0430 \u043F\u0440\u0438\u0446\u0435\u043B\u0430|\u063A\u0637\u0627\u0621 \u0627\u0644\u0645\u0646\u0638\u0627\u0631|Tapa de mira
+Copper Jacket|\u041C\u0435\u0434\u043D\u0430\u044F \u043E\u0431\u043E\u043B\u043E\u0447\u043A\u0430|\u063A\u0644\u0627\u0641 \u0646\u062D\u0627\u0633\u064A|Camisa de cobre
+Tic Tac Rounds|\u041F\u0443\u043B\u0438-\u0434\u0440\u0430\u0436\u0435|\u0631\u0635\u0627\u0635 \u0627\u0644\u0646\u0639\u0646\u0627\u0639|Balas pastilla
+Hot Pocket|\u0413\u043E\u0440\u044F\u0447\u0438\u0439 \u043F\u0438\u0440\u043E\u0436\u043E\u043A|\u0641\u0637\u064A\u0631\u0629 \u0633\u0627\u062E\u0646\u0629|Bolsillo caliente
+Ice Pop|\u0424\u0440\u0443\u043A\u0442\u043E\u0432\u044B\u0439 \u043B\u0451\u0434|\u0645\u062B\u0644\u062C\u0627\u062A \u0628\u0627\u0644\u0639\u0648\u062F|Polo de hielo
+Static Sweater|\u041D\u0430\u044D\u043B\u0435\u043A\u0442\u0440\u0438\u0437\u043E\u0432\u0430\u043D\u043D\u044B\u0439 \u0441\u0432\u0438\u0442\u0435\u0440|\u0643\u0646\u0632\u0629 \u0645\u0643\u0647\u0631\u0628\u0629|Jersey est\xE1tico
+Spring Heels|\u041F\u0440\u0443\u0436\u0438\u043D\u043D\u044B\u0435 \u043A\u0430\u0431\u043B\u0443\u043A\u0438|\u0643\u0639\u0628 \u0628\u0646\u0627\u0628\u0636|Tacones de muelle
+Bouncy Tip|\u041F\u0440\u044B\u0433\u0443\u0447\u0438\u0439 \u043D\u0430\u043A\u043E\u043D\u0435\u0447\u043D\u0438\u043A|\u0631\u0623\u0633 \u0646\u0637\u0627\u0637|Punta saltarina
+Long Breath|\u0414\u043E\u043B\u0433\u0438\u0439 \u0432\u0434\u043E\u0445|\u0646\u0641\u0633 \u0637\u0648\u064A\u0644|Respiraci\xF3n larga
+Lucky Sock|\u0421\u0447\u0430\u0441\u0442\u043B\u0438\u0432\u044B\u0439 \u043D\u043E\u0441\u043E\u043A|\u062C\u0648\u0631\u0628 \u0627\u0644\u062D\u0638|Calcet\xEDn de la suerte
+Chunky Mag|\u0422\u043E\u043B\u0441\u0442\u044B\u0439 \u043C\u0430\u0433\u0430\u0437\u0438\u043D|\u0645\u062E\u0632\u0646 \u0636\u062E\u0645|Cargador gordo
+Wrist Brace|\u041D\u0430\u043F\u0443\u043B\u044C\u0441\u043D\u0438\u043A|\u062F\u0639\u0627\u0645\u0629 \u0627\u0644\u0645\u0639\u0635\u0645|Mu\xF1equera
+Running Start|\u0420\u0430\u0437\u0431\u0435\u0433|\u0627\u0646\u0637\u0644\u0627\u0642\u0629 \u0633\u0631\u064A\u0639\u0629|Carrerilla
+Deep Breath|\u0413\u043B\u0443\u0431\u043E\u043A\u0438\u0439 \u0432\u0434\u043E\u0445|\u0646\u0641\u0633 \u0639\u0645\u064A\u0642|Respiraci\xF3n profunda
+Opening Line|\u0412\u0441\u0442\u0443\u043F\u0438\u0442\u0435\u043B\u044C\u043D\u0430\u044F \u0444\u0440\u0430\u0437\u0430|\u0627\u0644\u062C\u0645\u0644\u0629 \u0627\u0644\u0627\u0641\u062A\u062A\u0627\u062D\u064A\u0629|Frase inicial
+Mic Drop|\u0411\u0440\u043E\u0441\u043E\u043A \u043C\u0438\u043A\u0440\u043E\u0444\u043E\u043D\u0430|\u0625\u0633\u0642\u0627\u0637 \u0627\u0644\u0645\u064A\u0643\u0631\u0648\u0641\u0648\u0646|Micro al suelo
+Puff Jacket|\u0414\u0443\u0442\u0430\u044F \u043A\u0443\u0440\u0442\u043A\u0430|\u0633\u062A\u0631\u0629 \u0645\u0646\u0641\u0648\u062E\u0629|Chaqueta acolchada
+Cactus Shirt|\u041A\u0430\u043A\u0442\u0443\u0441\u043E\u0432\u0430\u044F \u0440\u0443\u0431\u0430\u0448\u043A\u0430|\u0642\u0645\u064A\u0635 \u0627\u0644\u0635\u0628\u0627\u0631|Camisa de cactus
+Band-Aid Box|\u041A\u043E\u0440\u043E\u0431\u043A\u0430 \u043F\u043B\u0430\u0441\u0442\u044B\u0440\u0435\u0439|\u0639\u0644\u0628\u0629 \u0644\u0635\u0642\u0627\u062A|Caja de tiritas
+Juice Box|\u041F\u0430\u043A\u0435\u0442\u0438\u043A \u0441\u043E\u043A\u0430|\u0639\u0644\u0628\u0629 \u0639\u0635\u064A\u0631|Zumito
+Streamer Rounds|\u0421\u0435\u0440\u043F\u0430\u043D\u0442\u0438\u043D|\u0631\u0635\u0627\u0635 \u0627\u0644\u0634\u0631\u0627\u0626\u0637|Balas serpentina
+Rainbow Paint|\u0420\u0430\u0434\u0443\u0436\u043D\u0430\u044F \u043A\u0440\u0430\u0441\u043A\u0430|\u0637\u0644\u0627\u0621 \u0642\u0648\u0633 \u0642\u0632\u062D|Pintura arco\xEDris
+Wiggle Worm|\u0418\u0437\u0432\u0438\u043B\u0438\u0441\u0442\u044B\u0439 \u0447\u0435\u0440\u0432\u044F\u043A|\u062F\u0648\u062F\u0629 \u0645\u062A\u0644\u0648\u064A\u0629|Gusano bail\xF3n
+Slight Curve|\u041B\u0451\u0433\u043A\u0438\u0439 \u0438\u0437\u0433\u0438\u0431|\u0627\u0646\u062D\u0646\u0627\u0621 \u062E\u0641\u064A\u0641|Ligera curva
+Bigger Boom|\u0411\u0430\u0431\u0430\u0445 \u043F\u043E\u0431\u043E\u043B\u044C\u0448\u0435|\u0627\u0646\u0641\u062C\u0627\u0631 \u0623\u0643\u0628\u0631|M\xE1s pum
+Mini Split|\u041C\u0438\u043D\u0438-\u0440\u0430\u0441\u043A\u043E\u043B|\u0627\u0646\u0642\u0633\u0627\u0645 \u0635\u063A\u064A\u0631|Minidivisi\xF3n
+Long Shot|\u0414\u0430\u043B\u044C\u043D\u0438\u0439 \u0432\u044B\u0441\u0442\u0440\u0435\u043B|\u0637\u0644\u0642\u0629 \u0628\u0639\u064A\u062F\u0629|Tiro lejano
+Short Range Special|\u0411\u043B\u0438\u0436\u043D\u0438\u0439 \u0431\u043E\u0439|\u062E\u0627\u0635 \u0628\u0627\u0644\u0645\u062F\u0649 \u0627\u0644\u0642\u0635\u064A\u0631|Especial de cerca
+Spring Mag|\u041F\u0440\u0443\u0436\u0438\u043D\u043D\u044B\u0439 \u043C\u0430\u0433\u0430\u0437\u0438\u043D|\u0645\u062E\u0632\u0646 \u0646\u0627\u0628\u0636\u064A|Cargador de muelle
+Turbo Laces|\u0422\u0443\u0440\u0431\u043E\u0448\u043D\u0443\u0440\u043A\u0438|\u0623\u0631\u0628\u0637\u0629 \u0627\u0644\u062A\u064A\u0631\u0628\u0648|Cordones turbo
+Light Snack|\u041B\u0451\u0433\u043A\u0438\u0439 \u043F\u0435\u0440\u0435\u043A\u0443\u0441|\u0648\u062C\u0628\u0629 \u062E\u0641\u064A\u0641\u0629|Tentempi\xE9
+Kickback Spring|\u041F\u0440\u0443\u0436\u0438\u043D\u0430 \u043E\u0442\u0434\u0430\u0447\u0438|\u0646\u0627\u0628\u0636 \u0627\u0644\u0627\u0631\u062A\u062F\u0627\u062F|Muelle de retroceso
+Tough Skin|\u041A\u0440\u0435\u043F\u043A\u0430\u044F \u043A\u043E\u0436\u0430|\u062C\u0644\u062F \u0642\u0627\u0633\u064D|Piel dura
+Squishy Bullets|\u041C\u044F\u0433\u043A\u0438\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0637\u0631\u064A|Balas blanditas
+Pinch of Salt|\u0429\u0435\u043F\u043E\u0442\u043A\u0430 \u0441\u043E\u043B\u0438|\u0631\u0634\u0629 \u0645\u0644\u062D|Pizca de sal
+Crit Sauce|\u041A\u0440\u0438\u0442-\u0441\u043E\u0443\u0441|\u0635\u0644\u0635\u0629 \u062D\u0631\u062C\u0629|Salsa cr\xEDtica
+Gym Membership|\u0410\u0431\u043E\u043D\u0435\u043C\u0435\u043D\u0442 \u0432 \u0441\u043F\u043E\u0440\u0442\u0437\u0430\u043B|\u0627\u0634\u062A\u0631\u0627\u0643 \u0627\u0644\u0646\u0627\u062F\u064A \u0627\u0644\u0631\u064A\u0627\u0636\u064A|Pase del gimnasio
+Morning Jog|\u0423\u0442\u0440\u0435\u043D\u043D\u044F\u044F \u043F\u0440\u043E\u0431\u0435\u0436\u043A\u0430|\u0647\u0631\u0648\u0644\u0629 \u0627\u0644\u0635\u0628\u0627\u062D|Trote matutino
+Hop Skip|\u041F\u0440\u044B\u0433-\u0441\u043A\u043E\u043A|\u0646\u0637 \u0648\u0642\u0641\u0632|Brinco y salto
+Cotton Candy|\u0421\u043B\u0430\u0434\u043A\u0430\u044F \u0432\u0430\u0442\u0430|\u063A\u0632\u0644 \u0627\u0644\u0628\u0646\u0627\u062A|Algod\xF3n de az\xFAcar
+Sharp Corners|\u041E\u0441\u0442\u0440\u044B\u0435 \u0443\u0433\u043B\u044B|\u0632\u0648\u0627\u064A\u0627 \u062D\u0627\u062F\u0629|Esquinas afiladas
+Night Light|\u041D\u043E\u0447\u043D\u0438\u043A|\u0636\u0648\u0621 \u0644\u064A\u0644\u064A|Luz de noche
+Bottle Rocket|\u0411\u0443\u0442\u044B\u043B\u043E\u0447\u043D\u0430\u044F \u0440\u0430\u043A\u0435\u0442\u0430|\u0635\u0627\u0631\u0648\u062E \u0627\u0644\u0632\u062C\u0627\u062C\u0629|Cohete de botella
+Growth Spurt|\u0421\u043A\u0430\u0447\u043E\u043A \u0440\u043E\u0441\u0442\u0430|\u0637\u0641\u0631\u0629 \u0646\u0645\u0648|Estir\xF3n
+Boomerang Lite|\u0411\u0443\u043C\u0435\u0440\u0430\u043D\u0433 \u043B\u0430\u0439\u0442|\u0628\u0648\u0645\u064A\u0631\u0627\u0646\u063A \u062E\u0641\u064A\u0641|Bumer\xE1n ligero
+Spitball|\u041F\u043B\u0435\u0432\u0430\u043B\u043A\u0430|\u0643\u0631\u0629 \u0648\u0631\u0642|Bolita de papel
+Pew Pew|\u041F\u0438\u0443-\u043F\u0438\u0443|\u0628\u064A\u0648 \u0628\u064A\u0648|Piu, piu
+Two-Step|\u0414\u0432\u0430 \u0448\u0430\u0433\u0430|\u062E\u0637\u0648\u062A\u0627\u0646|Dos pasos
+Elbow Grease|\u0423\u0441\u0435\u0440\u0434\u0438\u0435|\u062C\u0647\u062F \u0627\u0644\u0630\u0631\u0627\u0639|Codo con codo
+Pillow Fort|\u041A\u0440\u0435\u043F\u043E\u0441\u0442\u044C \u0438\u0437 \u043F\u043E\u0434\u0443\u0448\u0435\u043A|\u062D\u0635\u0646 \u0627\u0644\u0648\u0633\u0627\u0626\u062F|Fuerte de almohadas
+Cool Breeze|\u041F\u0440\u043E\u0445\u043B\u0430\u0434\u043D\u044B\u0439 \u0431\u0440\u0438\u0437|\u0646\u0633\u064A\u0645 \u0628\u0627\u0631\u062F|Brisa fresca
+Matchstick|\u0421\u043F\u0438\u0447\u043A\u0430|\u0639\u0648\u062F \u062B\u0642\u0627\u0628|Cerilla
+Little Sparky|\u0418\u0441\u043A\u043E\u0440\u043A\u0430|\u0634\u0631\u0627\u0631\u0629 \u0635\u063A\u064A\u0631\u0629|Chispita
+Mood Ring|\u041A\u043E\u043B\u044C\u0446\u043E \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043D\u0438\u044F|\u062E\u0627\u062A\u0645 \u0627\u0644\u0645\u0632\u0627\u062C|Anillo del humor
+Spare Change|\u041C\u0435\u043B\u043E\u0447\u044C|\u0641\u0643\u0629|Calderilla
+Hornet Nest|\u0413\u043D\u0435\u0437\u0434\u043E \u0448\u0435\u0440\u0448\u043D\u0435\u0439|\u0639\u0634 \u0627\u0644\u062F\u0628\u0627\u0628\u064A\u0631|Nido de avispones
+Magma Core|\u041C\u0430\u0433\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u043E\u0435 \u044F\u0434\u0440\u043E|\u0646\u0648\u0627\u0629 \u0627\u0644\u0635\u0647\u0627\u0631\u0629|N\xFAcleo de magma
+Chilblains|\u041E\u0437\u043D\u043E\u0431|\u0642\u0634\u0639\u0631\u064A\u0631\u0629 \u0627\u0644\u0628\u0631\u062F|Saba\xF1ones
+Arc Welder|\u0414\u0443\u0433\u043E\u0432\u0430\u044F \u0441\u0432\u0430\u0440\u043A\u0430|\u0644\u062D\u0627\u0645 \u0627\u0644\u0642\u0648\u0633|Soldador de arco
+Bank Shot|\u0412\u044B\u0441\u0442\u0440\u0435\u043B \u043E\u0442 \u0431\u043E\u0440\u0442\u0430|\u0637\u0644\u0642\u0629 \u0645\u0631\u062A\u062F\u0629|Tiro a la banda
+Hand Cannon|\u0420\u0443\u0447\u043D\u0430\u044F \u043F\u0443\u0448\u043A\u0430|\u0645\u062F\u0641\u0639 \u064A\u062F\u0648\u064A|Ca\xF1\xF3n de mano
+Scout Rifle|\u0412\u0438\u043D\u0442\u043E\u0432\u043A\u0430 \u0440\u0430\u0437\u0432\u0435\u0434\u0447\u0438\u043A\u0430|\u0628\u0646\u062F\u0642\u064A\u0629 \u0627\u0644\u0643\u0634\u0627\u0641|Rifle de explorador
+Burst Fire|\u041E\u0447\u0435\u0440\u0435\u0434\u044C|\u0631\u0634\u0642\u0629 \u0646\u0627\u0631\u064A\u0629|R\xE1faga
+Moon Boots|\u041B\u0443\u043D\u043E\u0445\u043E\u0434\u044B|\u062C\u0632\u0645\u0629 \u0627\u0644\u0642\u0645\u0631|Botas lunares
+Wall Runner|\u0411\u0435\u0433\u0443\u0449\u0438\u0439 \u043F\u043E \u0441\u0442\u0435\u043D\u0430\u043C|\u0631\u0627\u0643\u0636 \u0627\u0644\u062C\u062F\u0631\u0627\u0646|Corremuros
+Medic Pack|\u0410\u043F\u0442\u0435\u0447\u043A\u0430|\u062D\u0642\u064A\u0628\u0629 \u0627\u0644\u0645\u0633\u0639\u0641|Botiqu\xEDn
+Riot Vest|\u0416\u0438\u043B\u0435\u0442 \u0441\u043F\u0435\u0446\u043D\u0430\u0437\u0430|\u0633\u062A\u0631\u0629 \u0645\u0643\u0627\u0641\u062D\u0629 \u0627\u0644\u0634\u063A\u0628|Chaleco antidisturbios
+Leech Rounds|\u041F\u0443\u043B\u0438-\u043F\u0438\u044F\u0432\u043A\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u0639\u0644\u0642|Balas sanguijuela
+Satellite|\u0421\u043F\u0443\u0442\u043D\u0438\u043A|\u0642\u0645\u0631 \u0635\u0646\u0627\u0639\u064A|Sat\xE9lite
+Firecracker|\u041F\u0435\u0442\u0430\u0440\u0434\u0430|\u0645\u0641\u0631\u0642\u0639\u0629|Petardo
+Fork Bullets|\u041F\u0443\u043B\u0438-\u0432\u0438\u043B\u043A\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u0634\u0648\u0643\u0629|Balas tenedor
+Paraglider|\u041F\u0430\u0440\u0430\u043F\u043B\u0430\u043D|\u0645\u0638\u0644\u0629 \u0634\u0631\u0627\u0639\u064A\u0629|Parapente
+Ground Shaker|\u0421\u043E\u0442\u0440\u044F\u0441\u0430\u0442\u0435\u043B\u044C \u0437\u0435\u043C\u043B\u0438|\u0645\u0632\u0644\u0632\u0644 \u0627\u0644\u0623\u0631\u0636|Sacudesuelos
+Throwing Arm|\u041C\u0435\u0442\u0430\u0442\u0435\u043B\u044C\u043D\u0430\u044F \u0440\u0443\u043A\u0430|\u0630\u0631\u0627\u0639 \u0627\u0644\u0631\u0645\u064A|Brazo lanzador
+Hourglass|\u041F\u0435\u0441\u043E\u0447\u043D\u044B\u0435 \u0447\u0430\u0441\u044B|\u0633\u0627\u0639\u0629 \u0631\u0645\u0644\u064A\u0629|Reloj de arena
+Critical Thinking|\u041A\u0440\u0438\u0442\u0438\u0447\u0435\u0441\u043A\u043E\u0435 \u043C\u044B\u0448\u043B\u0435\u043D\u0438\u0435|\u062A\u0641\u0643\u064A\u0631 \u0646\u0642\u062F\u064A|Pensamiento cr\xEDtico
+Hawk Eye|\u0413\u043B\u0430\u0437 \u044F\u0441\u0442\u0440\u0435\u0431\u0430|\u0639\u064A\u0646 \u0627\u0644\u0635\u0642\u0631|Ojo de halc\xF3n
+Cornered Rat|\u0417\u0430\u0433\u043D\u0430\u043D\u043D\u0430\u044F \u043A\u0440\u044B\u0441\u0430|\u0641\u0623\u0631 \u0645\u062D\u0627\u0635\u0631|Rata acorralada
+Sprint Shooter|\u0421\u0442\u0440\u0435\u043B\u043E\u043A-\u0441\u043F\u0440\u0438\u043D\u0442\u0435\u0440|\u0627\u0644\u0631\u0627\u0645\u064A \u0627\u0644\u0639\u062F\u0651\u0627\u0621|Tirador veloz
+Statue Mode|\u0420\u0435\u0436\u0438\u043C \u0441\u0442\u0430\u0442\u0443\u0438|\u0648\u0636\u0639 \u0627\u0644\u062A\u0645\u062B\u0627\u0644|Modo estatua
+Sky Sniper|\u041D\u0435\u0431\u0435\u0441\u043D\u044B\u0439 \u0441\u043D\u0430\u0439\u043F\u0435\u0440|\u0642\u0646\u0627\u0635 \u0627\u0644\u0633\u0645\u0627\u0621|Francotirador a\xE9reo
+Mag Finale|\u0424\u0438\u043D\u0430\u043B \u043C\u0430\u0433\u0430\u0437\u0438\u043D\u0430|\u062E\u062A\u0627\u0645 \u0627\u0644\u0645\u062E\u0632\u0646|Final de cargador
+Grand Opening|\u0422\u043E\u0440\u0436\u0435\u0441\u0442\u0432\u0435\u043D\u043D\u043E\u0435 \u043E\u0442\u043A\u0440\u044B\u0442\u0438\u0435|\u0627\u0644\u0627\u0641\u062A\u062A\u0627\u062D \u0627\u0644\u0643\u0628\u064A\u0631|Gran inauguraci\xF3n
+Adrenaline Patch|\u041F\u043B\u0430\u0441\u0442\u044B\u0440\u044C \u0441 \u0430\u0434\u0440\u0435\u043D\u0430\u043B\u0438\u043D\u043E\u043C|\u0644\u0635\u0642\u0629 \u0623\u062F\u0631\u064A\u0646\u0627\u0644\u064A\u0646|Parche de adrenalina
+Mosquito Bite|\u041A\u043E\u043C\u0430\u0440\u0438\u043D\u044B\u0439 \u0443\u043A\u0443\u0441|\u0644\u0633\u0639\u0629 \u0628\u0639\u0648\u0636\u0629|Picadura de mosquito
+Reload Burst|\u0412\u0441\u043F\u043B\u0435\u0441\u043A \u043F\u0440\u0438 \u043F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0435|\u062F\u0641\u0639\u0629 \u0627\u0644\u062A\u0644\u0642\u064A\u0645|Estallido de recarga
+Slingshot|\u0420\u043E\u0433\u0430\u0442\u043A\u0430|\u0645\u0642\u0644\u0627\u0639|Tirachinas
+Gravity Shells|\u0413\u0440\u0430\u0432\u0438\u0442\u0430\u0446\u0438\u043E\u043D\u043D\u044B\u0435 \u0441\u043D\u0430\u0440\u044F\u0434\u044B|\u0642\u0630\u0627\u0626\u0641 \u0627\u0644\u062C\u0627\u0630\u0628\u064A\u0629|Proyectiles gravitatorios
+Afterburner|\u0424\u043E\u0440\u0441\u0430\u0436|\u0627\u0644\u062D\u0627\u0631\u0642 \u0627\u0644\u0644\u0627\u062D\u0642|Posquemador
+Inflatable Ammo|\u041D\u0430\u0434\u0443\u0432\u043D\u044B\u0435 \u043F\u0430\u0442\u0440\u043E\u043D\u044B|\u0630\u062E\u064A\u0631\u0629 \u0645\u0646\u0641\u0648\u062E\u0629|Munici\xF3n inflable
+Scatter Pop|\u0420\u043E\u0441\u0441\u044B\u043F\u044C \u0445\u043B\u043E\u043F\u043A\u043E\u0432|\u0641\u0631\u0642\u0639\u0629 \u0645\u062A\u0646\u0627\u062B\u0631\u0629|Estallido disperso
+Spark Plug|\u0421\u0432\u0435\u0447\u0430 \u0437\u0430\u0436\u0438\u0433\u0430\u043D\u0438\u044F|\u0634\u0645\u0639\u0629 \u0625\u0634\u0639\u0627\u0644|Buj\xEDa
+Packing Peanuts|\u041F\u0435\u043D\u043E\u043F\u043B\u0430\u0441\u0442\u043E\u0432\u044B\u0435 \u0448\u0430\u0440\u0438\u043A\u0438|\u062D\u0628\u064A\u0628\u0627\u062A \u0627\u0644\u062A\u063A\u0644\u064A\u0641|Bolitas de embalaje
+Iced Latte|\u0410\u0439\u0441-\u043B\u0430\u0442\u0442\u0435|\u0644\u0627\u062A\u064A\u0647 \u0645\u062B\u0644\u062C|Caf\xE9 con hielo
+Lucky Charm|\u0422\u0430\u043B\u0438\u0441\u043C\u0430\u043D|\u062A\u0645\u064A\u0645\u0629 \u062D\u0638|Amuleto
+Tumbleweed|\u041F\u0435\u0440\u0435\u043A\u0430\u0442\u0438-\u043F\u043E\u043B\u0435|\u0639\u0634\u0628\u0629 \u0645\u062A\u062F\u062D\u0631\u062C\u0629|Planta rodadora
+Wasp Sting|\u0423\u043A\u0443\u0441 \u043E\u0441\u044B|\u0644\u0633\u0639\u0629 \u062F\u0628\u0648\u0631|Picadura de avispa
+Slush Puppy|\u041B\u0435\u0434\u044F\u043D\u0430\u044F \u043A\u0430\u0448\u0438\u0446\u0430|\u0639\u0635\u064A\u0631 \u0645\u062B\u0644\u062C \u0645\u062C\u0631\u0648\u0634|Granizado
+Campfire|\u041A\u043E\u0441\u0442\u0451\u0440|\u0646\u0627\u0631 \u0627\u0644\u0645\u062E\u064A\u0645|Hoguera
+Tesla Toy|\u0418\u0433\u0440\u0443\u0448\u043A\u0430 \u0422\u0435\u0441\u043B\u044B|\u0644\u0639\u0628\u0629 \u062A\u0633\u0644\u0627|Juguete Tesla
+Exit Wound|\u041D\u0430\u0432\u044B\u043B\u0435\u0442|\u0646\u0641\u0627\u0630 \u0645\u0646 \u0627\u0644\u062C\u0647\u0629 \u0627\u0644\u0623\u062E\u0631\u0649|Salida limpia
+Pumped Up|\u041D\u0430\u043A\u0430\u0447\u0430\u043D\u043D\u044B\u0439|\u0645\u062A\u062D\u0645\u0633|A tope
+Mule Kick|\u0423\u0434\u0430\u0440 \u043C\u0443\u043B\u0430|\u0631\u0643\u0644\u0629 \u0627\u0644\u0628\u063A\u0644|Coz de mula
+Shiny Badge|\u0411\u043B\u0435\u0441\u0442\u044F\u0449\u0438\u0439 \u0437\u043D\u0430\u0447\u043E\u043A|\u0634\u0627\u0631\u0629 \u0644\u0627\u0645\u0639\u0629|Insignia brillante
+Hover Shoes|\u041F\u0430\u0440\u044F\u0449\u0438\u0435 \u0431\u043E\u0442\u0438\u043D\u043A\u0438|\u062D\u0630\u0627\u0621 \u0637\u0627\u0641\u064D|Zapatos flotantes
+Clown Car|\u041A\u043B\u043E\u0443\u043D\u0441\u043A\u0430\u044F \u043C\u0430\u0448\u0438\u043D\u0430|\u0633\u064A\u0627\u0631\u0629 \u0627\u0644\u0645\u0647\u0631\u062C|Coche de payasos
+Moonwalk|\u041B\u0443\u043D\u043D\u0430\u044F \u043F\u043E\u0445\u043E\u0434\u043A\u0430|\u0645\u0634\u064A\u0629 \u0627\u0644\u0642\u0645\u0631|Paso lunar
+Small Fry|\u041C\u0435\u043B\u044E\u0437\u0433\u0430|\u0635\u063A\u064A\u0631 \u0627\u0644\u062D\u062C\u0645|Pececito
+Pocket Rocket|\u041A\u0430\u0440\u043C\u0430\u043D\u043D\u0430\u044F \u0440\u0430\u043A\u0435\u0442\u0430|\u0635\u0627\u0631\u0648\u062E \u0627\u0644\u062C\u064A\u0628|Cohete de bolsillo
+Night Owl|\u041F\u043E\u043B\u0443\u043D\u043E\u0447\u043D\u0438\u043A|\u0628\u0648\u0645\u0629 \u0627\u0644\u0644\u064A\u0644|Ave nocturna
+Glacier Heart|\u041B\u0435\u0434\u043D\u0438\u043A\u043E\u0432\u043E\u0435 \u0441\u0435\u0440\u0434\u0446\u0435|\u0642\u0644\u0628 \u062C\u0644\u064A\u062F\u064A|Coraz\xF3n glaciar
+Hellfire Rounds|\u0410\u0434\u0441\u043A\u043E\u0435 \u043F\u043B\u0430\u043C\u044F|\u0631\u0635\u0627\u0635 \u0627\u0644\u0644\u0647\u0628 \u0627\u0644\u0634\u062F\u064A\u062F|Balas de fuego infernal
+Storm Cell|\u0413\u0440\u043E\u0437\u043E\u0432\u0430\u044F \u0442\u0443\u0447\u0430|\u062E\u0644\u064A\u0629 \u0639\u0627\u0635\u0641\u0629|C\xE9lula de tormenta
+Mirror Ball|\u0417\u0435\u0440\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u0448\u0430\u0440|\u0643\u0631\u0629 \u0627\u0644\u0645\u0631\u0627\u064A\u0627|Bola de espejos
+Clever Bullets|\u0421\u043E\u043E\u0431\u0440\u0430\u0437\u0438\u0442\u0435\u043B\u044C\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0646\u0628\u064A\u0647|Balas astutas
+Heavy Artillery|\u0422\u044F\u0436\u0451\u043B\u0430\u044F \u0430\u0440\u0442\u0438\u043B\u043B\u0435\u0440\u0438\u044F|\u0645\u062F\u0641\u0639\u064A\u0629 \u062B\u0642\u064A\u0644\u0629|Artiller\xEDa pesada
+Branching Rounds|\u0412\u0435\u0442\u0432\u0438\u0441\u0442\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0645\u062A\u0641\u0631\u0639|Balas ramificadas
+Marksman|\u041C\u0435\u0442\u043A\u0438\u0439 \u0441\u0442\u0440\u0435\u043B\u043E\u043A|\u0631\u0627\u0645\u064D \u0645\u0627\u0647\u0631|Tirador
+Double Barrel|\u0414\u0432\u0443\u0441\u0442\u0432\u043E\u043B\u043A\u0430|\u0645\u0627\u0633\u0648\u0631\u0629 \u0645\u0632\u062F\u0648\u062C\u0629|Doble ca\xF1\xF3n
+Ghost Pepper|\u0416\u0433\u0443\u0447\u0438\u0439 \u043F\u0435\u0440\u0435\u0446|\u0641\u0644\u0641\u0644 \u0627\u0644\u0634\u0628\u062D|Chile fantasma
+Orbit Station|\u041E\u0440\u0431\u0438\u0442\u0430\u043B\u044C\u043D\u0430\u044F \u0441\u0442\u0430\u043D\u0446\u0438\u044F|\u0645\u062D\u0637\u0629 \u0645\u062F\u0627\u0631\u064A\u0629|Estaci\xF3n orbital
+Kevlar Suit|\u041A\u0435\u0432\u043B\u0430\u0440\u043E\u0432\u044B\u0439 \u043A\u043E\u0441\u0442\u044E\u043C|\u0628\u062F\u0644\u0629 \u0643\u064A\u0641\u0644\u0627\u0631|Traje de kevlar
+Blood Pact|\u041A\u043B\u044F\u0442\u0432\u0430 \u043D\u0430 \u043A\u0440\u043E\u0432\u0438|\u0639\u0647\u062F \u0627\u0644\u062F\u0645|Pacto de sangre
+Feather Fall|\u041F\u0430\u0434\u0435\u043D\u0438\u0435 \u043F\u0435\u0440\u043E\u043C|\u0633\u0642\u0648\u0637 \u0627\u0644\u0631\u064A\u0634\u0629|Ca\xEDda de pluma
+Meteor Boots|\u0411\u043E\u0442\u0438\u043D\u043A\u0438-\u043C\u0435\u0442\u0435\u043E\u0440\u044B|\u062D\u0630\u0627\u0621 \u0627\u0644\u0646\u064A\u0632\u0643|Botas meteoro
+Flicker Step|\u041C\u0435\u0440\u0446\u0430\u044E\u0449\u0438\u0439 \u0448\u0430\u0433|\u062E\u0637\u0648\u0629 \u0648\u0627\u0645\u0636\u0629|Paso parpadeante
+Twin Turbo|\u0414\u0432\u043E\u0439\u043D\u043E\u0439 \u0442\u0443\u0440\u0431\u043E|\u062A\u064A\u0631\u0628\u0648 \u0645\u0632\u062F\u0648\u062C|Doble turbo
+Finishing Move|\u041F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0439 \u0448\u0442\u0440\u0438\u0445|\u0627\u0644\u0636\u0631\u0628\u0629 \u0627\u0644\u062D\u0627\u0633\u0645\u0629|Toque final
+Saw Blades|\u0414\u0438\u0441\u043A\u043E\u0432\u044B\u0435 \u043F\u0438\u043B\u044B|\u0634\u0641\u0631\u0627\u062A \u0645\u0646\u0634\u0627\u0631|Hojas de sierra
+Sparkler Finale|\u0424\u0438\u043D\u0430\u043B \u0441 \u0431\u0435\u043D\u0433\u0430\u043B\u044C\u0441\u043A\u0438\u043C \u043E\u0433\u043D\u0451\u043C|\u062E\u062A\u0627\u0645 \u0645\u062A\u0644\u0623\u0644\u0626|Final de bengalas
+Supernova Lite|\u0421\u0432\u0435\u0440\u0445\u043D\u043E\u0432\u0430\u044F \u043B\u0430\u0439\u0442|\u0645\u0633\u062A\u0639\u0631 \u0645\u062E\u0641\u0641|Supernova ligera
+Surprise Vest|\u0416\u0438\u043B\u0435\u0442-\u0441\u044E\u0440\u043F\u0440\u0438\u0437|\u0633\u062A\u0631\u0629 \u0627\u0644\u0645\u0641\u0627\u062C\u0623\u0629|Chaleco sorpresa
+Hand Grenade|\u0420\u0443\u0447\u043D\u0430\u044F \u0433\u0440\u0430\u043D\u0430\u0442\u0430|\u0642\u0646\u0628\u0644\u0629 \u064A\u062F\u0648\u064A\u0629|Granada de mano
+Pocket Singularity|\u041A\u0430\u0440\u043C\u0430\u043D\u043D\u0430\u044F \u0441\u0438\u043D\u0433\u0443\u043B\u044F\u0440\u043D\u043E\u0441\u0442\u044C|\u062A\u0641\u0631\u062F \u0627\u0644\u062C\u064A\u0628|Singularidad de bolsillo
+Bunker Down|\u0412 \u0443\u043A\u0440\u044B\u0442\u0438\u0435|\u062A\u062D\u0635\u0651\u0646|A cubierto
+Freerunner|\u0424\u0440\u0438\u0440\u0430\u043D\u043D\u0435\u0440|\u0639\u062F\u0651\u0627\u0621 \u062D\u0631|Corredor libre
+Eagle Dive|\u041F\u0438\u043A\u0435 \u043E\u0440\u043B\u0430|\u0627\u0646\u0642\u0636\u0627\u0636 \u0627\u0644\u0646\u0633\u0631|Picado del \xE1guila
+Final Countdown|\u041F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0439 \u043E\u0442\u0441\u0447\u0451\u0442|\u0627\u0644\u0639\u062F \u0627\u0644\u062A\u0646\u0627\u0632\u0644\u064A \u0627\u0644\u0623\u062E\u064A\u0631|Cuenta atr\xE1s final
+Shock Absorber|\u0410\u043C\u043E\u0440\u0442\u0438\u0437\u0430\u0442\u043E\u0440|\u0645\u0645\u062A\u0635 \u0627\u0644\u0635\u062F\u0645\u0627\u062A|Amortiguador
+Starfish Genes|\u0413\u0435\u043D\u044B \u043C\u043E\u0440\u0441\u043A\u043E\u0439 \u0437\u0432\u0435\u0437\u0434\u044B|\u062C\u064A\u0646\u0627\u062A \u0646\u062C\u0645 \u0627\u0644\u0628\u062D\u0631|Genes de estrella de mar
+Boomerang Pro|\u0411\u0443\u043C\u0435\u0440\u0430\u043D\u0433 \u043F\u0440\u043E|\u0628\u0648\u0645\u064A\u0631\u0627\u0646\u063A \u0627\u062D\u062A\u0631\u0627\u0641\u064A|Bumer\xE1n pro
+Comet Rounds|\u041F\u0443\u043B\u0438-\u043A\u043E\u043C\u0435\u0442\u044B|\u0631\u0635\u0627\u0635 \u0627\u0644\u0645\u0630\u0646\u0628\u0627\u062A|Balas cometa
+Balloon Animals|\u0417\u0432\u0435\u0440\u0438 \u0438\u0437 \u0448\u0430\u0440\u0438\u043A\u043E\u0432|\u062D\u064A\u0648\u0627\u0646\u0627\u062A \u0627\u0644\u0628\u0627\u0644\u0648\u0646|Animales de globo
+Cold Fusion|\u0425\u043E\u043B\u043E\u0434\u043D\u044B\u0439 \u0441\u0438\u043D\u0442\u0435\u0437|\u0627\u0646\u062F\u0645\u0627\u062C \u0628\u0627\u0631\u062F|Fusi\xF3n fr\xEDa
+Inferno Fan|\u041E\u0433\u043D\u0435\u043D\u043D\u044B\u0439 \u0432\u0435\u0435\u0440|\u0645\u0631\u0648\u062D\u0629 \u0627\u0644\u0644\u0647\u0628|Abanico infernal
+Lucky Seven|\u0421\u0447\u0430\u0441\u0442\u043B\u0438\u0432\u0430\u044F \u0441\u0435\u043C\u0451\u0440\u043A\u0430|\u0627\u0644\u0633\u0628\u0639\u0629 \u0627\u0644\u0645\u062D\u0638\u0648\u0638\u0629|Siete de la suerte
+Thick Skull|\u041A\u0440\u0435\u043F\u043A\u0438\u0439 \u043B\u043E\u0431|\u062C\u0645\u062C\u0645\u0629 \u0635\u0644\u0628\u0629|Cabeza dura
+Giant Growth|\u0413\u0438\u0433\u0430\u043D\u0442\u0441\u043A\u0438\u0439 \u0440\u043E\u0441\u0442|\u0646\u0645\u0648 \u0639\u0645\u0644\u0627\u0642|Crecimiento gigante
+Tiny Terror|\u041C\u0430\u043B\u0435\u043D\u044C\u043A\u0438\u0439 \u0443\u0436\u0430\u0441|\u0627\u0644\u0631\u0639\u0628 \u0627\u0644\u0635\u063A\u064A\u0631|Peque\xF1o terror
+Crown Jewel|\u0416\u0435\u043C\u0447\u0443\u0436\u0438\u043D\u0430 \u043A\u043E\u0440\u043E\u043D\u044B|\u062C\u0648\u0647\u0631\u0629 \u0627\u0644\u062A\u0627\u062C|Joya de la corona
+Polar Vortex|\u041F\u043E\u043B\u044F\u0440\u043D\u044B\u0439 \u0432\u0438\u0445\u0440\u044C|\u062F\u0648\u0627\u0645\u0629 \u0642\u0637\u0628\u064A\u0629|V\xF3rtice polar
+Sun Spear|\u041A\u043E\u043F\u044C\u0451 \u0441\u043E\u043B\u043D\u0446\u0430|\u0631\u0645\u062D \u0627\u0644\u0634\u0645\u0633|Lanza solar
+Lightning Storm|\u0413\u0440\u043E\u0437\u0430|\u0639\u0627\u0635\u0641\u0629 \u0628\u0631\u0642|Tormenta el\xE9ctrica
+Clockwork Heart|\u0417\u0430\u0432\u043E\u0434\u043D\u043E\u0435 \u0441\u0435\u0440\u0434\u0446\u0435|\u0642\u0644\u0628 \u0645\u064A\u0643\u0627\u0646\u064A\u0643\u064A|Coraz\xF3n mec\xE1nico
+Hive Mind|\u0420\u0430\u0437\u0443\u043C \u0443\u043B\u044C\u044F|\u0639\u0642\u0644 \u0627\u0644\u062E\u0644\u064A\u0629|Mente colmena
+Rocket Barrage|\u0420\u0430\u043A\u0435\u0442\u043D\u044B\u0439 \u0437\u0430\u043B\u043F|\u0648\u0627\u0628\u0644 \u0635\u0648\u0627\u0631\u064A\u062E|Lluvia de cohetes
+Demolition Shells|\u0421\u043D\u0430\u0440\u044F\u0434\u044B-\u0440\u0430\u0437\u0440\u0443\u0448\u0438\u0442\u0435\u043B\u0438|\u0642\u0630\u0627\u0626\u0641 \u0627\u0644\u0647\u062F\u0645|Proyectiles de demolici\xF3n
+Phantom Sniper|\u0421\u043D\u0430\u0439\u043F\u0435\u0440-\u0444\u0430\u043D\u0442\u043E\u043C|\u0627\u0644\u0642\u0646\u0627\u0635 \u0627\u0644\u0634\u0628\u062D|Francotirador fantasma
+Mirror Shield|\u0417\u0435\u0440\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u0449\u0438\u0442|\u062F\u0631\u0639 \u0627\u0644\u0645\u0631\u0622\u0629|Escudo espejo
+Undying|\u041D\u0435\u0443\u043C\u0438\u0440\u0430\u044E\u0449\u0438\u0439|\u0627\u0644\u0630\u064A \u0644\u0627 \u064A\u064F\u0647\u0632\u0645|Inmortal
+Shrapnel Storm|\u0411\u0443\u0440\u044F \u043E\u0441\u043A\u043E\u043B\u043A\u043E\u0432|\u0639\u0627\u0635\u0641\u0629 \u0634\u0638\u0627\u064A\u0627|Tormenta de metralla
+Skywalker|\u041D\u0435\u0431\u043E\u0445\u043E\u0434|\u0633\u0627\u0626\u0631 \u0627\u0644\u0633\u0645\u0627\u0621|Caminacielos
+Lead Rain|\u0421\u0432\u0438\u043D\u0446\u043E\u0432\u044B\u0439 \u0434\u043E\u0436\u0434\u044C|\u0645\u0637\u0631 \u0627\u0644\u0631\u0635\u0627\u0635|Lluvia de plomo
+Collector|\u041A\u043E\u043B\u043B\u0435\u043A\u0446\u0438\u043E\u043D\u0435\u0440|\u0627\u0644\u062C\u0627\u0645\u0639|Coleccionista
+Blaze of Glory|\u041F\u043B\u0430\u043C\u044F \u0441\u043B\u0430\u0432\u044B|\u0644\u0647\u064A\u0628 \u0627\u0644\u0645\u062C\u062F|Llamarada de gloria
+Armored Truck|\u0411\u0440\u043E\u043D\u0435\u0432\u0438\u043A|\u0634\u0627\u062D\u0646\u0629 \u0645\u0635\u0641\u062D\u0629|Cami\xF3n blindado
+Glitter Bomb|\u0411\u043E\u043C\u0431\u0430 \u0441 \u0431\u043B\u0451\u0441\u0442\u043A\u0430\u043C\u0438|\u0642\u0646\u0628\u0644\u0629 \u0644\u0627\u0645\u0639\u0629|Bomba de purpurina
+Moon Gravity|\u041B\u0443\u043D\u043D\u0430\u044F \u0433\u0440\u0430\u0432\u0438\u0442\u0430\u0446\u0438\u044F|\u062C\u0627\u0630\u0628\u064A\u0629 \u0627\u0644\u0642\u0645\u0631|Gravedad lunar
+Spinning Blades|\u0412\u0440\u0430\u0449\u0430\u044E\u0449\u0438\u0435\u0441\u044F \u043B\u0435\u0437\u0432\u0438\u044F|\u0634\u0641\u0631\u0627\u062A \u062F\u0648\u0627\u0631\u0629|Cuchillas giratorias
+Count Rounds|\u041F\u0443\u043B\u0438 \u0433\u0440\u0430\u0444\u0430|\u0631\u0635\u0627\u0635 \u0627\u0644\u0643\u0648\u0646\u062A|Balas del conde
+Reload Blizzard|\u041C\u0435\u0442\u0435\u043B\u044C \u043F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0438|\u0639\u0627\u0635\u0641\u0629 \u062B\u0644\u062C \u0627\u0644\u062A\u0644\u0642\u064A\u0645|Ventisca de recarga
+Mega Ground Pound|\u041C\u0435\u0433\u0430\u0443\u0434\u0430\u0440 \u043E \u0437\u0435\u043C\u043B\u044E|\u0636\u0631\u0628\u0629 \u0623\u0631\u0636\u064A\u0629 \u0636\u062E\u0645\u0629|Megagolpe al suelo
+Gun Toss Pro|\u041F\u0440\u043E\u0444\u0438 \u0431\u0440\u043E\u0441\u043A\u0430 \u043F\u0443\u0448\u043A\u0438|\u0645\u062D\u062A\u0631\u0641 \u0631\u0645\u064A \u0627\u0644\u0633\u0644\u0627\u062D|Lanzaarmas pro
+Ricochet King|\u041A\u043E\u0440\u043E\u043B\u044C \u0440\u0438\u043A\u043E\u0448\u0435\u0442\u0430|\u0645\u0644\u0643 \u0627\u0644\u0627\u0631\u062A\u062F\u0627\u062F|Rey del rebote
+Deadeye|\u041C\u0451\u0440\u0442\u0432\u0430\u044F \u0442\u043E\u0447\u043D\u043E\u0441\u0442\u044C|\u0639\u064A\u0646 \u0627\u0644\u0642\u0646\u0627\u0635|Ojo certero
+Ice Dragon|\u041B\u0435\u0434\u044F\u043D\u043E\u0439 \u0434\u0440\u0430\u043A\u043E\u043D|\u062A\u0646\u064A\u0646 \u0627\u0644\u062C\u0644\u064A\u062F|Drag\xF3n de hielo
+Sun God|\u041F\u043E\u0432\u0435\u043B\u0438\u0442\u0435\u043B\u044C \u0441\u043E\u043B\u043D\u0446\u0430|\u0633\u064A\u062F \u0627\u0644\u0634\u0645\u0633|Se\xF1or del sol
+Zeus Bolt|\u041C\u043E\u043B\u043D\u0438\u044F \u0417\u0435\u0432\u0441\u0430|\u0635\u0627\u0639\u0642\u0629 \u0632\u064A\u0648\u0633|Rayo de Zeus
+Black Hole Gun|\u041F\u0443\u0448\u043A\u0430 \u0447\u0451\u0440\u043D\u044B\u0445 \u0434\u044B\u0440|\u0633\u0644\u0627\u062D \u0627\u0644\u062B\u0642\u0628 \u0627\u0644\u0623\u0633\u0648\u062F|Arma de agujeros negros
+Hydra King|\u041A\u043E\u0440\u043E\u043B\u044C \u0433\u0438\u0434\u0440|\u0645\u0644\u0643 \u0627\u0644\u0647\u064A\u062F\u0631\u0627|Rey hidra
+Immortal|\u0411\u0435\u0441\u0441\u043C\u0435\u0440\u0442\u043D\u044B\u0439|\u0627\u0644\u062E\u0627\u0644\u062F|Eterno
+Storm of Blades|\u0411\u0443\u0440\u044F \u043A\u043B\u0438\u043D\u043A\u043E\u0432|\u0639\u0627\u0635\u0641\u0629 \u0627\u0644\u0646\u0635\u0627\u0644|Tormenta de hojas
+Golden Gun|\u0417\u043E\u043B\u043E\u0442\u0430\u044F \u043F\u0443\u0448\u043A\u0430|\u0627\u0644\u0633\u0644\u0627\u062D \u0627\u0644\u0630\u0647\u0628\u064A|Arma dorada
+Sky Rocketeer|\u041D\u0435\u0431\u0435\u0441\u043D\u044B\u0439 \u0440\u0430\u043A\u0435\u0442\u0447\u0438\u043A|\u0635\u0627\u0631\u0648\u062E\u064A \u0627\u0644\u0633\u0645\u0627\u0621|Cohetero celeste
+Bullet Tornado|\u0422\u043E\u0440\u043D\u0430\u0434\u043E \u043F\u0443\u043B\u044C|\u0625\u0639\u0635\u0627\u0631 \u0627\u0644\u0631\u0635\u0627\u0635|Tornado de balas
+Phantom King|\u041A\u043E\u0440\u043E\u043B\u044C \u0444\u0430\u043D\u0442\u043E\u043C\u043E\u0432|\u0645\u0644\u0643 \u0627\u0644\u0623\u0634\u0628\u0627\u062D|Rey fantasma
+Lucky Dragon|\u0414\u0440\u0430\u043A\u043E\u043D \u0443\u0434\u0430\u0447\u0438|\u062A\u0646\u064A\u0646 \u0627\u0644\u062D\u0638|Drag\xF3n de la suerte
+Titan|\u0422\u0438\u0442\u0430\u043D|\u062A\u064A\u062A\u0627\u0646|Tit\xE1n
+Elemental Overlord|\u0412\u043B\u0430\u0434\u044B\u043A\u0430 \u0441\u0442\u0438\u0445\u0438\u0439|\u0633\u064A\u062F \u0627\u0644\u0639\u0646\u0627\u0635\u0631|Se\xF1or de los elementos
+Bullet Universe|\u0412\u0441\u0435\u043B\u0435\u043D\u043D\u0430\u044F \u043F\u0443\u043B\u044C|\u0643\u0648\u0646 \u0627\u0644\u0631\u0635\u0627\u0635|Universo de balas
+God Mode|\u0420\u0435\u0436\u0438\u043C \u0447\u0435\u043C\u043F\u0438\u043E\u043D\u0430|\u0648\u0636\u0639 \u0627\u0644\u0628\u0637\u0644 \u0627\u0644\u062E\u0627\u0631\u0642|Modo supremo
+Apocalypse|\u0410\u043F\u043E\u043A\u0430\u043B\u0438\u043F\u0441\u0438\u0441|\u0646\u0647\u0627\u064A\u0629 \u0627\u0644\u0639\u0627\u0644\u0645|Apocalipsis
+Time Lord|\u041F\u043E\u0432\u0435\u043B\u0438\u0442\u0435\u043B\u044C \u0432\u0440\u0435\u043C\u0435\u043D\u0438|\u0633\u064A\u062F \u0627\u0644\u0632\u0645\u0646|Se\xF1or del tiempo
+Omega Sniper|\u0421\u043D\u0430\u0439\u043F\u0435\u0440 \u041E\u043C\u0435\u0433\u0430|\u0642\u0646\u0627\u0635 \u0623\u0648\u0645\u064A\u063A\u0627|Francotirador omega
+Infinite Jumps|\u0411\u0435\u0441\u043A\u043E\u043D\u0435\u0447\u043D\u044B\u0435 \u043F\u0440\u044B\u0436\u043A\u0438|\u0642\u0641\u0632\u0627\u062A \u0644\u0627 \u0646\u0647\u0627\u0626\u064A\u0629|Saltos infinitos
+Polished Casing|\u041E\u0442\u043F\u043E\u043B\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u0430\u044F \u0433\u0438\u043B\u044C\u0437\u0430|\u063A\u0644\u0627\u0641 \u0645\u0635\u0642\u0648\u0644|Casquillo pulido
+Oiled Spring|\u0421\u043C\u0430\u0437\u0430\u043D\u043D\u0430\u044F \u043F\u0440\u0443\u0436\u0438\u043D\u0430|\u0646\u0627\u0628\u0636 \u0645\u0632\u064A\u062A|Muelle engrasado
+Spare Shells|\u0417\u0430\u043F\u0430\u0441\u043D\u044B\u0435 \u043F\u0430\u0442\u0440\u043E\u043D\u044B|\u0637\u0644\u0642\u0627\u062A \u0627\u062D\u062A\u064A\u0627\u0637\u064A\u0629|Cartuchos de repuesto
+Comfy Socks|\u0423\u0434\u043E\u0431\u043D\u044B\u0435 \u043D\u043E\u0441\u043A\u0438|\u062C\u0648\u0627\u0631\u0628 \u0645\u0631\u064A\u062D\u0629|Calcetines c\xF3modos
+Trail Mix|\u041E\u0440\u0435\u0448\u043A\u0438 \u0432 \u0434\u043E\u0440\u043E\u0433\u0443|\u0645\u0643\u0633\u0631\u0627\u062A \u0627\u0644\u0631\u062D\u0644\u0627\u062A|Mezcla de frutos secos
+Chicken Soup|\u041A\u0443\u0440\u0438\u043D\u044B\u0439 \u0441\u0443\u043F|\u062D\u0633\u0627\u0621 \u062F\u062C\u0627\u062C|Sopa de pollo
+Paper Armor|\u0411\u0443\u043C\u0430\u0436\u043D\u0430\u044F \u0431\u0440\u043E\u043D\u044F|\u062F\u0631\u0639 \u0648\u0631\u0642\u064A|Armadura de papel
+Squinting|\u041F\u0440\u0438\u0449\u0443\u0440|\u062A\u0636\u064A\u064A\u0642 \u0627\u0644\u0639\u064A\u0646\u064A\u0646|Ojos entrecerrados
+Four-Leaf Sock|\u041D\u043E\u0441\u043E\u043A \u0441 \u043A\u043B\u0435\u0432\u0435\u0440\u043E\u043C|\u062C\u0648\u0631\u0628 \u0627\u0644\u0628\u0631\u0633\u064A\u0645|Calcet\xEDn de tr\xE9bol
+Hot Sauce Packet|\u041F\u0430\u043A\u0435\u0442\u0438\u043A \u043E\u0441\u0442\u0440\u043E\u0433\u043E \u0441\u043E\u0443\u0441\u0430|\u0643\u064A\u0633 \u0635\u0644\u0635\u0629 \u062D\u0627\u0631\u0629|Sobre de picante
+Slushie Rounds|\u041B\u0435\u0434\u044F\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0645\u062B\u0644\u062C|Balas de granizado
+Rubber Tips|\u0420\u0435\u0437\u0438\u043D\u043E\u0432\u044B\u0435 \u043D\u0430\u043A\u043E\u043D\u0435\u0447\u043D\u0438\u043A\u0438|\u0631\u0624\u0648\u0633 \u0645\u0637\u0627\u0637\u064A\u0629|Puntas de goma
+Longer Strap|\u0414\u043B\u0438\u043D\u043D\u044B\u0439 \u0440\u0435\u043C\u0435\u043D\u044C|\u062D\u0632\u0627\u0645 \u0623\u0637\u0648\u0644|Correa m\xE1s larga
+Stretch Routine|\u0420\u0430\u0441\u0442\u044F\u0436\u043A\u0430|\u062A\u0645\u0627\u0631\u064A\u0646 \u0627\u0644\u0625\u0637\u0627\u0644\u0629|Estiramientos
+Second Wind Gum|\u0416\u0432\u0430\u0447\u043A\u0430 \u0432\u0442\u043E\u0440\u043E\u0433\u043E \u0434\u044B\u0445\u0430\u043D\u0438\u044F|\u0639\u0644\u0643\u0629 \u0627\u0644\u0646\u0641\u0633 \u0627\u0644\u062B\u0627\u0646\u064A|Chicle de segundo aliento
+Hockey Gear|\u0425\u043E\u043A\u043A\u0435\u0439\u043D\u0430\u044F \u0444\u043E\u0440\u043C\u0430|\u0639\u062A\u0627\u062F \u0627\u0644\u0647\u0648\u0643\u064A|Equipo de hockey
+Sharp Elbows|\u041E\u0441\u0442\u0440\u044B\u0435 \u043B\u043E\u043A\u0442\u0438|\u0623\u0643\u0648\u0627\u0639 \u062D\u0627\u062F\u0629|Codos afilados
+Victory Snack|\u041F\u043E\u0431\u0435\u0434\u043D\u044B\u0439 \u043F\u0435\u0440\u0435\u043A\u0443\u0441|\u0648\u062C\u0628\u0629 \u0627\u0644\u0646\u0635\u0631|Bocado de victoria
+Bigger Pockets|\u0411\u043E\u043B\u044C\u0448\u0438\u0435 \u043A\u0430\u0440\u043C\u0430\u043D\u044B|\u062C\u064A\u0648\u0628 \u0623\u0643\u0628\u0631|Bolsillos grandes
+Sneaker Grip|\u0426\u0435\u043F\u043A\u0438\u0435 \u043A\u0435\u0434\u044B|\u0642\u0628\u0636\u0629 \u0627\u0644\u062D\u0630\u0627\u0621|Suela con agarre
+Morning Coffee|\u0423\u0442\u0440\u0435\u043D\u043D\u0438\u0439 \u043A\u043E\u0444\u0435|\u0642\u0647\u0648\u0629 \u0627\u0644\u0635\u0628\u0627\u062D|Caf\xE9 de la ma\xF1ana
+Tin Foil|\u0424\u043E\u043B\u044C\u0433\u0430|\u0648\u0631\u0642 \u0642\u0635\u062F\u064A\u0631|Papel de aluminio
+Gravel Rounds|\u0413\u0440\u0430\u0432\u0438\u0439\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u062D\u0635\u0628\u0627\u0621|Balas de grava
+Whistle Rounds|\u0421\u0432\u0438\u0441\u0442\u044F\u0449\u0438\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0635\u0627\u0641\u0631|Balas silbantes
+Brave Face|\u0425\u0440\u0430\u0431\u0440\u043E\u0435 \u043B\u0438\u0446\u043E|\u0648\u062C\u0647 \u0634\u062C\u0627\u0639|Cara valiente
+Track Star|\u0417\u0432\u0435\u0437\u0434\u0430 \u0441\u0442\u0430\u0434\u0438\u043E\u043D\u0430|\u0646\u062C\u0645 \u0627\u0644\u0645\u0636\u0645\u0627\u0631|Estrella de la pista
+Hop Shot|\u0412\u044B\u0441\u0442\u0440\u0435\u043B \u0432 \u043F\u0440\u044B\u0436\u043A\u0435|\u0637\u0644\u0642\u0629 \u0627\u0644\u0642\u0641\u0632|Tiro saltar\xEDn
+Tiny Leech|\u041A\u0440\u043E\u0448\u0435\u0447\u043D\u0430\u044F \u043F\u0438\u044F\u0432\u043A\u0430|\u0639\u0644\u0642\u0629 \u0635\u063A\u064A\u0631\u0629|Sanguijuelita
+Cheap Sights|\u0414\u0435\u0448\u0451\u0432\u044B\u0439 \u043F\u0440\u0438\u0446\u0435\u043B|\u0645\u0647\u062F\u0627\u0641 \u0631\u062E\u064A\u0635|Mira barata
+Warm-Up Lap|\u0420\u0430\u0437\u043C\u0438\u043D\u043E\u0447\u043D\u044B\u0439 \u043A\u0440\u0443\u0433|\u0644\u0641\u0629 \u0625\u062D\u0645\u0627\u0621|Vuelta de calentamiento
+Tungsten Tips|\u0412\u043E\u043B\u044C\u0444\u0440\u0430\u043C\u043E\u0432\u044B\u0435 \u043D\u0430\u043A\u043E\u043D\u0435\u0447\u043D\u0438\u043A\u0438|\u0631\u0624\u0648\u0633 \u062A\u0646\u063A\u0633\u062A\u0646|Puntas de tungsteno
+Turbo Trigger|\u0422\u0443\u0440\u0431\u043E\u043A\u0443\u0440\u043E\u043A|\u0632\u0646\u0627\u062F \u0627\u0644\u062A\u064A\u0631\u0628\u0648|Gatillo turbo
+Twin Barrels|\u0421\u043F\u0430\u0440\u0435\u043D\u043D\u044B\u0435 \u0441\u0442\u0432\u043E\u043B\u044B|\u0645\u0627\u0633\u0648\u0631\u062A\u0627\u0646 \u062A\u0648\u0623\u0645|Ca\xF1ones gemelos
+Padded Hoodie|\u0423\u0442\u0435\u043F\u043B\u0451\u043D\u043D\u0430\u044F \u0445\u0443\u0434\u0438|\u0647\u0648\u062F\u064A \u0645\u0628\u0637\u0646|Sudadera acolchada
+Healing Hum|\u041B\u0435\u0447\u0435\u0431\u043D\u044B\u0439 \u043D\u0430\u043F\u0435\u0432|\u0647\u0645\u0647\u0645\u0629 \u0627\u0644\u0634\u0641\u0627\u0621|Tarareo curativo
+Mosquito Rounds|\u041F\u0443\u043B\u0438-\u043A\u043E\u043C\u0430\u0440\u044B|\u0631\u0635\u0627\u0635 \u0627\u0644\u0628\u0639\u0648\u0636|Balas mosquito
+Arcade Rounds|\u0410\u0440\u043A\u0430\u0434\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u0623\u0631\u0643\u064A\u062F|Balas de recreativa
+Curveball|\u041A\u0440\u0443\u0447\u0451\u043D\u044B\u0439 \u043C\u044F\u0447|\u0643\u0631\u0629 \u0645\u0646\u062D\u0646\u064A\u0629|Bola curva
+Pop Rocks|\u0412\u0437\u0440\u044B\u0432\u043D\u0430\u044F \u043A\u0430\u0440\u0430\u043C\u0435\u043B\u044C|\u062D\u0644\u0648\u0649 \u0645\u0641\u0631\u0642\u0639\u0629|Peta zetas
+Fork Rounds|\u0420\u0430\u0437\u0434\u0432\u043E\u0435\u043D\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0645\u062A\u0634\u0639\u0628|Balas bifurcadas
+Static Rounds|\u0421\u0442\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0633\u0627\u0643\u0646 \u0627\u0644\u0634\u062D\u0646\u0629|Balas est\xE1ticas
+Chili Rounds|\u041F\u0443\u043B\u0438 \u0447\u0438\u043B\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u0641\u0644\u0641\u0644|Balas de chile
+Frost Rounds|\u041C\u043E\u0440\u043E\u0437\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u0635\u0642\u064A\u0639|Balas de escarcha
+Owl Vision|\u0421\u043E\u0432\u0438\u043D\u043E\u0435 \u0437\u0440\u0435\u043D\u0438\u0435|\u0646\u0638\u0631 \u0627\u0644\u0628\u0648\u0645\u0629|Visi\xF3n de b\xFAho
+Trampoline Shoes|\u0411\u043E\u0442\u0438\u043D\u043A\u0438-\u0431\u0430\u0442\u0443\u0442\u044B|\u062D\u0630\u0627\u0621 \u0627\u0644\u062A\u0631\u0627\u0645\u0628\u0648\u0644\u064A\u0646|Zapatos trampol\xEDn
+Dash Pad|\u041F\u043B\u0438\u0442\u043A\u0430 \u0440\u044B\u0432\u043A\u0430|\u0645\u0646\u0635\u0629 \u0627\u0644\u0627\u0646\u062F\u0641\u0627\u0639|Plataforma de impulso
+Spare Gun|\u0417\u0430\u043F\u0430\u0441\u043D\u0430\u044F \u043F\u0443\u0448\u043A\u0430|\u0633\u0644\u0627\u062D \u0627\u062D\u062A\u064A\u0627\u0637\u064A|Arma de repuesto
+Cactus Hug|\u041E\u0431\u044A\u044F\u0442\u0438\u044F \u043A\u0430\u043A\u0442\u0443\u0441\u0430|\u0639\u0646\u0627\u0642 \u0627\u0644\u0635\u0628\u0627\u0631|Abrazo de cactus
+Pocket Moon|\u041A\u0430\u0440\u043C\u0430\u043D\u043D\u0430\u044F \u043B\u0443\u043D\u0430|\u0642\u0645\u0631 \u0627\u0644\u062C\u064A\u0628|Luna de bolsillo
+Paper Plane|\u0411\u0443\u043C\u0430\u0436\u043D\u044B\u0439 \u0441\u0430\u043C\u043E\u043B\u0451\u0442\u0438\u043A|\u0637\u0627\u0626\u0631\u0629 \u0648\u0631\u0642|Avi\xF3n de papel
+Adrenaline Shot|\u0417\u0430\u0440\u044F\u0434 \u0430\u0434\u0440\u0435\u043D\u0430\u043B\u0438\u043D\u0430|\u062C\u0631\u0639\u0629 \u0623\u062F\u0631\u064A\u0646\u0627\u0644\u064A\u0646|Chute de adrenalina
+Rage Juice|\u0421\u043E\u043A \u044F\u0440\u043E\u0441\u0442\u0438|\u0639\u0635\u064A\u0631 \u0627\u0644\u063A\u0636\u0628|Zumo de furia
+Slugger|\u0422\u044F\u0436\u0451\u043B\u044B\u0439 \u0443\u0434\u0430\u0440|\u0627\u0644\u0636\u0627\u0631\u0628 \u0627\u0644\u0642\u0648\u064A|Bateador
+Nimble Fingers|\u041F\u0440\u043E\u0432\u043E\u0440\u043D\u044B\u0435 \u043F\u0430\u043B\u044C\u0446\u044B|\u0623\u0635\u0627\u0628\u0639 \u0631\u0634\u064A\u0642\u0629|Dedos \xE1giles
+Trick Ammo|\u041F\u0430\u0442\u0440\u043E\u043D\u044B \u0441 \u0444\u043E\u043A\u0443\u0441\u043E\u043C|\u0630\u062E\u064A\u0631\u0629 \u0627\u0644\u062E\u062F\u0639\u0629|Munici\xF3n con truco
+Return Policy|\u041F\u0440\u0430\u0432\u0438\u043B\u0430 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430|\u0633\u064A\u0627\u0633\u0629 \u0627\u0644\u0625\u0631\u062C\u0627\u0639|Pol\xEDtica de devoluci\xF3n
+Little Big Guy|\u041C\u0430\u043B\u0435\u043D\u044C\u043A\u0438\u0439 \u0437\u0434\u043E\u0440\u043E\u0432\u044F\u043A|\u0627\u0644\u0635\u063A\u064A\u0631 \u0627\u0644\u0643\u0628\u064A\u0631|Peque\xF1o grandull\xF3n
+Armor-Piercing Core|\u0411\u0440\u043E\u043D\u0435\u0431\u043E\u0439\u043D\u044B\u0439 \u0441\u0435\u0440\u0434\u0435\u0447\u043D\u0438\u043A|\u0646\u0648\u0627\u0629 \u062E\u0627\u0631\u0642\u0629 \u0644\u0644\u062F\u0631\u0648\u0639|N\xFAcleo perforante
+Gatling Spin|\u0420\u0430\u0441\u043A\u0440\u0443\u0442\u043A\u0430 \u0433\u0430\u0442\u043B\u0438\u043D\u0433\u0430|\u062F\u0648\u0631\u0627\u0646 \u063A\u0627\u062A\u0644\u064A\u0646\u063A|Giro Gatling
+Buckshot Buddy|\u0414\u0440\u0443\u0433-\u043A\u0430\u0440\u0442\u0435\u0447\u044C|\u0635\u062F\u064A\u0642 \u0627\u0644\u062E\u0631\u0637\u0648\u0634|Amigo perdig\xF3n
+Riot Plate|\u0411\u0440\u043E\u043D\u0435\u043F\u043B\u0430\u0441\u0442\u0438\u043D\u0430|\u0635\u0641\u064A\u062D\u0629 \u0648\u0627\u0642\u064A\u0629|Placa antidisturbios
+Troll Sweat|\u041F\u043E\u0442 \u0442\u0440\u043E\u043B\u043B\u044F|\u0639\u0631\u0642 \u0627\u0644\u062A\u0631\u0648\u0644|Sudor de trol
+Bloodhound Rounds|\u041F\u0443\u043B\u0438-\u0438\u0449\u0435\u0439\u043A\u0438|\u0631\u0635\u0627\u0635 \u0643\u0644\u0628 \u0627\u0644\u0635\u064A\u062F|Balas sabueso
+Firecracker Rounds|\u041F\u0443\u043B\u0438-\u043F\u0435\u0442\u0430\u0440\u0434\u044B|\u0631\u0635\u0627\u0635 \u0627\u0644\u0645\u0641\u0631\u0642\u0639\u0627\u062A|Balas petardo
+Static Cling|\u041F\u0440\u0438\u043B\u0438\u043F\u0448\u0430\u044F \u0441\u0442\u0430\u0442\u0438\u043A\u0430|\u0627\u0644\u062A\u0635\u0627\u0642 \u0633\u0627\u0643\u0646|Electricidad pegajosa
+Inferno Tips|\u041F\u044B\u043B\u0430\u044E\u0449\u0438\u0435 \u043D\u0430\u043A\u043E\u043D\u0435\u0447\u043D\u0438\u043A\u0438|\u0631\u0624\u0648\u0633 \u0645\u0644\u062A\u0647\u0628\u0629|Puntas ardientes
+Deep Freeze Tips|\u041D\u0430\u043A\u043E\u043D\u0435\u0447\u043D\u0438\u043A\u0438 \u0433\u043B\u0443\u0431\u043E\u043A\u043E\u0439 \u0437\u0430\u043C\u043E\u0440\u043E\u0437\u043A\u0438|\u0631\u0624\u0648\u0633 \u0627\u0644\u062A\u062C\u0645\u064A\u062F \u0627\u0644\u0639\u0645\u064A\u0642|Puntas de congelador
+Hydra Shells|\u0421\u043D\u0430\u0440\u044F\u0434\u044B \u0433\u0438\u0434\u0440\u044B|\u0642\u0630\u0627\u0626\u0641 \u0627\u0644\u0647\u064A\u062F\u0631\u0627|Cartuchos hidra
+Glue Grenades|\u041A\u043B\u0435\u0435\u0432\u044B\u0435 \u0433\u0440\u0430\u043D\u0430\u0442\u044B|\u0642\u0646\u0627\u0628\u0644 \u063A\u0631\u0627\u0621|Granadas de pegamento
+Twin Moons|\u0414\u0432\u0435 \u043B\u0443\u043D\u044B|\u0627\u0644\u0642\u0645\u0631\u0627\u0646 \u0627\u0644\u062A\u0648\u0623\u0645|Lunas gemelas
+Sky Stroller|\u041D\u0435\u0431\u0435\u0441\u043D\u0430\u044F \u043F\u0440\u043E\u0433\u0443\u043B\u043A\u0430|\u0645\u062A\u0646\u0632\u0647 \u0627\u0644\u0633\u0645\u0627\u0621|Paseante celeste
+Belly Flop|\u041F\u043B\u044E\u0445 \u0436\u0438\u0432\u043E\u0442\u043E\u043C|\u0633\u0642\u0637\u0629 \u0627\u0644\u0628\u0637\u0646|Planchazo
+Spiked Shell|\u0428\u0438\u043F\u0430\u0441\u0442\u044B\u0439 \u043F\u0430\u043D\u0446\u0438\u0440\u044C|\u0635\u062F\u0641\u0629 \u0634\u0627\u0626\u0643\u0629|Caparaz\xF3n con p\xFAas
+Payday|\u0414\u0435\u043D\u044C \u0437\u0430\u0440\u043F\u043B\u0430\u0442\u044B|\u064A\u0648\u0645 \u0627\u0644\u0631\u0627\u062A\u0628|D\xEDa de paga
+Finishing Style|\u041A\u0440\u0430\u0441\u0438\u0432\u044B\u0439 \u0444\u0438\u043D\u0430\u043B|\u0646\u0647\u0627\u064A\u0629 \u0628\u0623\u0633\u0644\u0648\u0628|Final con estilo
+Rocket Rounds|\u0420\u0430\u043A\u0435\u0442\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0635\u0627\u0631\u0648\u062E\u064A|Balas cohete
+Snowball Rounds|\u041F\u0443\u043B\u0438-\u0441\u043D\u0435\u0436\u043A\u0438|\u0631\u0635\u0627\u0635 \u0643\u0631\u0627\u062A \u0627\u0644\u062B\u0644\u062C|Balas de nieve
+Hand Howitzer|\u0420\u0443\u0447\u043D\u0430\u044F \u0433\u0430\u0443\u0431\u0438\u0446\u0430|\u0647\u0627\u0648\u062A\u0632\u0631 \u064A\u062F\u0648\u064A|Ob\xFAs de mano
+Bullet Fountain|\u0424\u043E\u043D\u0442\u0430\u043D \u043F\u0443\u043B\u044C|\u0646\u0627\u0641\u0648\u0631\u0629 \u0631\u0635\u0627\u0635|Fuente de balas
+Fortress Body|\u0422\u0435\u043B\u043E-\u043A\u0440\u0435\u043F\u043E\u0441\u0442\u044C|\u062C\u0633\u062F \u0627\u0644\u062D\u0635\u0646|Cuerpo fortaleza
+Vampire Lord Rounds|\u041F\u0443\u043B\u0438 \u043B\u043E\u0440\u0434\u0430 \u0432\u0430\u043C\u043F\u0438\u0440\u043E\u0432|\u0631\u0635\u0627\u0635 \u0633\u064A\u062F \u0645\u0635\u0627\u0635\u064A \u0627\u0644\u062F\u0645\u0627\u0621|Balas del se\xF1or vampiro
+Storm Caller|\u041F\u0440\u0438\u0437\u044B\u0432\u0430\u0442\u0435\u043B\u044C \u0431\u0443\u0440\u0438|\u0645\u0633\u062A\u062F\u0639\u064A \u0627\u0644\u0639\u0627\u0635\u0641\u0629|Invocatormentas
+Mini Black Holes|\u041C\u0438\u043D\u0438-\u0447\u0451\u0440\u043D\u044B\u0435 \u0434\u044B\u0440\u044B|\u062B\u0642\u0648\u0628 \u0633\u0648\u062F\u0627\u0621 \u0635\u063A\u064A\u0631\u0629|Miniagujeros negros
+Carpet Bomber|\u0411\u043E\u043C\u0431\u0430\u0440\u0434\u0438\u0440\u043E\u0432\u0449\u0438\u043A|\u0642\u0627\u0630\u0641\u0629 \u0627\u0644\u0642\u0646\u0627\u0628\u0644|Bombardero
+Orbit Ring|\u041E\u0440\u0431\u0438\u0442\u0430\u043B\u044C\u043D\u043E\u0435 \u043A\u043E\u043B\u044C\u0446\u043E|\u062D\u0644\u0642\u0629 \u0627\u0644\u0645\u062F\u0627\u0631|Anillo orbital
+Ashen Wings|\u041F\u0435\u043F\u0435\u043B\u044C\u043D\u044B\u0435 \u043A\u0440\u044B\u043B\u044C\u044F|\u0623\u062C\u0646\u062D\u0629 \u0627\u0644\u0631\u0645\u0627\u062F|Alas de ceniza
+Ninja Kit|\u041D\u0430\u0431\u043E\u0440 \u043D\u0438\u043D\u0434\u0437\u044F|\u0639\u062F\u0629 \u0627\u0644\u0646\u064A\u0646\u062C\u0627|Kit ninja
+Kill Ring|\u041A\u043E\u043B\u044C\u0446\u043E \u043F\u043E\u0431\u0435\u0434\u044B|\u062D\u0644\u0642\u0629 \u0627\u0644\u0625\u0642\u0635\u0627\u0621|Anillo de victoria
+Thunder Thighs|\u0413\u0440\u043E\u043C\u043E\u0432\u044B\u0435 \u043D\u043E\u0433\u0438|\u0633\u0627\u0642\u0627 \u0627\u0644\u0631\u0639\u062F|Piernas de trueno
+Gilded Blaster|\u041F\u043E\u0437\u043E\u043B\u043E\u0447\u0435\u043D\u043D\u044B\u0439 \u0431\u043B\u0430\u0441\u0442\u0435\u0440|\u0628\u0644\u0627\u0633\u062A\u0631 \u0645\u0630\u0647\u0628|Bl\xE1ster dorado
+Lead Firehose|\u0421\u0432\u0438\u043D\u0446\u043E\u0432\u044B\u0439 \u0431\u0440\u0430\u043D\u0434\u0441\u043F\u043E\u0439\u0442|\u062E\u0631\u0637\u0648\u0645 \u0627\u0644\u0631\u0635\u0627\u0635 \u0627\u0644\u0643\u0628\u064A\u0631|Manguera de plomo
+Titan Frame|\u0422\u0435\u043B\u043E \u0442\u0438\u0442\u0430\u043D\u0430|\u0647\u064A\u0643\u0644 \u0627\u0644\u062A\u064A\u062A\u0627\u0646|Cuerpo de tit\xE1n
+Big Think|\u0411\u043E\u043B\u044C\u0448\u0430\u044F \u043C\u044B\u0441\u043B\u044C|\u062A\u0641\u0643\u064A\u0631 \u0639\u0645\u064A\u0642|Gran idea
+Falling Stars|\u041F\u0430\u0434\u0430\u044E\u0449\u0438\u0435 \u0437\u0432\u0451\u0437\u0434\u044B|\u0646\u062C\u0648\u0645 \u0645\u062A\u0633\u0627\u0642\u0637\u0629|Estrellas fugaces
+Swarm Queen|\u041A\u043E\u0440\u043E\u043B\u0435\u0432\u0430 \u0440\u043E\u044F|\u0645\u0644\u0643\u0629 \u0627\u0644\u0633\u0631\u0628|Reina del enjambre
+Refuses To Die|\u041E\u0442\u043A\u0430\u0437\u044B\u0432\u0430\u0435\u0442\u0441\u044F \u0441\u0434\u0430\u0432\u0430\u0442\u044C\u0441\u044F|\u064A\u0631\u0641\u0636 \u0627\u0644\u0627\u0633\u062A\u0633\u0644\u0627\u0645|Se niega a caer
+Reality Bender|\u0418\u0441\u043A\u0430\u0436\u0430\u044E\u0449\u0438\u0439 \u0440\u0435\u0430\u043B\u044C\u043D\u043E\u0441\u0442\u044C|\u0645\u062D\u0631\u0641 \u0627\u0644\u0648\u0627\u0642\u0639|Doblarrealidad
+Apocalypse Gun|\u041F\u0443\u0448\u043A\u0430 \u0430\u043F\u043E\u043A\u0430\u043B\u0438\u043F\u0441\u0438\u0441\u0430|\u0633\u0644\u0627\u062D \u0646\u0647\u0627\u064A\u0629 \u0627\u0644\u0639\u0627\u0644\u0645|Arma del apocalipsis
+Cosmic Giant|\u041A\u043E\u0441\u043C\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u0432\u0435\u043B\u0438\u043A\u0430\u043D|\u0639\u0645\u0644\u0627\u0642 \u0643\u0648\u0646\u064A|Gigante c\xF3smico
+Lord of Lightning|\u0412\u043B\u0430\u0441\u0442\u0435\u043B\u0438\u043D \u043C\u043E\u043B\u043D\u0438\u0439|\u0633\u064A\u062F \u0627\u0644\u0628\u0631\u0642|Se\xF1or del rayo
+Buffed Barrel|\u041E\u0442\u0448\u043B\u0438\u0444\u043E\u0432\u0430\u043D\u043D\u044B\u0439 \u0441\u0442\u0432\u043E\u043B|\u0645\u0627\u0633\u0648\u0631\u0629 \u0645\u0644\u0645\u0651\u0639\u0629|Ca\xF1\xF3n lustrado
+Clicky Trigger|\u0429\u0451\u043B\u043A\u0430\u044E\u0449\u0438\u0439 \u043A\u0443\u0440\u043E\u043A|\u0632\u0646\u0627\u062F \u0646\u0642\u0651\u0627\u0631|Gatillo clic
+Extra Pouch|\u0414\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C\u043D\u044B\u0439 \u043F\u043E\u0434\u0441\u0443\u043C\u043E\u043A|\u062C\u0631\u0627\u0628 \u0625\u0636\u0627\u0641\u064A|Bolsa extra
+Jogging Shoes|\u041A\u0440\u043E\u0441\u0441\u043E\u0432\u043A\u0438 \u0434\u043B\u044F \u0431\u0435\u0433\u0430|\u062D\u0630\u0627\u0621 \u0627\u0644\u0647\u0631\u0648\u0644\u0629|Zapatillas de trote
+Hearty Breakfast|\u0421\u044B\u0442\u043D\u044B\u0439 \u0437\u0430\u0432\u0442\u0440\u0430\u043A|\u0641\u0637\u0648\u0631 \u0645\u0634\u0628\u0639|Desayuno completo
+Mint Leaves|\u041B\u0438\u0441\u0442\u044C\u044F \u043C\u044F\u0442\u044B|\u0623\u0648\u0631\u0627\u0642 \u0646\u0639\u0646\u0627\u0639|Hojas de menta
+Bike Helmet|\u0412\u0435\u043B\u043E\u0448\u043B\u0435\u043C|\u062E\u0648\u0630\u0629 \u062F\u0631\u0627\u062C\u0629|Casco de bici
+Calm Breathing|\u0421\u043F\u043E\u043A\u043E\u0439\u043D\u043E\u0435 \u0434\u044B\u0445\u0430\u043D\u0438\u0435|\u062A\u0646\u0641\u0633 \u0647\u0627\u062F\u0626|Respiraci\xF3n tranquila
+Rabbit Foot|\u041A\u0440\u043E\u043B\u0438\u0447\u044C\u044F \u043B\u0430\u043F\u043A\u0430|\u0642\u062F\u0645 \u0627\u0644\u0623\u0631\u0646\u0628|Pata de conejo
+Pepper Flakes|\u0425\u043B\u043E\u043F\u044C\u044F \u043F\u0435\u0440\u0446\u0430|\u0631\u0642\u0627\u0626\u0642 \u0641\u0644\u0641\u0644|Copos de guindilla
+Cold Shoulder|\u0425\u043E\u043B\u043E\u0434\u043D\u044B\u0439 \u043F\u0440\u0438\u0451\u043C|\u0645\u0639\u0627\u0645\u0644\u0629 \u0628\u0627\u0631\u062F\u0629|Trato fr\xEDo
+Superball|\u041F\u043E\u043F\u0440\u044B\u0433\u0443\u043D\u0447\u0438\u043A|\u0643\u0631\u0629 \u062E\u0627\u0631\u0642\u0629|Superpelota
+Skipping Rope|\u0421\u043A\u0430\u043A\u0430\u043B\u043A\u0430|\u062D\u0628\u0644 \u0627\u0644\u0642\u0641\u0632|Comba
+Fizzy Pop|\u0413\u0430\u0437\u0438\u0440\u043E\u0432\u043A\u0430|\u0645\u0634\u0631\u0648\u0628 \u063A\u0627\u0632\u064A|Refresco
+Prickly Jacket|\u041A\u043E\u043B\u044E\u0447\u0430\u044F \u043A\u0443\u0440\u0442\u043A\u0430|\u0633\u062A\u0631\u0629 \u0634\u0627\u0626\u0643\u0629|Chaqueta espinosa
+Halftime Orange|\u0410\u043F\u0435\u043B\u044C\u0441\u0438\u043D \u0432 \u043F\u0435\u0440\u0435\u0440\u044B\u0432\u0435|\u0628\u0631\u062A\u0642\u0627\u0644\u0629 \u0627\u0644\u0627\u0633\u062A\u0631\u0627\u062D\u0629|Naranja del descanso
+Fast Fingers|\u0411\u044B\u0441\u0442\u0440\u044B\u0435 \u043F\u0430\u043B\u044C\u0446\u044B|\u0623\u0635\u0627\u0628\u0639 \u0633\u0631\u064A\u0639\u0629|Dedos veloces
+Marble Rounds|\u041F\u0443\u043B\u0438-\u0448\u0430\u0440\u0438\u043A\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u0643\u0631\u0627\u062A \u0627\u0644\u0632\u062C\u0627\u062C\u064A\u0629|Balas canica
+Zippy Rounds|\u042E\u0440\u043A\u0438\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u062E\u0627\u0637\u0641|Balas ligeras
+Patience|\u0422\u0435\u0440\u043F\u0435\u043D\u0438\u0435|\u0627\u0644\u0635\u0628\u0631|Paciencia
+Hustle|\u041D\u0430\u043F\u043E\u0440|\u0647\u0645\u0651\u0629|Empuje
+Leap of Faith|\u041F\u0440\u044B\u0436\u043E\u043A \u0432\u0435\u0440\u044B|\u0642\u0641\u0632\u0629 \u0627\u0644\u062B\u0642\u0629|Salto de fe
+Nibble Rounds|\u041A\u0443\u0441\u0430\u0447\u0438\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u0642\u0636\u0645|Balas mordisco
+Forehead Finder|\u0418\u0441\u043A\u0430\u0442\u0435\u043B\u044C \u043B\u0431\u043E\u0432|\u0628\u0627\u062D\u062B \u0627\u0644\u062C\u0628\u0627\u0647|Buscafrentes
+Big Lungs|\u0411\u043E\u043B\u044C\u0448\u0438\u0435 \u043B\u0451\u0433\u043A\u0438\u0435|\u0631\u0626\u062A\u0627\u0646 \u0643\u0628\u064A\u0631\u062A\u0627\u0646|Grandes pulmones
+Push Rounds|\u0422\u043E\u043B\u043A\u0430\u044E\u0449\u0438\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u062F\u0641\u0639|Balas empuj\xF3n
+Lucky Strike|\u0423\u0434\u0430\u0447\u043D\u044B\u0439 \u0443\u0434\u0430\u0440|\u0636\u0631\u0628\u0629 \u062D\u0638|Golpe de suerte
+Light Lunch|\u041B\u0451\u0433\u043A\u0438\u0439 \u043E\u0431\u0435\u0434|\u063A\u062F\u0627\u0621 \u062E\u0641\u064A\u0641|Almuerzo ligero
+Bottom Line|\u0418\u0442\u043E\u0433|\u0627\u0644\u062E\u0644\u0627\u0635\u0629|\xDAltima l\xEDnea
+First Impression|\u041F\u0435\u0440\u0432\u043E\u0435 \u0432\u043F\u0435\u0447\u0430\u0442\u043B\u0435\u043D\u0438\u0435|\u0627\u0644\u0627\u0646\u0637\u0628\u0627\u0639 \u0627\u0644\u0623\u0648\u0644|Primera impresi\xF3n
+Hot Lead|\u0413\u043E\u0440\u044F\u0447\u0438\u0439 \u0441\u0432\u0438\u043D\u0435\u0446|\u0631\u0635\u0627\u0635 \u0633\u0627\u062E\u0646|Plomo caliente
+Rapid Cycler|\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u043D\u043E\u0439 \u0446\u0438\u043A\u043B|\u062F\u0648\u0631\u0629 \u0633\u0631\u064A\u0639\u0629|Ciclo r\xE1pido
+Side-by-Side|\u0411\u043E\u043A \u043E \u0431\u043E\u043A|\u062C\u0646\u0628\u064B\u0627 \u0625\u0644\u0649 \u062C\u0646\u0628|Lado a lado
+Hard Hat|\u041A\u0430\u0441\u043A\u0430|\u062E\u0648\u0630\u0629 \u0639\u0645\u0644|Casco de obra
+Herbal Tea|\u0422\u0440\u0430\u0432\u044F\u043D\u043E\u0439 \u0447\u0430\u0439|\u0634\u0627\u064A \u0623\u0639\u0634\u0627\u0628|Infusi\xF3n
+Tick Rounds|\u041F\u0443\u043B\u0438-\u043A\u043B\u0435\u0449\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u0642\u0631\u0627\u062F|Balas garrapata
+Rubber Room|\u0420\u0435\u0437\u0438\u043D\u043E\u0432\u0430\u044F \u043A\u043E\u043C\u043D\u0430\u0442\u0430|\u063A\u0631\u0641\u0629 \u0645\u0637\u0627\u0637\u064A\u0629|Sala de goma
+Sniffer Rounds|\u041D\u044E\u0445\u0430\u0447\u0438|\u0631\u0635\u0627\u0635 \u0634\u0645\u0651\u0627\u0645|Balas rastreadoras
+Popcorn Rounds|\u041F\u0443\u043B\u0438-\u043F\u043E\u043F\u043A\u043E\u0440\u043D|\u0631\u0635\u0627\u0635 \u0627\u0644\u0641\u0634\u0627\u0631|Balas palomita
+Splinter Rounds|\u041F\u0443\u043B\u0438-\u0437\u0430\u043D\u043E\u0437\u044B|\u0631\u0635\u0627\u0635 \u0627\u0644\u0634\u0638\u0627\u064A\u0627|Balas astilla
+Zap Cap|\u0418\u0441\u043A\u0440\u043E\u043A\u0435\u043F\u043A\u0430|\u0642\u0628\u0639\u0629 \u0627\u0644\u0635\u0639\u0642|Gorra chispa
+Hot and Cold|\u0413\u043E\u0440\u044F\u0447\u043E-\u0445\u043E\u043B\u043E\u0434\u043D\u043E|\u0633\u0627\u062E\u0646 \u0648\u0628\u0627\u0631\u062F|Fr\xEDo y calor
+Sharpshooter Badge|\u0417\u043D\u0430\u0447\u043E\u043A \u0441\u043D\u0430\u0439\u043F\u0435\u0440\u0430|\u0634\u0627\u0631\u0629 \u0627\u0644\u0631\u0627\u0645\u064A|Insignia de tirador
+Astronaut Socks|\u041D\u043E\u0441\u043A\u0438 \u043A\u043E\u0441\u043C\u043E\u043D\u0430\u0432\u0442\u0430|\u062C\u0648\u0627\u0631\u0628 \u0631\u0627\u0626\u062F \u0627\u0644\u0641\u0636\u0627\u0621|Calcetines de astronauta
+Side Step|\u0428\u0430\u0433 \u0432\u0431\u043E\u043A|\u062E\u0637\u0648\u0629 \u062C\u0627\u0646\u0628\u064A\u0629|Paso lateral
+Boomerang Pistol|\u041F\u0438\u0441\u0442\u043E\u043B\u0435\u0442-\u0431\u0443\u043C\u0435\u0440\u0430\u043D\u0433|\u0645\u0633\u062F\u0633 \u0627\u0644\u0628\u0648\u0645\u064A\u0631\u0627\u0646\u063A|Pistola bumer\xE1n
+Porcupine Coat|\u0428\u0443\u0431\u0430 \u0434\u0438\u043A\u043E\u0431\u0440\u0430\u0437\u0430|\u0645\u0639\u0637\u0641 \u0627\u0644\u0646\u064A\u0635|Abrigo de puercoesp\xEDn
+Little Satellite|\u041C\u0430\u043B\u0435\u043D\u044C\u043A\u0438\u0439 \u0441\u043F\u0443\u0442\u043D\u0438\u043A|\u0642\u0645\u0631 \u0635\u0646\u0627\u0639\u064A \u0635\u063A\u064A\u0631|Satelitito
+Hang Glider|\u0414\u0435\u043B\u044C\u0442\u0430\u043F\u043B\u0430\u043D|\u0637\u0627\u0626\u0631\u0629 \u0645\u0639\u0644\u0642\u0629|Ala delta
+Second Breath|\u041D\u043E\u0432\u044B\u0439 \u0432\u0434\u043E\u0445|\u0646\u0641\u064E\u0633 \u062C\u062F\u064A\u062F|Nuevo aliento
+Cornered Cat|\u0417\u0430\u0433\u043D\u0430\u043D\u043D\u044B\u0439 \u043A\u043E\u0442|\u0642\u0637 \u0645\u062D\u0627\u0635\u0631|Gato acorralado
+Baseball Bat Rounds|\u041F\u0443\u043B\u0438-\u0431\u0438\u0442\u044B|\u0631\u0635\u0627\u0635 \u0645\u0636\u0631\u0628 \u0627\u0644\u0628\u064A\u0633\u0628\u0648\u0644|Balas bate
+Mag Dump|\u0412\u0435\u0441\u044C \u043C\u0430\u0433\u0430\u0437\u0438\u043D|\u0625\u0641\u0631\u0627\u063A \u0627\u0644\u0645\u062E\u0632\u0646|Vaciar el cargador
+Wiggle Rounds|\u0412\u0438\u043B\u044F\u044E\u0449\u0438\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0645\u062A\u0644\u0648\u064D\u0651|Balas serpenteantes
+Boomerang Rounds|\u041F\u0443\u043B\u0438-\u0431\u0443\u043C\u0435\u0440\u0430\u043D\u0433\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u0628\u0648\u0645\u064A\u0631\u0627\u0646\u063A|Balas bumer\xE1n
+Late Bloomer|\u041F\u043E\u0437\u0434\u043D\u0438\u0439 \u0446\u0432\u0435\u0442\u043E\u043A|\u0645\u062A\u0623\u062E\u0631 \u0627\u0644\u062A\u0641\u062A\u062D|Flor tard\xEDa
+Tar Rounds|\u0414\u0435\u0433\u0442\u044F\u0440\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u0642\u0637\u0631\u0627\u0646|Balas de alquitr\xE1n
+Penetrator Rounds|\u041F\u0440\u043E\u0431\u0438\u0432\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0646\u0627\u0641\u0630|Balas penetrantes
+Chaingun Motor|\u041C\u043E\u0442\u043E\u0440 \u043F\u0443\u043B\u0435\u043C\u0451\u0442\u0430|\u0645\u062D\u0631\u0643 \u0627\u0644\u0631\u0634\u0627\u0634|Motor de ametralladora
+Scattergun|\u0420\u0430\u0437\u0431\u0440\u043E\u0441|\u0633\u0644\u0627\u062D \u0627\u0644\u0646\u062B\u0631|Escopeta dispersa
+Bulletproof Vest|\u0411\u0440\u043E\u043D\u0435\u0436\u0438\u043B\u0435\u0442|\u0633\u062A\u0631\u0629 \u0648\u0627\u0642\u064A\u0629|Chaleco antibalas
+Lizard Tail|\u0425\u0432\u043E\u0441\u0442 \u044F\u0449\u0435\u0440\u0438\u0446\u044B|\u0630\u064A\u0644 \u0627\u0644\u0633\u062D\u0644\u064A\u0629|Cola de lagarto
+Laser-Guided Lead|\u0421\u0432\u0438\u043D\u0435\u0446 \u0441 \u043D\u0430\u0432\u0435\u0434\u0435\u043D\u0438\u0435\u043C|\u0631\u0635\u0627\u0635 \u0645\u0648\u062C\u0647 \u0628\u0627\u0644\u0644\u064A\u0632\u0631|Plomo guiado por l\xE1ser
+Grenade Tips|\u0413\u0440\u0430\u043D\u0430\u0442\u043D\u044B\u0435 \u043D\u0430\u043A\u043E\u043D\u0435\u0447\u043D\u0438\u043A\u0438|\u0631\u0624\u0648\u0633 \u0642\u0646\u0627\u0628\u0644|Puntas granada
+Tesla Rounds|\u041F\u0443\u043B\u0438 \u0422\u0435\u0441\u043B\u044B|\u0631\u0635\u0627\u0635 \u062A\u0633\u0644\u0627|Balas Tesla
+Napalm Rounds|\u041F\u043B\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u0646\u0627\u0631 \u0627\u0644\u0644\u0627\u0635\u0642\u0629|Balas de fuego pegajoso
+Glacier Rounds|\u041B\u0435\u0434\u043D\u0438\u043A\u043E\u0432\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u062C\u0644\u064A\u062F|Balas glaciar
+Shrapnel Shells|\u041E\u0441\u043A\u043E\u043B\u043E\u0447\u043D\u044B\u0435 \u0441\u043D\u0430\u0440\u044F\u0434\u044B|\u0642\u0630\u0627\u0626\u0641 \u0627\u0644\u0634\u0638\u0627\u064A\u0627|Proyectiles de metralla
+Cluster Pops|\u0413\u0440\u043E\u0437\u0434\u044C\u044F \u0445\u043B\u043E\u043F\u043A\u043E\u0432|\u0641\u0631\u0642\u0639\u0627\u062A \u0639\u0646\u0642\u0648\u062F\u064A\u0629|Racimos de estallidos
+Moon Pair|\u041F\u0430\u0440\u0430 \u043B\u0443\u043D|\u0632\u0648\u062C \u0623\u0642\u0645\u0627\u0631|Par de lunas
+Sky Dancer|\u041D\u0435\u0431\u0435\u0441\u043D\u044B\u0439 \u0442\u0430\u043D\u0446\u043E\u0440|\u0631\u0627\u0642\u0635 \u0627\u0644\u0633\u0645\u0627\u0621|Bailar\xEDn del cielo
+Meteor Drop|\u041F\u0430\u0434\u0435\u043D\u0438\u0435 \u043C\u0435\u0442\u0435\u043E\u0440\u0430|\u0633\u0642\u0648\u0637 \u0627\u0644\u0646\u064A\u0632\u0643|Ca\xEDda de meteoro
+Hedgehog Armor|\u0415\u0436\u0438\u043D\u0430\u044F \u0431\u0440\u043E\u043D\u044F|\u062F\u0631\u0639 \u0627\u0644\u0642\u0646\u0641\u0630|Armadura de erizo
+Four-Leaf Rounds|\u041A\u043B\u0435\u0432\u0435\u0440\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u0628\u0631\u0633\u064A\u0645|Balas tr\xE9bol
+Coup de Grace|\u0417\u0430\u0432\u0435\u0440\u0448\u0430\u044E\u0449\u0438\u0439 \u0443\u0434\u0430\u0440|\u0636\u0631\u0628\u0629 \u0627\u0644\u062E\u062A\u0627\u0645|Golpe de gracia
+Afterburner Rounds|\u0424\u043E\u0440\u0441\u0430\u0436\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u062D\u0627\u0631\u0642 \u0627\u0644\u0644\u0627\u062D\u0642|Balas posquemador
+Rolling Snowball|\u041A\u0430\u0442\u044F\u0449\u0438\u0439\u0441\u044F \u0441\u043D\u0435\u0436\u043E\u043A|\u0643\u0631\u0629 \u062B\u0644\u062C \u0645\u062A\u062F\u062D\u0631\u062C\u0629|Bola de nieve rodante
+Big Iron|\u0411\u043E\u043B\u044C\u0448\u043E\u0435 \u0436\u0435\u043B\u0435\u0437\u043E|\u0627\u0644\u062D\u062F\u064A\u062F \u0627\u0644\u0643\u0628\u064A\u0631|Gran hierro
+Bullet Sprinkler|\u041F\u0443\u043B\u0435\u0432\u0430\u044F \u043F\u043E\u043B\u0438\u0432\u0430\u043B\u043A\u0430|\u0631\u0634\u0627\u0634 \u0645\u0627\u0626\u064A \u0628\u0627\u0644\u0631\u0635\u0627\u0635|Aspersor de balas
+Castle Walls|\u0421\u0442\u0435\u043D\u044B \u0437\u0430\u043C\u043A\u0430|\u0623\u0633\u0648\u0627\u0631 \u0627\u0644\u0642\u0644\u0639\u0629|Murallas
+Count Dracula|\u0413\u0440\u0430\u0444 \u0414\u0440\u0430\u043A\u0443\u043B\u0430|\u0627\u0644\u0643\u0648\u0646\u062A \u062F\u0631\u0627\u0643\u0648\u0644\u0627|Conde Dr\xE1cula
+Thunderhead|\u0413\u0440\u043E\u0437\u043E\u0432\u043E\u0439 \u0444\u0440\u043E\u043D\u0442|\u0633\u062D\u0627\u0628\u0629 \u0631\u0639\u062F\u064A\u0629|Nubarr\xF3n
+Sinkhole Rounds|\u041F\u0443\u043B\u0438-\u043F\u0440\u043E\u0432\u0430\u043B\u044B|\u0631\u0635\u0627\u0635 \u0627\u0644\u062D\u0641\u0631 \u0627\u0644\u0627\u0646\u0647\u062F\u0627\u0645\u064A\u0629|Balas socav\xF3n
+Bomb Bay|\u0411\u043E\u043C\u0431\u043E\u0432\u044B\u0439 \u043E\u0442\u0441\u0435\u043A|\u062D\u062C\u0631\u0629 \u0627\u0644\u0642\u0646\u0627\u0628\u0644|Compuerta de bombas
+Solar System|\u0421\u043E\u043B\u043D\u0435\u0447\u043D\u0430\u044F \u0441\u0438\u0441\u0442\u0435\u043C\u0430|\u0627\u0644\u0646\u0638\u0627\u0645 \u0627\u0644\u0634\u0645\u0633\u064A|Sistema solar
+Firebird|\u0416\u0430\u0440-\u043F\u0442\u0438\u0446\u0430|\u0637\u0627\u0626\u0631 \u0627\u0644\u0646\u0627\u0631|P\xE1jaro de fuego
+Shadow Step|\u0428\u0430\u0433 \u0432 \u0442\u0435\u043D\u044C|\u062E\u0637\u0648\u0629 \u0627\u0644\u0638\u0644|Paso sombr\xEDo
+Death Blossom|\u0420\u043E\u043A\u043E\u0432\u043E\u0439 \u0446\u0432\u0435\u0442\u043E\u043A|\u0627\u0644\u0632\u0647\u0631\u0629 \u0627\u0644\u0642\u0627\u0636\u064A\u0629|Flor fatal
+Spring Legs|\u041D\u043E\u0433\u0438-\u043F\u0440\u0443\u0436\u0438\u043D\u044B|\u0633\u0627\u0642\u0627\u0646 \u0646\u0627\u0628\u0636\u064A\u062A\u0627\u0646|Piernas de muelle
+Hand of God|\u0420\u0443\u043A\u0430 \u0441\u0443\u0434\u044C\u0431\u044B|\u064A\u062F \u0627\u0644\u0642\u062F\u0631|Mano del destino
+Lead Typhoon|\u0421\u0432\u0438\u043D\u0446\u043E\u0432\u044B\u0439 \u0442\u0430\u0439\u0444\u0443\u043D|\u0625\u0639\u0635\u0627\u0631 \u0645\u0646 \u0631\u0635\u0627\u0635|Tif\xF3n de plomo
+Colossus|\u041A\u043E\u043B\u043E\u0441\u0441|\u0627\u0644\u0639\u0645\u0644\u0627\u0642|Coloso
+All-Seeing Eye|\u0412\u0441\u0435\u0432\u0438\u0434\u044F\u0449\u0435\u0435 \u043E\u043A\u043E|\u0627\u0644\u0639\u064A\u0646 \u0627\u0644\u0628\u0635\u064A\u0631\u0629|Ojo que todo lo ve
+Asteroid Belt|\u041F\u043E\u044F\u0441 \u0430\u0441\u0442\u0435\u0440\u043E\u0438\u0434\u043E\u0432|\u062D\u0632\u0627\u0645 \u0627\u0644\u0643\u0648\u064A\u0643\u0628\u0627\u062A|Cintur\xF3n de asteroides
+Bee Swarm|\u041F\u0447\u0435\u043B\u0438\u043D\u044B\u0439 \u0440\u043E\u0439|\u0633\u0631\u0628 \u0646\u062D\u0644|Enjambre de abejas
+Immortal Soul|\u0411\u0435\u0441\u0441\u043C\u0435\u0440\u0442\u043D\u0430\u044F \u0434\u0443\u0448\u0430|\u0631\u0648\u062D \u062E\u0627\u0644\u062F\u0629|Alma inmortal
+Universe Breaker|\u0420\u0430\u0437\u0440\u0443\u0448\u0438\u0442\u0435\u043B\u044C \u0432\u0441\u0435\u043B\u0435\u043D\u043D\u044B\u0445|\u0645\u062D\u0637\u0645 \u0627\u0644\u0643\u0648\u0646|Rompeuniversos
+Doomsday Device|\u041C\u0430\u0448\u0438\u043D\u0430 \u0441\u0443\u0434\u043D\u043E\u0433\u043E \u0434\u043D\u044F|\u0622\u0644\u0629 \u064A\u0648\u0645 \u0627\u0644\u062D\u0633\u0645|M\xE1quina del fin
+Mountain King|\u0413\u043E\u0440\u043D\u044B\u0439 \u043A\u043E\u0440\u043E\u043B\u044C|\u0645\u0644\u0643 \u0627\u0644\u062C\u0628\u0644|Rey de la monta\xF1a
+Storm God|\u0412\u043B\u0430\u0441\u0442\u0435\u043B\u0438\u043D \u0431\u0443\u0440\u0438|\u0633\u064A\u062F \u0627\u0644\u0639\u0627\u0635\u0641\u0629|Se\xF1or de la tormenta
+Pocket Knife|\u041A\u0430\u0440\u043C\u0430\u043D\u043D\u044B\u0439 \u043D\u043E\u0436|\u0633\u0643\u064A\u0646 \u062C\u064A\u0628|Navaja
+Butter Knife|\u041D\u043E\u0436 \u0434\u043B\u044F \u043C\u0430\u0441\u043B\u0430|\u0633\u0643\u064A\u0646 \u0632\u0628\u062F\u0629|Cuchillo de untar
+Whetstone|\u0422\u043E\u0447\u0438\u043B\u044C\u043D\u044B\u0439 \u043A\u0430\u043C\u0435\u043D\u044C|\u062D\u062C\u0631 \u0634\u062D\u0630|Piedra de afilar
+Long Handle|\u0414\u043B\u0438\u043D\u043D\u0430\u044F \u0440\u0443\u043A\u043E\u044F\u0442\u044C|\u0645\u0642\u0628\u0636 \u0637\u0648\u064A\u0644|Mango largo
+Pepperoni Rounds|\u041F\u0443\u043B\u0438-\u043F\u0435\u043F\u043F\u0435\u0440\u043E\u043D\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u0628\u064A\u0628\u0631\u0648\u0646\u064A|Balas de pepperoni
+Tap Dance|\u0427\u0435\u0447\u0451\u0442\u043A\u0430|\u0631\u0642\u0635\u0629 \u0627\u0644\u0646\u0642\u0631|Claqu\xE9
+Gumball Ammo|\u0416\u0432\u0430\u0447\u043A\u0438-\u0448\u0430\u0440\u0438\u043A\u0438|\u0630\u062E\u064A\u0631\u0629 \u0643\u0631\u0627\u062A \u0627\u0644\u0639\u0644\u0643\u0629|Munici\xF3n de chicle
+Double A|\u041F\u0430\u043B\u044C\u0447\u0438\u043A\u043E\u0432\u0430\u044F \u0431\u0430\u0442\u0430\u0440\u0435\u0439\u043A\u0430|\u0628\u0637\u0627\u0631\u064A\u0629 AA|Pila AA
+Cardboard Armor|\u041A\u0430\u0440\u0442\u043E\u043D\u043D\u0430\u044F \u0431\u0440\u043E\u043D\u044F|\u062F\u0631\u0639 \u0643\u0631\u062A\u0648\u0646\u064A|Armadura de cart\xF3n
+Multivitamin|\u041C\u0443\u043B\u044C\u0442\u0438\u0432\u0438\u0442\u0430\u043C\u0438\u043D|\u0641\u064A\u062A\u0627\u0645\u064A\u0646\u0627\u062A \u0645\u062A\u0639\u062F\u062F\u0629|Multivitamina
+Apple a Day|\u042F\u0431\u043B\u043E\u043A\u043E \u0432 \u0434\u0435\u043D\u044C|\u062A\u0641\u0627\u062D\u0629 \u0643\u0644 \u064A\u0648\u0645|Una manzana al d\xEDa
+Red Dot|\u041A\u0440\u0430\u0441\u043D\u0430\u044F \u0442\u043E\u0447\u043A\u0430|\u0627\u0644\u0646\u0642\u0637\u0629 \u0627\u0644\u062D\u0645\u0631\u0627\u0621|Punto rojo
+Horseshoe|\u041F\u043E\u0434\u043A\u043E\u0432\u0430|\u062D\u062F\u0648\u0629 \u062D\u0635\u0627\u0646|Herradura
+Matchstick Rounds|\u041F\u0443\u043B\u0438-\u0441\u043F\u0438\u0447\u043A\u0438|\u0631\u0635\u0627\u0635 \u0639\u064A\u062F\u0627\u0646 \u0627\u0644\u062B\u0642\u0627\u0628|Balas cerilla
+Popsicle Rounds|\u041F\u0443\u043B\u0438-\u044D\u0441\u043A\u0438\u043C\u043E|\u0631\u0635\u0627\u0635 \u0627\u0644\u0645\u062B\u0644\u062C\u0627\u062A|Balas de polo
+Pogo Socks|\u041F\u0440\u044B\u0433\u0443\u0447\u0438\u0435 \u043D\u043E\u0441\u043A\u0438|\u062C\u0648\u0627\u0631\u0628 \u0627\u0644\u0642\u0641\u0632|Calcetines saltarines
+Deep Pockets|\u0413\u043B\u0443\u0431\u043E\u043A\u0438\u0435 \u043A\u0430\u0440\u043C\u0430\u043D\u044B|\u062C\u064A\u0648\u0628 \u0639\u0645\u064A\u0642\u0629|Bolsillos hondos
+Oiled Hinges|\u0421\u043C\u0430\u0437\u0430\u043D\u043D\u044B\u0435 \u043F\u0435\u0442\u043B\u0438|\u0645\u0641\u0635\u0644\u0627\u062A \u0645\u0632\u064A\u062A\u0629|Bisagras engrasadas
+Thistle Vest|\u0416\u0438\u043B\u0435\u0442 \u0438\u0437 \u0447\u0435\u0440\u0442\u043E\u043F\u043E\u043B\u043E\u0445\u0430|\u0633\u062A\u0631\u0629 \u0627\u0644\u0634\u0648\u0643|Chaleco de cardo
+Victory Cookie|\u041F\u043E\u0431\u0435\u0434\u043D\u043E\u0435 \u043F\u0435\u0447\u0435\u043D\u044C\u0435|\u0643\u0639\u0643\u0629 \u0627\u0644\u0646\u0635\u0631|Galleta de victoria
+Feather Tips|\u041F\u0435\u0440\u044C\u0435\u0432\u044B\u0435 \u043D\u0430\u043A\u043E\u043D\u0435\u0447\u043D\u0438\u043A\u0438|\u0631\u0624\u0648\u0633 \u0631\u064A\u0634\u064A\u0629|Puntas de pluma
+Pinpoint Rounds|\u0422\u043E\u0447\u0435\u0447\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u062F\u0642\u064A\u0642|Balas precisas
+Sneaky Rounds|\u041A\u043E\u0432\u0430\u0440\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0645\u062A\u0633\u0644\u0644|Balas furtivas
+Far Flung|\u0414\u0430\u043B\u0435\u043A\u043E-\u0434\u0430\u043B\u0435\u043A\u043E|\u0628\u0639\u064A\u062F \u0627\u0644\u0645\u062F\u0649|Muy lejos
+Training Wheels|\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043E\u0447\u043D\u044B\u0435 \u043A\u043E\u043B\u0451\u0441\u0438\u043A\u0438|\u0639\u062C\u0644\u0627\u062A \u0627\u0644\u062A\u062F\u0631\u064A\u0628|Ruedines
+Picnic Basket|\u041A\u043E\u0440\u0437\u0438\u043D\u043A\u0430 \u0434\u043B\u044F \u043F\u0438\u043A\u043D\u0438\u043A\u0430|\u0633\u0644\u0629 \u0646\u0632\u0647\u0629|Cesta de p\xEDcnic
+Chunky Rounds|\u0422\u043E\u043B\u0441\u0442\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0633\u0645\u064A\u0646|Balas gordas
+Shove Rounds|\u041F\u0438\u0445\u0430\u044E\u0449\u0438\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u062F\u0641\u0634|Balas empujadoras
+Turtle Wax|\u0412\u043E\u0441\u043A \u0434\u043B\u044F \u043F\u0430\u043D\u0446\u0438\u0440\u044F|\u0634\u0645\u0639 \u0627\u0644\u0633\u0644\u062D\u0641\u0627\u0629|Cera de tortuga
+Kite String|\u041D\u0438\u0442\u044C \u0437\u043C\u0435\u044F|\u062E\u064A\u0637 \u0627\u0644\u0637\u0627\u0626\u0631\u0629 \u0627\u0644\u0648\u0631\u0642\u064A\u0629|Hilo de cometa
+Soda Pop|\u041B\u0438\u043C\u043E\u043D\u0430\u0434|\u0635\u0648\u062F\u0627|Gaseosa
+Tiny Teeth|\u041C\u0430\u043B\u0435\u043D\u044C\u043A\u0438\u0435 \u0437\u0443\u0431\u043A\u0438|\u0623\u0633\u0646\u0627\u0646 \u0635\u063A\u064A\u0631\u0629|Dientecitos
+Lucky Dice|\u0421\u0447\u0430\u0441\u0442\u043B\u0438\u0432\u044B\u0435 \u043A\u0443\u0431\u0438\u043A\u0438|\u0646\u0631\u062F \u0627\u0644\u062D\u0638|Dados de la suerte
+Stubborn|\u0423\u043F\u0440\u044F\u043C\u0435\u0446|\u0639\u0646\u064A\u062F|Testarudo
+Sunday Stroll|\u0412\u043E\u0441\u043A\u0440\u0435\u0441\u043D\u0430\u044F \u043F\u0440\u043E\u0433\u0443\u043B\u043A\u0430|\u0646\u0632\u0647\u0629 \u0627\u0644\u0639\u0637\u0644\u0629|Paseo dominical
+Statue Pose|\u041F\u043E\u0437\u0430 \u0441\u0442\u0430\u0442\u0443\u0438|\u0648\u0636\u0639\u064A\u0629 \u0627\u0644\u062A\u0645\u062B\u0627\u0644|Pose de estatua
+Kangaroo Kick|\u0423\u0434\u0430\u0440 \u043A\u0435\u043D\u0433\u0443\u0440\u0443|\u0631\u0643\u0644\u0629 \u0627\u0644\u0643\u0646\u063A\u0631|Patada de canguro
+Curtain Call|\u0412\u044B\u0445\u043E\u0434 \u043D\u0430 \u043F\u043E\u043A\u043B\u043E\u043D|\u062A\u062D\u064A\u0629 \u0627\u0644\u062E\u062A\u0627\u0645|Saludo final
+Opening Night|\u041F\u0440\u0435\u043C\u044C\u0435\u0440\u0430|\u0644\u064A\u0644\u0629 \u0627\u0644\u0627\u0641\u062A\u062A\u0627\u062D|Noche de estreno
+Hot Cocoa|\u0413\u043E\u0440\u044F\u0447\u0435\u0435 \u043A\u0430\u043A\u0430\u043E|\u0643\u0627\u0643\u0627\u0648 \u0633\u0627\u062E\u0646|Chocolate caliente
+Pocket Fan|\u041A\u0430\u0440\u043C\u0430\u043D\u043D\u044B\u0439 \u0432\u0435\u043D\u0442\u0438\u043B\u044F\u0442\u043E\u0440|\u0645\u0631\u0648\u062D\u0629 \u0627\u0644\u062C\u064A\u0628|Ventilador de bolsillo
+Grip Tape|\u0428\u043A\u0443\u0440\u043A\u0430 \u0434\u043B\u044F \u0445\u0432\u0430\u0442\u0430|\u0634\u0631\u064A\u0637 \u0627\u0644\u062A\u062B\u0628\u064A\u062A|Cinta de agarre
+Shin Guards|\u0429\u0438\u0442\u043A\u0438|\u0648\u0627\u0642\u064A\u0627\u062A \u0627\u0644\u0633\u0627\u0642|Espinilleras
+Night Vision|\u041D\u043E\u0447\u043D\u043E\u0435 \u0437\u0440\u0435\u043D\u0438\u0435|\u0631\u0624\u064A\u0629 \u0644\u064A\u0644\u064A\u0629|Visi\xF3n nocturna
+Brass Knuckles|\u041C\u0435\u0434\u043D\u044B\u0439 \u043A\u0443\u043B\u0430\u043A|\u0642\u0628\u0636\u0629 \u0646\u062D\u0627\u0633\u064A\u0629|Pu\xF1o de lat\xF3n
+Mini Trampoline|\u041C\u0438\u043D\u0438-\u0431\u0430\u0442\u0443\u0442|\u062A\u0631\u0627\u0645\u0628\u0648\u0644\u064A\u0646 \u0635\u063A\u064A\u0631|Minitrampol\xEDn
+Coffee Beans|\u041A\u043E\u0444\u0435\u0439\u043D\u044B\u0435 \u0437\u0451\u0440\u043D\u0430|\u062D\u0628\u0648\u0628 \u0642\u0647\u0648\u0629|Granos de caf\xE9
+Clean Barrel|\u0427\u0438\u0441\u0442\u044B\u0439 \u0441\u0442\u0432\u043E\u043B|\u0645\u0627\u0633\u0648\u0631\u0629 \u0646\u0638\u064A\u0641\u0629|Ca\xF1\xF3n limpio
+Puddle Jumper|\u041F\u0440\u044B\u0433 \u0447\u0435\u0440\u0435\u0437 \u043B\u0443\u0436\u0438|\u0642\u0627\u0641\u0632 \u0627\u0644\u0628\u0631\u0643|Saltacharcos
+Rubber Duck|\u0420\u0435\u0437\u0438\u043D\u043E\u0432\u0430\u044F \u0443\u0442\u043E\u0447\u043A\u0430|\u0628\u0637\u0629 \u0645\u0637\u0627\u0637\u064A\u0629|Patito de goma
+Weighted Rounds|\u0423\u0442\u044F\u0436\u0435\u043B\u0451\u043D\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0645\u0648\u0632\u0648\u0646|Balas lastradas
+Spicy Wings|\u041E\u0441\u0442\u0440\u044B\u0435 \u043A\u0440\u044B\u043B\u044B\u0448\u043A\u0438|\u0623\u062C\u0646\u062D\u0629 \u062F\u062C\u0627\u062C \u062D\u0627\u0631\u0629|Alitas ardientes
+Cool Head|\u0425\u043E\u043B\u043E\u0434\u043D\u0430\u044F \u0433\u043E\u043B\u043E\u0432\u0430|\u0631\u0623\u0633 \u0628\u0627\u0631\u062F|Cabeza fr\xEDa
+Sticky Note|\u0421\u0442\u0438\u043A\u0435\u0440|\u0648\u0631\u0642\u0629 \u0644\u0627\u0635\u0642\u0629|Nota adhesiva
+Warm Socks|\u0422\u0451\u043F\u043B\u044B\u0435 \u043D\u043E\u0441\u043A\u0438|\u062C\u0648\u0627\u0631\u0628 \u062F\u0627\u0641\u0626\u0629|Calcetines calentitos
+Nimble Toes|\u041F\u0440\u043E\u0432\u043E\u0440\u043D\u044B\u0435 \u043D\u043E\u0436\u043A\u0438|\u0623\u0642\u062F\u0627\u0645 \u0631\u0634\u064A\u0642\u0629|Pies \xE1giles
+Pointy Bits|\u041E\u0441\u0442\u0440\u044B\u0435 \u043A\u0443\u0441\u043E\u0447\u043A\u0438|\u0623\u0637\u0631\u0627\u0641 \u0645\u062F\u0628\u0628\u0629|Trocitos puntiagudos
+Mini Missile|\u041C\u0438\u043D\u0438-\u0440\u0430\u043A\u0435\u0442\u0430|\u0635\u0627\u0631\u0648\u062E \u0635\u063A\u064A\u0631|Minimisil
+Gravel Grip|\u0425\u0432\u0430\u0442 \u043D\u0430 \u0433\u0440\u0430\u0432\u0438\u0438|\u062B\u0628\u0627\u062A \u0639\u0644\u0649 \u0627\u0644\u062D\u0635\u0649|Agarre de grava
+Rhino Hide|\u0428\u043A\u0443\u0440\u0430 \u043D\u043E\u0441\u043E\u0440\u043E\u0433\u0430|\u062C\u0644\u062F \u0648\u062D\u064A\u062F \u0627\u0644\u0642\u0631\u0646|Piel de rinoceronte
+Combat Knife|\u0411\u043E\u0435\u0432\u043E\u0439 \u043D\u043E\u0436|\u0633\u0643\u064A\u0646 \u0642\u062A\u0627\u0644\u064A|Cuchillo de combate
+Butcher Cleaver|\u041C\u044F\u0441\u043D\u0438\u0446\u043A\u0438\u0439 \u0442\u0435\u0441\u0430\u043A|\u0633\u0627\u0637\u0648\u0631 \u0627\u0644\u062C\u0632\u0627\u0631|Cuchilla de carnicero
+Turbo Shells|\u0422\u0443\u0440\u0431\u043E\u0441\u043D\u0430\u0440\u044F\u0434\u044B|\u0642\u0630\u0627\u0626\u0641 \u0627\u0644\u062A\u064A\u0631\u0628\u0648|Cartuchos turbo
+Quick Burst|\u0411\u044B\u0441\u0442\u0440\u0430\u044F \u043E\u0447\u0435\u0440\u0435\u0434\u044C|\u0631\u0634\u0642\u0629 \u0633\u0631\u064A\u0639\u0629|R\xE1faga r\xE1pida
+Wool Sweater|\u0428\u0435\u0440\u0441\u0442\u044F\u043D\u043E\u0439 \u0441\u0432\u0438\u0442\u0435\u0440|\u0643\u0646\u0632\u0629 \u0635\u0648\u0641|Jersey de lana
+Chicken Noodle|\u041A\u0443\u0440\u0438\u043D\u0430\u044F \u043B\u0430\u043F\u0448\u0430|\u0634\u0639\u064A\u0631\u064A\u0629 \u0627\u0644\u062F\u062C\u0627\u062C|Fideos con pollo
+Leech Lord|\u041A\u043E\u0440\u043E\u043B\u044C \u043F\u0438\u044F\u0432\u043E\u043A|\u0633\u064A\u062F \u0627\u0644\u0639\u0644\u0642|Se\xF1or sanguijuela
+Pinball Rounds|\u041F\u0443\u043B\u0438-\u043F\u0438\u043D\u0431\u043E\u043B|\u0631\u0635\u0627\u0635 \u0627\u0644\u0628\u064A\u0646\u0628\u0648\u0644|Balas pinball
+Bloodhound Nose|\u041D\u044E\u0445 \u0438\u0449\u0435\u0439\u043A\u0438|\u0623\u0646\u0641 \u0643\u0644\u0628 \u0627\u0644\u0623\u062B\u0631|Olfato de sabueso
+Cherry Bombs|\u0412\u0438\u0448\u043D\u0451\u0432\u044B\u0435 \u0431\u043E\u043C\u0431\u043E\u0447\u043A\u0438|\u0642\u0646\u0627\u0628\u0644 \u0627\u0644\u0643\u0631\u0632|Bombas cereza
+Twig Rounds|\u041F\u0443\u043B\u0438-\u0432\u0435\u0442\u043E\u0447\u043A\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u0623\u063A\u0635\u0627\u0646|Balas ramita
+Jumper Cables|\u041F\u0440\u043E\u0432\u043E\u0434\u0430 \u0434\u043B\u044F \u043F\u0440\u0438\u043A\u0443\u0440\u0438\u0432\u0430\u043D\u0438\u044F|\u0643\u0627\u0628\u0644\u0627\u062A \u0627\u0644\u062A\u0634\u063A\u064A\u0644|Pinzas de bater\xEDa
+Habanero Rounds|\u041F\u0443\u043B\u0438 \u0445\u0430\u0431\u0430\u043D\u0435\u0440\u043E|\u0631\u0635\u0627\u0635 \u0627\u0644\u0647\u0627\u0628\u0627\u0646\u064A\u0631\u0648|Balas de habanero
+Snow Cone Rounds|\u0421\u043D\u0435\u0436\u043D\u044B\u0435 \u0440\u043E\u0436\u043A\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u062B\u0644\u062C \u0627\u0644\u0645\u0628\u0634\u0648\u0631|Balas de raspado
+Eagle Eye|\u041E\u0440\u043B\u0438\u043D\u044B\u0439 \u0433\u043B\u0430\u0437|\u0639\u064A\u0646 \u0627\u0644\u0646\u0633\u0631|Ojo de \xE1guila
+Pogo Legs|\u041F\u0440\u044B\u0433\u0443\u0447\u0438\u0435 \u043D\u043E\u0433\u0438|\u0633\u0627\u0642\u0627 \u0627\u0644\u0642\u0641\u0632|Piernas saltarinas
+Rocket Skates|\u0420\u0430\u043A\u0435\u0442\u043D\u044B\u0435 \u0440\u043E\u043B\u0438\u043A\u0438|\u0632\u0644\u0627\u062C\u0627\u062A \u0635\u0627\u0631\u0648\u062E\u064A\u0629|Patines cohete
+Juggling Act|\u0416\u043E\u043D\u0433\u043B\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0435|\u0639\u0631\u0636 \u0627\u0644\u062E\u0641\u0629|N\xFAmero de malabares
+Briar Patch|\u0422\u0435\u0440\u043D\u043E\u0432\u044B\u0439 \u043A\u0443\u0441\u0442|\u0623\u062C\u0645\u0629 \u0634\u0648\u0643|Zarzal
+Moonlet|\u041B\u0443\u043D\u043A\u0430|\u0642\u064F\u0645\u064A\u0631|Lunita
+Parachute Pack|\u041F\u0430\u0440\u0430\u0448\u044E\u0442\u043D\u044B\u0439 \u0440\u0430\u043D\u0435\u0446|\u062D\u0642\u064A\u0628\u0629 \u0645\u0638\u0644\u0629|Mochila paraca\xEDdas
+Cheerleader|\u0427\u0438\u0440\u043B\u0438\u0434\u0435\u0440|\u0645\u0634\u062C\u0639|Animador
+Hothead|\u0413\u043E\u0440\u044F\u0447\u0430\u044F \u0433\u043E\u043B\u043E\u0432\u0430|\u0633\u0631\u064A\u0639 \u0627\u0644\u063A\u0636\u0628|Cabeza caliente
+Wrecking Rounds|\u0421\u043E\u043A\u0440\u0443\u0448\u0430\u044E\u0449\u0438\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u062A\u062D\u0637\u064A\u0645|Balas demoledoras
+Tactical Reload|\u0422\u0430\u043A\u0442\u0438\u0447\u0435\u0441\u043A\u0430\u044F \u043F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0430|\u062A\u0644\u0642\u064A\u0645 \u062A\u0643\u062A\u064A\u0643\u064A|Recarga t\xE1ctica
+Squiggle Rounds|\u041F\u0443\u043B\u0438-\u0437\u0430\u043A\u043E\u0440\u044E\u0447\u043A\u0438|\u0631\u0635\u0627\u0635 \u0645\u062A\u0639\u0631\u062C|Balas garabato
+Yo-Yo Rounds|\u041F\u0443\u043B\u0438 \u0439\u043E-\u0439\u043E|\u0631\u0635\u0627\u0635 \u0627\u0644\u064A\u0648\u064A\u0648|Balas yoy\xF3
+Big Bones|\u0428\u0438\u0440\u043E\u043A\u0430\u044F \u043A\u043E\u0441\u0442\u044C|\u0639\u0638\u0627\u0645 \u0643\u0628\u064A\u0631\u0629|Huesos grandes
+Gum Rounds|\u0416\u0432\u0430\u0447\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u0639\u0644\u0643\u0629|Balas de goma de mascar
+Ricochet Ace|\u0410\u0441 \u0440\u0438\u043A\u043E\u0448\u0435\u0442\u0430|\u0628\u0627\u0631\u0639 \u0627\u0644\u0627\u0631\u062A\u062F\u0627\u062F|As del rebote
+Shotgun Shells|\u041F\u0430\u0442\u0440\u043E\u043D\u044B \u0434\u043B\u044F \u0434\u0440\u043E\u0431\u043E\u0432\u0438\u043A\u0430|\u062E\u0631\u0627\u0637\u064A\u0634|Cartuchos de escopeta
+Bellows Chest|\u0413\u0440\u0443\u0434\u044C \u043A\u0430\u043A \u043C\u0435\u0445\u0438|\u0635\u062F\u0631 \u0643\u0627\u0644\u0645\u0646\u0641\u0627\u062E|Pecho de fuelle
+Iron Stomach|\u0416\u0435\u043B\u0435\u0437\u043D\u044B\u0439 \u0436\u0435\u043B\u0443\u0434\u043E\u043A|\u0645\u0639\u062F\u0629 \u062D\u062F\u064A\u062F\u064A\u0629|Est\xF3mago de hierro
+Hit and Run|\u0411\u0435\u0439 \u0438 \u0431\u0435\u0433\u0438|\u0627\u0636\u0631\u0628 \u0648\u0627\u0647\u0631\u0628|Golpea y corre
+Camper Chair|\u041A\u0440\u0435\u0441\u043B\u043E \u043A\u0435\u043C\u043F\u0435\u0440\u0430|\u0643\u0631\u0633\u064A \u0627\u0644\u0645\u062E\u064A\u0645|Silla de campero
+High Flyer|\u0412\u044B\u0441\u043E\u043A\u043E \u043B\u0435\u0442\u0430\u044E|\u0627\u0644\u0645\u062D\u0644\u0651\u0642 \u0639\u0627\u0644\u064A\u064B\u0627|Alto vuelo
+Clutch Shot|\u0420\u0435\u0448\u0430\u044E\u0449\u0438\u0439 \u0432\u044B\u0441\u0442\u0440\u0435\u043B|\u0637\u0644\u0642\u0629 \u062D\u0627\u0633\u0645\u0629|Tiro decisivo
+Strong Start|\u0421\u0438\u043B\u044C\u043D\u043E\u0435 \u043D\u0430\u0447\u0430\u043B\u043E|\u0628\u062F\u0627\u064A\u0629 \u0642\u0648\u064A\u0629|Buen comienzo
+Ring of Eight|\u041A\u043E\u043B\u044C\u0446\u043E \u0432\u043E\u0441\u044C\u043C\u0438|\u062D\u0644\u0642\u0629 \u0627\u0644\u062B\u0645\u0627\u0646\u064A\u0629|Anillo de ocho
+Shell Shock|\u0412\u0441\u0442\u0440\u044F\u0441\u043A\u0430|\u0647\u0632\u0651\u0629 \u0627\u0644\u0642\u0630\u064A\u0641\u0629|Sacudida
+Dandelion Rounds|\u041F\u0443\u043B\u0438-\u043E\u0434\u0443\u0432\u0430\u043D\u0447\u0438\u043A\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u0647\u0646\u062F\u0628\u0627\u0621|Balas diente de le\xF3n
+Lucky Clover|\u0421\u0447\u0430\u0441\u0442\u043B\u0438\u0432\u044B\u0439 \u043A\u043B\u0435\u0432\u0435\u0440|\u0628\u0631\u0633\u064A\u0645 \u0627\u0644\u062D\u0638|Tr\xE9bol de la suerte
+Featherweight Frame|\u041D\u0435\u0432\u0435\u0441\u043E\u043C\u044B\u0439 \u043A\u043E\u0440\u043F\u0443\u0441|\u0647\u064A\u0643\u0644 \u062E\u0641\u064A\u0641|Cuerpo ligero
+Spiked Collar|\u0428\u0438\u043F\u0430\u0441\u0442\u044B\u0439 \u043E\u0448\u0435\u0439\u043D\u0438\u043A|\u0637\u0648\u0642 \u0634\u0627\u0626\u0643|Collar de p\xFAas
+Scope Creep|\u0420\u0430\u0441\u0442\u0443\u0449\u0438\u0439 \u043F\u0440\u0438\u0446\u0435\u043B|\u0645\u0646\u0638\u0627\u0631 \u0645\u062A\u0648\u0633\u0639|Mira creciente
+Double Mag|\u0414\u0432\u043E\u0439\u043D\u043E\u0439 \u043C\u0430\u0433\u0430\u0437\u0438\u043D|\u0645\u062E\u0632\u0646 \u0645\u0632\u062F\u0648\u062C|Cargador doble
+Hornet Rounds|\u041F\u0443\u043B\u0438-\u0448\u0435\u0440\u0448\u043D\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u062F\u0628\u0627\u0628\u064A\u0631|Balas avisp\xF3n
+Puff Rounds|\u041F\u0443\u0448\u0438\u0441\u0442\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0645\u0646\u0641\u0648\u0634|Balas esponjosas
+Sizzle Steak|\u0428\u0438\u043F\u044F\u0449\u0438\u0439 \u0441\u0442\u0435\u0439\u043A|\u0633\u062A\u064A\u0643 \u064A\u0626\u0632|Filete chisporroteante
+Brain Freeze|\u0417\u0430\u043C\u043E\u0440\u043E\u0437\u043A\u0430 \u043C\u043E\u0437\u0433\u0430|\u062A\u062C\u0645\u062F \u0627\u0644\u062F\u0645\u0627\u063A|Cerebro congelado
+Pocket Storm|\u041A\u0430\u0440\u043C\u0430\u043D\u043D\u0430\u044F \u0431\u0443\u0440\u044F|\u0639\u0627\u0635\u0641\u0629 \u0627\u0644\u062C\u064A\u0628|Tormenta de bolsillo
+Moon Watcher|\u041D\u0430\u0431\u043B\u044E\u0434\u0430\u0442\u0435\u043B\u044C \u043B\u0443\u043D\u044B|\u0645\u0631\u0627\u0642\u0628 \u0627\u0644\u0642\u0645\u0631|Vig\xEDa lunar
+Scrappy|\u0414\u0440\u0430\u0447\u0443\u043D|\u0645\u0634\u0627\u0643\u0633|Pele\xF3n
+Bounce House|\u041D\u0430\u0434\u0443\u0432\u043D\u043E\u0439 \u0434\u043E\u043C\u0438\u043A|\u0628\u064A\u062A \u0627\u0644\u0646\u0637\u0627\u0637|Casa hinchable
+Playground Ball|\u041C\u044F\u0447 \u0441 \u043F\u043B\u043E\u0449\u0430\u0434\u043A\u0438|\u0643\u0631\u0629 \u0627\u0644\u0645\u0644\u0639\u0628|Bal\xF3n de patio
+Machete|\u041C\u0430\u0447\u0435\u0442\u0435|\u0645\u0646\u062C\u0644 \u0645\u0627\u0634\u064A\u062A\u064A|Machete
+Twin Daggers|\u041F\u0430\u0440\u043D\u044B\u0435 \u043A\u0438\u043D\u0436\u0430\u043B\u044B|\u062E\u0646\u062C\u0631\u0627\u0646 \u062A\u0648\u0623\u0645\u0627\u0646|Dagas gemelas
+Heavy Swing|\u0422\u044F\u0436\u0451\u043B\u044B\u0439 \u0432\u0437\u043C\u0430\u0445|\u0636\u0631\u0628\u0629 \u062B\u0642\u064A\u0644\u0629|Golpe pesado
+Depleted Core|\u041E\u0431\u0435\u0434\u043D\u0451\u043D\u043D\u044B\u0439 \u0441\u0435\u0440\u0434\u0435\u0447\u043D\u0438\u043A|\u0646\u0648\u0627\u0629 \u0645\u0646\u0636\u0628\u0629|N\xFAcleo empobrecido
+Spin-Up Motor|\u0420\u0430\u0441\u043A\u0440\u0443\u0442\u043A\u0430 \u043C\u043E\u0442\u043E\u0440\u0430|\u0645\u062D\u0631\u0643 \u0627\u0644\u062A\u062F\u0648\u064A\u0631|Motor en marcha
+Triple Barrel|\u0422\u0440\u0438 \u0441\u0442\u0432\u043E\u043B\u0430|\u0645\u0627\u0633\u0648\u0631\u0629 \u062B\u0644\u0627\u062B\u064A\u0629|Triple ca\xF1\xF3n
+Ceramic Plates|\u041A\u0435\u0440\u0430\u043C\u0438\u0447\u0435\u0441\u043A\u0438\u0435 \u043F\u043B\u0430\u0441\u0442\u0438\u043D\u044B|\u0623\u0644\u0648\u0627\u062D \u0633\u064A\u0631\u0627\u0645\u064A\u0643|Placas cer\xE1micas
+Wolverine Blood|\u041A\u0440\u043E\u0432\u044C \u0440\u043E\u0441\u043E\u043C\u0430\u0445\u0438|\u062F\u0645 \u0627\u0644\u0648\u0644\u0641\u0631\u064A\u0646|Sangre de glot\xF3n
+Vampire Bite|\u0423\u043A\u0443\u0441 \u0432\u0430\u043C\u043F\u0438\u0440\u0430|\u0639\u0636\u0629 \u0645\u0635\u0627\u0635 \u0627\u0644\u062F\u0645\u0627\u0621|Mordisco de vampiro
+Seeker Swarm|\u0420\u043E\u0439 \u0438\u0441\u043A\u0430\u0442\u0435\u043B\u0435\u0439|\u0633\u0631\u0628 \u0627\u0644\u0645\u062A\u0639\u0642\u0628\u0627\u062A|Enjambre buscador
+Dynamite Tips|\u0414\u0438\u043D\u0430\u043C\u0438\u0442\u043D\u044B\u0435 \u043D\u0430\u043A\u043E\u043D\u0435\u0447\u043D\u0438\u043A\u0438|\u0631\u0624\u0648\u0633 \u062F\u064A\u0646\u0627\u0645\u064A\u062A|Puntas de dinamita
+Spark Welder|\u0418\u0441\u043A\u0440\u043E\u0432\u0430\u044F \u0441\u0432\u0430\u0440\u043A\u0430|\u0644\u062D\u0651\u0627\u0645 \u0627\u0644\u0634\u0631\u0631|Soldador de chispas
+Magma Rounds|\u041F\u0443\u043B\u0438 \u0438\u0437 \u043C\u0430\u0433\u043C\u044B|\u0631\u0635\u0627\u0635 \u0627\u0644\u0635\u0647\u0627\u0631\u0629|Balas de magma
+Permafrost|\u0412\u0435\u0447\u043D\u0430\u044F \u043C\u0435\u0440\u0437\u043B\u043E\u0442\u0430|\u062C\u0644\u064A\u062F \u062F\u0627\u0626\u0645|Permafrost
+Fractal Rounds|\u0424\u0440\u0430\u043A\u0442\u0430\u043B\u044C\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0643\u0633\u064A\u0631\u064A|Balas fractales
+Mine Layer|\u041C\u0438\u043D\u0451\u0440|\u0632\u0627\u0631\u0639 \u0627\u0644\u0623\u0644\u063A\u0627\u0645|Ponedor de minas
+Binary Star|\u0414\u0432\u043E\u0439\u043D\u0430\u044F \u0437\u0432\u0435\u0437\u0434\u0430|\u0646\u062C\u0645 \u062B\u0646\u0627\u0626\u064A|Estrella binaria
+Cloud Hopper|\u041F\u0440\u044B\u0433 \u043F\u043E \u043E\u0431\u043B\u0430\u043A\u0430\u043C|\u0642\u0627\u0641\u0632 \u0627\u0644\u063A\u064A\u0648\u0645|Saltanubes
+Anvil Drop|\u0411\u0440\u043E\u0441\u043E\u043A \u043D\u0430\u043A\u043E\u0432\u0430\u043B\u044C\u043D\u0438|\u0633\u0642\u0648\u0637 \u0627\u0644\u0633\u0646\u062F\u0627\u0646|Ca\xEDda de yunque
+Cactus Armor|\u041A\u0430\u043A\u0442\u0443\u0441\u043E\u0432\u0430\u044F \u0431\u0440\u043E\u043D\u044F|\u062F\u0631\u0639 \u0627\u0644\u0635\u0628\u0627\u0631|Armadura de cactus
+Big Payout|\u041A\u0440\u0443\u043F\u043D\u044B\u0439 \u0432\u044B\u0438\u0433\u0440\u044B\u0448|\u0631\u0628\u062D \u0643\u0628\u064A\u0631|Gran recompensa
+Trophy Hunter|\u041E\u0445\u043E\u0442\u043D\u0438\u043A \u0437\u0430 \u0442\u0440\u043E\u0444\u0435\u044F\u043C\u0438|\u0635\u0627\u0626\u062F \u0627\u0644\u062C\u0648\u0627\u0626\u0632|Cazatrofeos
+Ion Thrusters|\u0418\u043E\u043D\u043D\u044B\u0435 \u0434\u0432\u0438\u0433\u0430\u0442\u0435\u043B\u0438|\u062F\u0627\u0641\u0639\u0627\u062A \u0623\u064A\u0648\u0646\u064A\u0629|Propulsores i\xF3nicos
+Avalanche Rounds|\u041B\u0430\u0432\u0438\u043D\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u0627\u0646\u0647\u064A\u0627\u0631|Balas avalancha
+Blink Boots|\u0411\u043E\u0442\u0438\u043D\u043A\u0438-\u0431\u043B\u0438\u043D\u043A|\u062D\u0630\u0627\u0621 \u0627\u0644\u0648\u0645\u064A\u0636|Botas de parpadeo
+Twin Toss|\u0414\u0432\u043E\u0439\u043D\u043E\u0439 \u0431\u0440\u043E\u0441\u043E\u043A|\u0631\u0645\u064A\u0629 \u0645\u0632\u062F\u0648\u062C\u0629|Doble lanzamiento
+Fire Ring|\u041E\u0433\u043D\u0435\u043D\u043D\u043E\u0435 \u043A\u043E\u043B\u044C\u0446\u043E|\u062D\u0644\u0642\u0629 \u0646\u0627\u0631|Anillo de fuego
+Pocket Black Hole|\u041A\u0430\u0440\u043C\u0430\u043D\u043D\u0430\u044F \u0447\u0451\u0440\u043D\u0430\u044F \u0434\u044B\u0440\u0430|\u062B\u0642\u0628 \u0623\u0633\u0648\u062F \u0644\u0644\u062C\u064A\u0628|Agujero negro de bolsillo
+Phantom Bullets|\u041F\u0440\u0438\u0437\u0440\u0430\u0447\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u0623\u0637\u064A\u0627\u0641|Balas et\xE9reas
+Final Word|\u041F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u0435 \u0441\u043B\u043E\u0432\u043E|\u0627\u0644\u0643\u0644\u0645\u0629 \u0627\u0644\u0623\u062E\u064A\u0631\u0629|\xDAltima palabra
+Bulldozer|\u0411\u0443\u043B\u044C\u0434\u043E\u0437\u0435\u0440|\u062C\u0631\u0627\u0641\u0629|Buld\xF3cer
+Long Gun|\u0414\u043B\u0438\u043D\u043D\u0430\u044F \u043F\u0443\u0448\u043A\u0430|\u0633\u0644\u0627\u062D \u0637\u0648\u064A\u0644|Arma larga
+Blood Rage|\u041A\u0440\u043E\u0432\u0430\u0432\u0430\u044F \u044F\u0440\u043E\u0441\u0442\u044C|\u063A\u0636\u0628 \u0627\u0644\u062F\u0645|Furia roja
+Hang Time|\u0417\u0430\u0432\u0438\u0441\u0430\u043D\u0438\u0435|\u0632\u0645\u0646 \u0627\u0644\u062A\u0639\u0644\u064A\u0642|Tiempo en el aire
+Kill Snack|\u041F\u0435\u0440\u0435\u043A\u0443\u0441 \u043F\u043E\u0431\u0435\u0434\u0438\u0442\u0435\u043B\u044F|\u0648\u062C\u0628\u0629 \u0627\u0644\u0625\u0642\u0635\u0627\u0621|Tentempi\xE9 del vencedor
+Thunder Clap|\u0420\u0430\u0441\u043A\u0430\u0442 \u0433\u0440\u043E\u043C\u0430|\u0642\u0635\u0641 \u0627\u0644\u0631\u0639\u062F|Trueno
+Goo Rounds|\u0421\u043B\u0438\u0437\u0438\u0441\u0442\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0644\u0632\u062C|Balas viscosas
+Crock Pot|\u0413\u043E\u0440\u0448\u043E\u0447\u0435\u043A|\u0642\u062F\u0631 \u0641\u062E\u0627\u0631\u064A|Olla de barro
+Cryo Shells|\u041A\u0440\u0438\u043E\u0441\u043D\u0430\u0440\u044F\u0434\u044B|\u0642\u0630\u0627\u0626\u0641 \u0627\u0644\u062A\u0628\u0631\u064A\u062F|Cartuchos criog\xE9nicos
+Comeback Kid|\u041C\u0430\u0441\u0442\u0435\u0440 \u043A\u0430\u043C\u0431\u044D\u043A\u043E\u0432|\u0641\u062A\u0649 \u0627\u0644\u0639\u0648\u062F\u0629|Rey de la remontada
+Katana|\u041A\u0430\u0442\u0430\u043D\u0430|\u0643\u0627\u062A\u0627\u0646\u0627|Katana
+Chainsaw Blade|\u041B\u0435\u0437\u0432\u0438\u0435 \u0431\u0435\u043D\u0437\u043E\u043F\u0438\u043B\u044B|\u0634\u0641\u0631\u0629 \u0645\u0646\u0634\u0627\u0631 \u0622\u0644\u064A|Hoja de motosierra
+Siege Gun|\u041E\u0441\u0430\u0434\u043D\u0430\u044F \u043F\u0443\u0448\u043A\u0430|\u0645\u062F\u0641\u0639 \u0627\u0644\u062D\u0635\u0627\u0631|Ca\xF1\xF3n de asedio
+Lead Rainstorm|\u0421\u0432\u0438\u043D\u0446\u043E\u0432\u044B\u0439 \u043B\u0438\u0432\u0435\u043D\u044C|\u0639\u0627\u0635\u0641\u0629 \u0645\u0637\u0631 \u0627\u0644\u0631\u0635\u0627\u0635|Aguacero de plomo
+Bunker Body|\u0422\u0435\u043B\u043E-\u0431\u0443\u043D\u043A\u0435\u0440|\u062C\u0633\u062F \u0627\u0644\u0645\u062E\u0628\u0623|Cuerpo b\xFAnker
+Blood Moon|\u041A\u0440\u043E\u0432\u0430\u0432\u0430\u044F \u043B\u0443\u043D\u0430|\u0627\u0644\u0642\u0645\u0631 \u0627\u0644\u0623\u062D\u0645\u0631|Luna roja
+Thunder Dome|\u0413\u0440\u043E\u0437\u043E\u0432\u043E\u0439 \u043A\u0443\u043F\u043E\u043B|\u0642\u0628\u0629 \u0627\u0644\u0639\u0627\u0635\u0641\u0629|Domo del trueno
+Event Rounds|\u041F\u0443\u043B\u0438 \u0433\u043E\u0440\u0438\u0437\u043E\u043D\u0442\u0430|\u0631\u0635\u0627\u0635 \u0627\u0644\u0623\u0641\u0642|Balas del horizonte
+Airstrike|\u0410\u0432\u0438\u0430\u0443\u0434\u0430\u0440|\u0636\u0631\u0628\u0629 \u062C\u0648\u064A\u0629|Ataque a\xE9reo
+Asteroid Ring|\u041A\u043E\u043B\u044C\u0446\u043E \u0430\u0441\u0442\u0435\u0440\u043E\u0438\u0434\u043E\u0432|\u062D\u0644\u0642\u0629 \u0627\u0644\u0643\u0648\u064A\u0643\u0628\u0627\u062A|Anillo de asteroides
+Solar Lance|\u0421\u043E\u043B\u043D\u0435\u0447\u043D\u043E\u0435 \u043A\u043E\u043F\u044C\u0451|\u062D\u0631\u0628\u0629 \u0627\u0644\u0634\u0645\u0633|Pica solar
+Ghost Walker|\u041F\u0440\u0438\u0437\u0440\u0430\u0447\u043D\u044B\u0439 \u0445\u043E\u0434\u043E\u043A|\u0627\u0644\u0633\u0627\u0626\u0631 \u0627\u0644\u0634\u0628\u062D|Caminante fantasma
+Supernova Kill|\u041F\u043E\u0431\u0435\u0434\u043D\u0430\u044F \u0441\u0432\u0435\u0440\u0445\u043D\u043E\u0432\u0430\u044F|\u0625\u0642\u0635\u0627\u0621 \u0627\u0644\u0645\u0633\u062A\u0639\u0631|Supernova triunfal
+Grasshopper Legs|\u041D\u043E\u0433\u0438 \u043A\u0443\u0437\u043D\u0435\u0447\u0438\u043A\u0430|\u0633\u0627\u0642\u0627 \u0627\u0644\u062C\u0646\u062F\u0628|Patas de saltamontes
+Prism Rounds|\u041F\u0443\u043B\u0438-\u043F\u0440\u0438\u0437\u043C\u044B|\u0631\u0635\u0627\u0635 \u0627\u0644\u0645\u0646\u0634\u0648\u0631|Balas prisma
+Ice Age|\u041B\u0435\u0434\u043D\u0438\u043A\u043E\u0432\u044B\u0439 \u043F\u0435\u0440\u0438\u043E\u0434|\u0627\u0644\u0639\u0635\u0631 \u0627\u0644\u062C\u0644\u064A\u062F\u064A|Edad de hielo
+Railcannon|\u0420\u0435\u043B\u044C\u0441\u043E\u0432\u0430\u044F \u043F\u0443\u0448\u043A\u0430|\u0645\u062F\u0641\u0639 \u0627\u0644\u0633\u0643\u0629|Gran ca\xF1\xF3n de riel
+Hydra Gun|\u041F\u0443\u0448\u043A\u0430 \u0433\u0438\u0434\u0440\u044B|\u0633\u0644\u0627\u062D \u0627\u0644\u0647\u064A\u062F\u0631\u0627|Arma hidra
+Mirror Armor|\u0417\u0435\u0440\u043A\u0430\u043B\u044C\u043D\u0430\u044F \u0431\u0440\u043E\u043D\u044F|\u062F\u0631\u0639 \u0627\u0644\u0645\u0631\u0627\u064A\u0627|Armadura espejo
+Berserker Blood|\u041A\u0440\u043E\u0432\u044C \u0431\u0435\u0440\u0441\u0435\u0440\u043A\u0430|\u062F\u0645 \u0627\u0644\u0647\u0627\u0626\u062C|Sangre de berserker
+Storm Front|\u0428\u0442\u043E\u0440\u043C\u043E\u0432\u043E\u0439 \u0444\u0440\u043E\u043D\u0442|\u062C\u0628\u0647\u0629 \u0627\u0644\u0639\u0627\u0635\u0641\u0629|Frente de tormenta
+Cannonball Run|\u0417\u0430\u0431\u0435\u0433 \u044F\u0434\u0440\u0430|\u062C\u0648\u0644\u0629 \u0627\u0644\u0642\u0630\u064A\u0641\u0629|Carrera bala de ca\xF1\xF3n
+Jet Stream|\u0421\u0442\u0440\u0443\u0439\u043D\u043E\u0435 \u0442\u0435\u0447\u0435\u043D\u0438\u0435|\u062A\u064A\u0627\u0631 \u0646\u0641\u0627\u062B|Corriente en chorro
+Executioner Axe|\u0422\u044F\u0436\u0451\u043B\u044B\u0439 \u0442\u043E\u043F\u043E\u0440|\u0627\u0644\u0641\u0623\u0633 \u0627\u0644\u0639\u0638\u064A\u0645\u0629|Hacha del verdugo
+Dragon Fang|\u041A\u043B\u044B\u043A \u0434\u0440\u0430\u043A\u043E\u043D\u0430|\u0646\u0627\u0628 \u0627\u0644\u062A\u0646\u064A\u0646|Colmillo de drag\xF3n
+Midas Barrel|\u0421\u0442\u0432\u043E\u043B \u041C\u0438\u0434\u0430\u0441\u0430|\u0645\u0627\u0633\u0648\u0631\u0629 \u0645\u064A\u062F\u0627\u0633|Ca\xF1\xF3n de Midas
+Bullet Blizzard|\u041F\u0443\u043B\u0435\u0432\u0430\u044F \u043C\u0435\u0442\u0435\u043B\u044C|\u0639\u0627\u0635\u0641\u0629 \u062B\u0644\u062C \u0627\u0644\u0631\u0635\u0627\u0635|Ventisca de balas
+Living Fortress|\u0416\u0438\u0432\u0430\u044F \u043A\u0440\u0435\u043F\u043E\u0441\u0442\u044C|\u062D\u0635\u0646 \u062D\u064A|Fortaleza viviente
+Omniscient Rounds|\u0412\u0441\u0435\u0437\u043D\u0430\u044E\u0449\u0438\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0639\u0644\u064A\u0645|Balas sabelotodo
+Starfall|\u0417\u0432\u0435\u0437\u0434\u043E\u043F\u0430\u0434|\u062A\u0633\u0627\u0642\u0637 \u0627\u0644\u0646\u062C\u0648\u0645|Lluvia de estrellas
+Moon Swarm|\u0420\u043E\u0439 \u043B\u0443\u043D|\u0633\u0631\u0628 \u0627\u0644\u0623\u0642\u0645\u0627\u0631|Enjambre de lunas
+Eternal Life|\u0412\u0435\u0447\u043D\u0430\u044F \u0436\u0438\u0437\u043D\u044C|\u062D\u064A\u0627\u0629 \u0623\u0628\u062F\u064A\u0629|Vida eterna
+Hellfire|\u0410\u0434\u0441\u043A\u0438\u0439 \u043E\u0433\u043E\u043D\u044C|\u0644\u0647\u0628 \u0627\u0644\u062C\u062D\u064A\u0645|Fuego infernal
+Kelvin Zero|\u041D\u043E\u043B\u044C \u043F\u043E \u041A\u0435\u043B\u044C\u0432\u0438\u043D\u0443|\u0635\u0641\u0631 \u0643\u0644\u0641\u0646|Cero Kelvin
+Plasma Blade|\u041F\u043B\u0430\u0437\u043C\u0435\u043D\u043D\u044B\u0439 \u043A\u043B\u0438\u043D\u043E\u043A|\u0646\u0635\u0644 \u0627\u0644\u0628\u0644\u0627\u0632\u0645\u0627|Hoja de plasma
+Galaxy Gun|\u0413\u0430\u043B\u0430\u043A\u0442\u0438\u0447\u0435\u0441\u043A\u0430\u044F \u043F\u0443\u0448\u043A\u0430|\u0633\u0644\u0627\u062D \u0627\u0644\u0645\u062C\u0631\u0629|Arma gal\xE1ctica
+Armageddon|\u0410\u0440\u043C\u0430\u0433\u0435\u0434\u0434\u043E\u043D|\u0647\u0631\u0645\u062C\u062F\u0648\u0646|Armaged\xF3n
+Titan King|\u041A\u043E\u0440\u043E\u043B\u044C \u0442\u0438\u0442\u0430\u043D\u043E\u0432|\u0645\u0644\u0643 \u0627\u0644\u062A\u064A\u062A\u0627\u0646|Rey tit\xE1n
+Zeus Mode|\u0420\u0435\u0436\u0438\u043C \u0417\u0435\u0432\u0441\u0430|\u0648\u0636\u0639 \u0632\u064A\u0648\u0633|Modo Zeus
+Bullet God|\u041A\u043E\u0440\u043E\u043B\u044C \u043F\u0443\u043B\u044C|\u0645\u0644\u0643 \u0627\u0644\u0631\u0635\u0627\u0635|Rey de las balas
+Gladiator|\u0413\u043B\u0430\u0434\u0438\u0430\u0442\u043E\u0440|\u0645\u0635\u0627\u0631\u0639 \u0631\u0648\u0645\u0627\u0646\u064A|Gladiador
+Meat Grinder|\u041C\u044F\u0441\u043E\u0440\u0443\u0431\u043A\u0430|\u0645\u0641\u0631\u0645\u0629|Trituradora
+Samurai Soul|\u0414\u0443\u0448\u0430 \u0441\u0430\u043C\u0443\u0440\u0430\u044F|\u0631\u0648\u062D \u0627\u0644\u0633\u0627\u0645\u0648\u0631\u0627\u064A|Alma de samur\xE1i
+Sky Fortress|\u041D\u0435\u0431\u0435\u0441\u043D\u0430\u044F \u043A\u0440\u0435\u043F\u043E\u0441\u0442\u044C|\u062D\u0635\u0646 \u0627\u0644\u0633\u0645\u0627\u0621|Fortaleza celeste
+Thousand Cuts|\u0422\u044B\u0441\u044F\u0447\u0430 \u043F\u043E\u0440\u0435\u0437\u043E\u0432|\u0623\u0644\u0641 \u0636\u0631\u0628\u0629|Mil cortes
+Sharpened Edge|\u0417\u0430\u0442\u043E\u0447\u0435\u043D\u043D\u0430\u044F \u043A\u0440\u043E\u043C\u043A\u0430|\u062D\u0627\u0641\u0629 \u0645\u0633\u0646\u0648\u0646\u0629|Filo afilado
+Featherweight Blade|\u041D\u0435\u0432\u0435\u0441\u043E\u043C\u044B\u0439 \u043A\u043B\u0438\u043D\u043E\u043A|\u0646\u0635\u0644 \u062E\u0641\u064A\u0641|Hoja ligera
+Rubber Soles|\u0420\u0435\u0437\u0438\u043D\u043E\u0432\u044B\u0435 \u043F\u043E\u0434\u043E\u0448\u0432\u044B|\u0646\u0639\u0627\u0644 \u0645\u0637\u0627\u0637\u064A\u0629|Suelas de goma
+Copper Tips|\u041C\u0435\u0434\u043D\u044B\u0435 \u043D\u0430\u043A\u043E\u043D\u0435\u0447\u043D\u0438\u043A\u0438|\u0631\u0624\u0648\u0633 \u0646\u062D\u0627\u0633\u064A\u0629|Puntas de cobre
+Spare Clip|\u0417\u0430\u043F\u0430\u0441\u043D\u0430\u044F \u043E\u0431\u043E\u0439\u043C\u0430|\u0645\u0634\u0637 \u0627\u062D\u062A\u064A\u0627\u0637\u064A|Peine de repuesto
+Double Espresso|\u0414\u0432\u043E\u0439\u043D\u043E\u0439 \u044D\u0441\u043F\u0440\u0435\u0441\u0441\u043E|\u0625\u0633\u0628\u0631\u064A\u0633\u0648 \u0645\u0632\u062F\u0648\u062C|Doble expreso
+Wind Sock|\u0412\u0435\u0442\u0440\u043E\u0443\u043A\u0430\u0437\u0430\u0442\u0435\u043B\u044C|\u062C\u0648\u0631\u0628 \u0627\u0644\u0631\u064A\u062D|Manga de viento
+First Aid Tin|\u0416\u0435\u0441\u0442\u044F\u043D\u0430\u044F \u0430\u043F\u0442\u0435\u0447\u043A\u0430|\u0639\u0644\u0628\u0629 \u0625\u0633\u0639\u0627\u0641|Lata de primeros auxilios
+Elbow Pads|\u041D\u0430\u043B\u043E\u043A\u043E\u0442\u043D\u0438\u043A\u0438|\u0648\u0627\u0642\u064A\u0627\u062A \u0627\u0644\u0645\u0631\u0641\u0642|Coderas
+Horseshoe Charm|\u041F\u043E\u0434\u0432\u0435\u0441\u043A\u0430-\u043F\u043E\u0434\u043A\u043E\u0432\u0430|\u062A\u0639\u0644\u064A\u0642\u0629 \u0627\u0644\u062D\u062F\u0648\u0629|Amuleto de herradura
+Tight Choke|\u0423\u0437\u043A\u0438\u0439 \u0447\u043E\u043A|\u062E\u0627\u0646\u0642 \u0636\u064A\u0642|Estrangulador ajustado
+Long Fuse|\u0414\u043B\u0438\u043D\u043D\u044B\u0439 \u0444\u0438\u0442\u0438\u043B\u044C|\u0641\u062A\u064A\u0644 \u0637\u0648\u064A\u0644|Mecha larga
+Shove Shells|\u0421\u043D\u0430\u0440\u044F\u0434\u044B-\u0442\u043E\u043B\u043A\u0430\u0447\u0438|\u0642\u0630\u0627\u0626\u0641 \u0627\u0644\u062F\u0641\u0639|Cartuchos empuj\xF3n
+Speed Loader Grip|\u0420\u0443\u043A\u043E\u044F\u0442\u044C \u0441\u043A\u043E\u0440\u043E\u0437\u0430\u0440\u044F\u0434\u043D\u0438\u043A\u0430|\u0645\u0642\u0628\u0636 \u0627\u0644\u0645\u0644\u0642\u0645 \u0627\u0644\u0633\u0631\u064A\u0639|Empu\xF1adura de carga r\xE1pida
+Protein Bar|\u041F\u0440\u043E\u0442\u0435\u0438\u043D\u043E\u0432\u044B\u0439 \u0431\u0430\u0442\u043E\u043D\u0447\u0438\u043A|\u0644\u0648\u062D \u0628\u0631\u0648\u062A\u064A\u0646|Barrita de prote\xEDnas
+Spring Laces|\u041F\u0440\u0443\u0436\u0438\u043D\u043D\u044B\u0435 \u0448\u043D\u0443\u0440\u043A\u0438|\u0623\u0631\u0628\u0637\u0629 \u0646\u0627\u0628\u0636\u064A\u0629|Cordones de muelle
+Calm Lungs|\u0421\u043F\u043E\u043A\u043E\u0439\u043D\u044B\u0435 \u043B\u0451\u0433\u043A\u0438\u0435|\u0631\u0626\u062A\u0627\u0646 \u0647\u0627\u062F\u0626\u062A\u0627\u0646|Pulmones en calma
+Knuckle Dusters|\u041A\u0440\u0435\u043F\u043A\u0438\u0439 \u043A\u0443\u043B\u0430\u043A|\u0642\u0628\u0636\u0629 \u0635\u0644\u0628\u0629|Pu\xF1o americano
+Four-Leaf Lint|\u041A\u043B\u0435\u0432\u0435\u0440\u043D\u044B\u0439 \u043F\u0443\u0448\u043E\u043A|\u0648\u0628\u0631 \u0627\u0644\u0628\u0631\u0633\u064A\u0645|Pelusa de tr\xE9bol
+Fast Feet|\u0411\u044B\u0441\u0442\u0440\u044B\u0435 \u043D\u043E\u0433\u0438|\u0642\u062F\u0645\u0627\u0646 \u0633\u0631\u064A\u0639\u062A\u0627\u0646|Pies r\xE1pidos
+Heated Tip|\u041D\u0430\u0433\u0440\u0435\u0442\u044B\u0439 \u043D\u0430\u043A\u043E\u043D\u0435\u0447\u043D\u0438\u043A|\u0631\u0623\u0633 \u0645\u0633\u062E\u0651\u0646|Punta caliente
+Chilled Tip|\u041E\u0445\u043B\u0430\u0436\u0434\u0451\u043D\u043D\u044B\u0439 \u043D\u0430\u043A\u043E\u043D\u0435\u0447\u043D\u0438\u043A|\u0631\u0623\u0633 \u0645\u0628\u0631\u0651\u062F|Punta helada
+Velocity Rounds|\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u0633\u0631\u0639\u0629|Balas de velocidad
+Leather Hide|\u0414\u0443\u0431\u043B\u0451\u043D\u0430\u044F \u043A\u043E\u0436\u0430|\u062C\u0644\u062F \u0645\u062F\u0628\u0648\u063A|Piel curtida
+Extra Breath|\u041B\u0438\u0448\u043D\u0438\u0439 \u0432\u0434\u043E\u0445|\u0646\u0641\u0633 \u0625\u0636\u0627\u0641\u064A|Aliento extra
+Snap Shot|\u041C\u043E\u043C\u0435\u043D\u0442\u0430\u043B\u044C\u043D\u044B\u0439 \u0432\u044B\u0441\u0442\u0440\u0435\u043B|\u0637\u0644\u0642\u0629 \u062E\u0627\u0637\u0641\u0629|Tiro instant\xE1neo
+Final Round|\u041F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0439 \u043F\u0430\u0442\u0440\u043E\u043D|\u0627\u0644\u0637\u0644\u0642\u0629 \u0627\u0644\u0623\u062E\u064A\u0631\u0629|\xDAltima bala
+Tiny Orb|\u041A\u0440\u043E\u0448\u0435\u0447\u043D\u044B\u0439 \u0448\u0430\u0440|\u0643\u0631\u0629 \u0636\u0626\u064A\u0644\u0629|Orbe diminuto
+Quick Draw|\u0411\u044B\u0441\u0442\u0440\u044B\u0439 \u0432\u044B\u0445\u0432\u0430\u0442|\u0633\u062D\u0628 \u0633\u0631\u064A\u0639|Desenfunde r\xE1pido
+Ninja Training|\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430 \u043D\u0438\u043D\u0434\u0437\u044F|\u062A\u062F\u0631\u064A\u0628 \u0627\u0644\u0646\u064A\u0646\u062C\u0627|Entrenamiento ninja
+Serrated Edge|\u0417\u0443\u0431\u0447\u0430\u0442\u043E\u0435 \u043B\u0435\u0437\u0432\u0438\u0435|\u062D\u0627\u0641\u0629 \u0645\u0633\u0646\u0646\u0629|Filo dentado
+Sniper Nest|\u0413\u043D\u0435\u0437\u0434\u043E \u0441\u043D\u0430\u0439\u043F\u0435\u0440\u0430|\u0639\u0634 \u0627\u0644\u0642\u0646\u0627\u0635|Nido de francotirador
+Spray Paint|\u0411\u0430\u043B\u043B\u043E\u043D\u0447\u0438\u043A \u0441 \u043A\u0440\u0430\u0441\u043A\u043E\u0439|\u0631\u0630\u0627\u0630 \u0627\u0644\u0637\u0644\u0627\u0621|Pintura en aerosol
+Ricochet Kit|\u041D\u0430\u0431\u043E\u0440 \u0434\u043B\u044F \u0440\u0438\u043A\u043E\u0448\u0435\u0442\u0430|\u0639\u062F\u0629 \u0627\u0644\u0627\u0631\u062A\u062F\u0627\u062F|Kit de rebote
+Drill Rounds|\u041F\u0443\u043B\u0438-\u0441\u0432\u0451\u0440\u043B\u0430|\u0631\u0635\u0627\u0635 \u0627\u0644\u0645\u062B\u0642\u0627\u0628|Balas taladro
+Heat Seeker Lite|\u0418\u0441\u043A\u0430\u0442\u0435\u043B\u044C \u0442\u0435\u043F\u043B\u0430 \u043B\u0430\u0439\u0442|\u0628\u0627\u062D\u062B \u062D\u0631\u0627\u0631\u0629 \u0645\u062E\u0641\u0641|Buscador t\xE9rmico ligero
+Mini Fuse|\u041C\u0438\u043D\u0438-\u0444\u0438\u0442\u0438\u043B\u044C|\u0641\u062A\u064A\u0644 \u0635\u063A\u064A\u0631|Minimecha
+Static Charge|\u0421\u0442\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u0437\u0430\u0440\u044F\u0434|\u0634\u062D\u0646\u0629 \u0633\u0627\u0643\u0646\u0629|Carga est\xE1tica
+Frostbite Rounds|\u041E\u0431\u043C\u043E\u0440\u0430\u0436\u0438\u0432\u0430\u044E\u0449\u0438\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0644\u0633\u0639\u0629 \u0627\u0644\u0635\u0642\u064A\u0639|Balas congelantes
+Ember Rounds|\u0422\u043B\u0435\u044E\u0449\u0438\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u062C\u0645\u0631|Balas de ascuas
+Bloodsucker Slugs|\u041F\u0443\u043B\u0438-\u043A\u0440\u043E\u0432\u043E\u0441\u043E\u0441\u044B|\u0631\u0635\u0627\u0635 \u0645\u0635\u0651\u0627\u0635|Balas chupasangre
+Iron Gut|\u0416\u0435\u043B\u0435\u0437\u043D\u044B\u0439 \u043F\u0440\u0435\u0441\u0441|\u0623\u062D\u0634\u0627\u0621 \u0645\u0646 \u062D\u062F\u064A\u062F|Tripas de hierro
+Kevlar Lining|\u041A\u0435\u0432\u043B\u0430\u0440\u043E\u0432\u0430\u044F \u043F\u043E\u0434\u043A\u043B\u0430\u0434\u043A\u0430|\u0628\u0637\u0627\u0646\u0629 \u0643\u064A\u0641\u0644\u0627\u0631|Forro de kevlar
+Rabbit Feet|\u041A\u0440\u043E\u043B\u0438\u0447\u044C\u0438 \u043B\u0430\u043F\u044B|\u0623\u0642\u062F\u0627\u0645 \u0627\u0644\u0623\u0631\u0646\u0628|Patas de conejo
+Rocket Sneakers|\u0420\u0430\u043A\u0435\u0442\u043D\u044B\u0435 \u043A\u0435\u0434\u044B|\u062D\u0630\u0627\u0621 \u0631\u064A\u0627\u0636\u064A \u0635\u0627\u0631\u0648\u062E\u064A|Zapatillas cohete
+Crater Hoppers|\u041F\u0440\u044B\u0433\u0443\u043D\u044B \u043F\u043E \u043A\u0440\u0430\u0442\u0435\u0440\u0430\u043C|\u0642\u0627\u0641\u0632\u0627\u062A \u0627\u0644\u0641\u0648\u0647\u0627\u062A|Saltacr\xE1teres
+Fast Mags|\u0411\u044B\u0441\u0442\u0440\u044B\u0435 \u043C\u0430\u0433\u0430\u0437\u0438\u043D\u044B|\u0645\u062E\u0627\u0632\u0646 \u0633\u0631\u064A\u0639\u0629|Cargadores r\xE1pidos
+Trigger Spring|\u041F\u0440\u0443\u0436\u0438\u043D\u0430 \u043A\u0443\u0440\u043A\u0430|\u0646\u0627\u0628\u0636 \u0627\u0644\u0632\u0646\u0627\u062F|Muelle del gatillo
+Pointy Bullets|\u041E\u0441\u0442\u0440\u044B\u0435 \u043D\u0430\u043A\u043E\u043D\u0435\u0447\u043D\u0438\u043A\u0438|\u0631\u0635\u0627\u0635 \u0645\u062F\u0628\u0628|Balas puntiagudas
+Thorn Vest|\u0428\u0438\u043F\u0430\u0441\u0442\u044B\u0439 \u0436\u0438\u043B\u0435\u0442|\u0633\u062A\u0631\u0629 \u0634\u0627\u0626\u0643\u0629 \u0635\u0644\u0628\u0629|Chaleco de espinas
+Medic Pouch|\u0421\u0443\u043C\u043A\u0430 \u043C\u0435\u0434\u0438\u043A\u0430|\u062C\u0631\u0627\u0628 \u0627\u0644\u0645\u0633\u0639\u0641|Bolsa de m\xE9dico
+Homecoming Rounds|\u041F\u0443\u043B\u0438-\u0434\u043E\u043C\u043E\u0441\u0435\u0434\u044B|\u0631\u0635\u0627\u0635 \u0627\u0644\u0639\u0648\u062F\u0629|Balas de regreso
+Streamer Cannon|\u041F\u0443\u0448\u043A\u0430-\u0441\u0435\u0440\u043F\u0430\u043D\u0442\u0438\u043D|\u0645\u062F\u0641\u0639 \u0627\u0644\u0634\u0631\u0627\u0626\u0637|Ca\xF1\xF3n de serpentinas
+Pressure Point|\u0411\u043E\u043B\u0435\u0432\u0430\u044F \u0442\u043E\u0447\u043A\u0430|\u0646\u0642\u0637\u0629 \u0636\u063A\u0637|Punto de presi\xF3n
+Blade Dancer|\u0422\u0430\u043D\u0446\u043E\u0440 \u0441 \u043A\u043B\u0438\u043D\u043A\u043E\u043C|\u0631\u0627\u0642\u0635 \u0627\u0644\u0646\u0635\u0644|Bailar\xEDn de hojas
+Bleeding Edge|\u041E\u0441\u0442\u0440\u0438\u0435 \u043F\u0440\u043E\u0433\u0440\u0435\u0441\u0441\u0430|\u0627\u0644\u062D\u0627\u0641\u0629 \u0627\u0644\u0645\u062A\u0642\u062F\u0645\u0629|Vanguardia
+Long Reach|\u0414\u043B\u0438\u043D\u043D\u044B\u0435 \u0440\u0443\u043A\u0438|\u0648\u0635\u0648\u0644 \u0628\u0639\u064A\u062F|Largo alcance
+Double Trouble|\u0414\u0432\u043E\u0439\u043D\u0430\u044F \u0431\u0435\u0434\u0430|\u0645\u0634\u0643\u0644\u0629 \u0645\u0632\u062F\u0648\u062C\u0629|Doble problema
+Splitter Caps|\u0420\u0430\u0441\u043A\u0430\u043B\u044B\u0432\u0430\u044E\u0449\u0438\u0435 \u043A\u0430\u043F\u0441\u044E\u043B\u0438|\u0643\u0628\u0633\u0648\u0644\u0627\u062A \u0627\u0644\u062A\u0642\u0633\u064A\u0645|C\xE1psulas divisoras
+Plasma Torch|\u041F\u043B\u0430\u0437\u043C\u0435\u043D\u043D\u044B\u0439 \u0440\u0435\u0437\u0430\u043A|\u0645\u0634\u0639\u0644 \u0628\u0644\u0627\u0632\u0645\u0627|Soplete de plasma
+Trampoline Fort|\u0411\u0430\u0442\u0443\u0442\u043D\u0430\u044F \u043A\u0440\u0435\u043F\u043E\u0441\u0442\u044C|\u062D\u0635\u0646 \u0627\u0644\u062A\u0631\u0627\u0645\u0628\u0648\u0644\u064A\u0646|Fuerte trampol\xEDn
+Plummet Shells|\u041F\u0430\u0434\u0430\u044E\u0449\u0438\u0435 \u0441\u043D\u0430\u0440\u044F\u0434\u044B|\u0642\u0630\u0627\u0626\u0641 \u0647\u0627\u0648\u064A\u0629|Proyectiles en picado
+Turbo Mag|\u0422\u0443\u0440\u0431\u043E\u043C\u0430\u0433\u0430\u0437\u0438\u043D|\u0645\u062E\u0632\u0646 \u0627\u0644\u062A\u064A\u0631\u0628\u0648|Cargador turbo
+Ice Skin|\u041B\u0435\u0434\u044F\u043D\u0430\u044F \u043A\u043E\u0436\u0430|\u062C\u0644\u062F \u0627\u0644\u062C\u0644\u064A\u062F|Piel de hielo
+Fire Walker|\u0418\u0434\u0443\u0449\u0438\u0439 \u043F\u043E \u043E\u0433\u043D\u044E|\u0627\u0644\u0633\u0627\u0626\u0631 \u0639\u0644\u0649 \u0627\u0644\u0646\u0627\u0631|Caminafuegos
+Nosferatu Rounds|\u041F\u0443\u043B\u0438 \u041D\u043E\u0441\u0444\u0435\u0440\u0430\u0442\u0443|\u0631\u0635\u0627\u0635 \u0646\u0648\u0633\u0641\u064A\u0631\u0627\u062A\u0648|Balas Nosferatu
+Cloud Step|\u0428\u0430\u0433 \u043F\u043E \u043E\u0431\u043B\u0430\u043A\u0443|\u062E\u0637\u0648\u0629 \u0627\u0644\u063A\u064A\u0645\u0629|Paso de nube
+Cannon Arm|\u0420\u0443\u043A\u0430-\u043F\u0443\u0448\u043A\u0430|\u0630\u0631\u0627\u0639 \u0627\u0644\u0645\u062F\u0641\u0639|Brazo ca\xF1\xF3n
+Hunter Scope|\u041F\u0440\u0438\u0446\u0435\u043B \u043E\u0445\u043E\u0442\u043D\u0438\u043A\u0430|\u0645\u0646\u0638\u0627\u0631 \u0627\u0644\u0635\u064A\u0627\u062F|Mira de cazador
+Spinning Moons|\u041A\u0440\u0443\u0436\u0430\u0449\u0438\u0435 \u043B\u0443\u043D\u044B|\u0623\u0642\u0645\u0627\u0631 \u062F\u0648\u0627\u0631\u0629|Lunas giratorias
+Battle Medic|\u0411\u043E\u0435\u0432\u043E\u0439 \u043C\u0435\u0434\u0438\u043A|\u0645\u0633\u0639\u0641 \u0627\u0644\u0645\u0639\u0631\u0643\u0629|M\xE9dico de batalla
+Sprint Gunner|\u0421\u0442\u0440\u0435\u043B\u043E\u043A \u043D\u0430 \u0431\u0435\u0433\u0443|\u0631\u0627\u0645\u064A \u0627\u0644\u0639\u062F\u0648 \u0627\u0644\u0633\u0631\u064A\u0639|Artillero veloz
+Sky Shooter|\u041D\u0435\u0431\u0435\u0441\u043D\u044B\u0439 \u0441\u0442\u0440\u0435\u043B\u043E\u043A|\u0631\u0627\u0645\u064A \u0627\u0644\u0633\u0645\u0627\u0621|Tirador celeste
+Camper Kit|\u041D\u0430\u0431\u043E\u0440 \u043A\u0435\u043C\u043F\u0435\u0440\u0430|\u0639\u062F\u0629 \u0627\u0644\u0645\u062A\u0631\u0628\u0635|Kit de campero
+Frost Fang|\u041B\u0435\u0434\u044F\u043D\u043E\u0439 \u043A\u043B\u044B\u043A|\u0646\u0627\u0628 \u0627\u0644\u0635\u0642\u064A\u0639|Colmillo helado
+Storm Blade|\u041A\u043B\u0438\u043D\u043E\u043A \u0431\u0443\u0440\u0438|\u0646\u0635\u0644 \u0627\u0644\u0639\u0627\u0635\u0641\u0629|Hoja de tormenta
+Wave Master|\u041C\u0430\u0441\u0442\u0435\u0440 \u0432\u043E\u043B\u043D|\u0633\u064A\u062F \u0627\u0644\u0645\u0648\u062C\u0627\u062A|Maestro de ondas
+Sky Splitter|\u0420\u0430\u0441\u0441\u0435\u043A\u0430\u0442\u0435\u043B\u044C \u043D\u0435\u0431\u0435\u0441|\u0634\u0627\u0642\u0651 \u0627\u0644\u0633\u0645\u0627\u0621|Partecielos
+Meteor Slugs|\u041C\u0435\u0442\u0435\u043E\u0440\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u0646\u064A\u0627\u0632\u0643|Balas meteoro
+Blizzard Core|\u0421\u0435\u0440\u0434\u0446\u0435 \u043C\u0435\u0442\u0435\u043B\u0438|\u0642\u0644\u0628 \u0627\u0644\u0639\u0627\u0635\u0641\u0629 \u0627\u0644\u062B\u0644\u062C\u064A\u0629|N\xFAcleo de ventisca
+Inferno Mag|\u041F\u044B\u043B\u0430\u044E\u0449\u0438\u0439 \u043C\u0430\u0433\u0430\u0437\u0438\u043D|\u0645\u062E\u0632\u0646 \u0627\u0644\u0644\u0647\u0628|Cargador infernal
+Spectre Slugs|\u041F\u0443\u043B\u0438-\u0434\u0443\u0445\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u0634\u0628\u062D \u0627\u0644\u062B\u0642\u064A\u0644|Balas espectrales
+Titan Plating|\u0422\u0438\u0442\u0430\u043D\u043E\u0432\u0430\u044F \u0431\u0440\u043E\u043D\u044F|\u062A\u0635\u0641\u064A\u062D \u0627\u0644\u062A\u064A\u062A\u0627\u0646|Blindaje de tit\xE1n
+Hyper Legs|\u0413\u0438\u043F\u0435\u0440\u043D\u043E\u0433\u0438|\u0633\u0627\u0642\u0627\u0646 \u062E\u0627\u0631\u0642\u062A\u0627\u0646|Hiperpiernas
+Frag Rain|\u0414\u043E\u0436\u0434\u044C \u043E\u0441\u043A\u043E\u043B\u043A\u043E\u0432|\u0645\u0637\u0631 \u0627\u0644\u0634\u0638\u0627\u064A\u0627|Lluvia de fragmentos
+Crimson Eclipse|\u0411\u0430\u0433\u0440\u043E\u0432\u043E\u0435 \u0437\u0430\u0442\u043C\u0435\u043D\u0438\u0435|\u0643\u0633\u0648\u0641 \u0642\u0631\u0645\u0632\u064A|Eclipse carmes\xED
+Clockwork Gun|\u0417\u0430\u0432\u043E\u0434\u043D\u0430\u044F \u043F\u0443\u0448\u043A\u0430|\u0633\u0644\u0627\u062D \u0645\u064A\u0643\u0627\u0646\u064A\u0643\u064A|Arma de relojer\xEDa
+Magnet Field|\u041C\u0430\u0433\u043D\u0438\u0442\u043D\u043E\u0435 \u043F\u043E\u043B\u0435|\u062D\u0642\u0644 \u0645\u063A\u0646\u0627\u0637\u064A\u0633\u064A|Campo magn\xE9tico
+Void Edge|\u041B\u0435\u0437\u0432\u0438\u0435 \u043F\u0443\u0441\u0442\u043E\u0442\u044B|\u062D\u0627\u0641\u0629 \u0627\u0644\u0641\u0631\u0627\u063A|Filo del vac\xEDo
+Reaper Scythe|\u041A\u043E\u0441\u0430 \u0436\u043D\u0435\u0446\u0430|\u0645\u0646\u062C\u0644 \u0627\u0644\u062D\u0627\u0635\u062F|Guada\xF1a segadora
+Wolf Pack|\u0412\u043E\u043B\u0447\u044C\u044F \u0441\u0442\u0430\u044F|\u0642\u0637\u064A\u0639 \u0627\u0644\u0630\u0626\u0627\u0628|Manada de lobos
+Sun Cannon|\u0421\u043E\u043B\u043D\u0435\u0447\u043D\u0430\u044F \u043F\u0443\u0448\u043A\u0430|\u0645\u062F\u0641\u0639 \u0627\u0644\u0634\u0645\u0633|Ca\xF1\xF3n solar
+Arctic Fortress|\u0410\u0440\u043A\u0442\u0438\u0447\u0435\u0441\u043A\u0430\u044F \u043A\u0440\u0435\u043F\u043E\u0441\u0442\u044C|\u062D\u0635\u0646 \u0627\u0644\u0642\u0637\u0628|Fortaleza \xE1rtica
+Lightning Lord|\u041B\u043E\u0440\u0434 \u043C\u043E\u043B\u043D\u0438\u0439|\u0623\u0645\u064A\u0631 \u0627\u0644\u0628\u0631\u0642|Amo del rayo
+Pegasus Boots|\u0421\u0430\u043F\u043E\u0433\u0438 \u041F\u0435\u0433\u0430\u0441\u0430|\u062D\u0630\u0627\u0621 \u0628\u064A\u063A\u0627\u0633\u0648\u0633|Botas de Pegaso
+Golden Arsenal|\u0417\u043E\u043B\u043E\u0442\u043E\u0439 \u0430\u0440\u0441\u0435\u043D\u0430\u043B|\u062A\u0631\u0633\u0627\u0646\u0629 \u0630\u0647\u0628\u064A\u0629|Arsenal dorado
+Sword Saint|\u0421\u0432\u044F\u0442\u043E\u0439 \u043C\u0435\u0447\u0430|\u062D\u0643\u064A\u0645 \u0627\u0644\u0633\u064A\u0641|Santo de la espada
+Infinity Gauntlet|\u041F\u0435\u0440\u0447\u0430\u0442\u043A\u0430 \u0431\u0435\u0441\u043A\u043E\u043D\u0435\u0447\u043D\u043E\u0441\u0442\u0438|\u0642\u0641\u0627\u0632 \u0627\u0644\u0644\u0627\u0646\u0647\u0627\u064A\u0629|Guantelete infinito
+Black Sun|\u0427\u0451\u0440\u043D\u043E\u0435 \u0441\u043E\u043B\u043D\u0446\u0435|\u0627\u0644\u0634\u0645\u0633 \u0627\u0644\u0633\u0648\u062F\u0627\u0621|Sol negro
+Omega Swarm|\u0420\u043E\u0439 \u041E\u043C\u0435\u0433\u0430|\u0633\u0631\u0628 \u0623\u0648\u0645\u064A\u063A\u0627|Enjambre omega
+Pocket Shield|\u041A\u0430\u0440\u043C\u0430\u043D\u043D\u044B\u0439 \u0449\u0438\u0442|\u062F\u0631\u0639 \u0627\u0644\u062C\u064A\u0628|Escudo de bolsillo
+Sidestep|\u0423\u043A\u043B\u043E\u043D \u0432 \u0441\u0442\u043E\u0440\u043E\u043D\u0443|\u062A\u0641\u0627\u062F\u064D \u062C\u0627\u0646\u0628\u064A|Esquiva lateral
+Spiky Mirror|\u0428\u0438\u043F\u0430\u0441\u0442\u043E\u0435 \u0437\u0435\u0440\u043A\u0430\u043B\u043E|\u0645\u0631\u0622\u0629 \u0634\u0627\u0626\u0643\u0629|Espejo con p\xFAas
+Hot Streak|\u041F\u043E\u043B\u043E\u0441\u0430 \u0443\u0434\u0430\u0447\u0438|\u0633\u0644\u0633\u0644\u0629 \u0645\u0648\u0641\u0642\u0629|Racha caliente
+Pep Pills|\u0411\u043E\u0434\u0440\u044F\u0449\u0438\u0435 \u043B\u0435\u0434\u0435\u043D\u0446\u044B|\u062D\u0644\u0648\u0649 \u0627\u0644\u0646\u0634\u0627\u0637|Caramelos de energ\xEDa
+Head Stomper|\u041F\u0440\u044B\u0436\u043E\u043A \u043D\u0430 \u0433\u043E\u043B\u043E\u0432\u0443|\u062F\u0627\u0639\u0633 \u0627\u0644\u0631\u0624\u0648\u0633|Pisacabezas
+Hop Pop|\u041F\u0440\u044B\u0433-\u0445\u043B\u043E\u043F|\u0646\u0637\u0629 \u0648\u0641\u0631\u0642\u0639\u0629|Salto y pum
+Chill Breeze|\u0417\u044F\u0431\u043A\u0438\u0439 \u0432\u0435\u0442\u0435\u0440\u043E\u043A|\u0646\u0633\u0645\u0629 \u0642\u0627\u0631\u0633\u0629|Brisa helada
+Hot Feet|\u0413\u043E\u0440\u044F\u0447\u0438\u0435 \u043F\u044F\u0442\u043A\u0438|\u0623\u0642\u062F\u0627\u0645 \u0633\u0627\u062E\u0646\u0629|Pies calientes
+Fifth Round|\u041F\u044F\u0442\u044B\u0439 \u043F\u0430\u0442\u0440\u043E\u043D|\u0627\u0644\u0637\u0644\u0642\u0629 \u0627\u0644\u062E\u0627\u0645\u0633\u0629|Quinta bala
+Finisher|\u0424\u0438\u043D\u0438\u0448\u0451\u0440|\u0627\u0644\u0645\u064F\u0646\u0647\u064A|Rematador
+Static Crits|\u0421\u0442\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0435 \u043A\u0440\u0438\u0442\u044B|\u0636\u0631\u0628\u0627\u062A \u062D\u0631\u062C\u0629 \u0633\u0627\u0643\u0646\u0629|Cr\xEDticos est\xE1ticos
+Chameleon Patch|\u041D\u0430\u0448\u0438\u0432\u043A\u0430 \u0445\u0430\u043C\u0435\u043B\u0435\u043E\u043D\u0430|\u0631\u0642\u0639\u0629 \u0627\u0644\u062D\u0631\u0628\u0627\u0621|Parche camale\xF3n
+Packing Foam|\u0423\u043F\u0430\u043A\u043E\u0432\u043E\u0447\u043D\u0430\u044F \u043F\u0435\u043D\u0430|\u0631\u063A\u0648\u0629 \u062A\u063A\u0644\u064A\u0641|Espuma de embalaje
+Quick Feet|\u0428\u0443\u0441\u0442\u0440\u044B\u0435 \u043D\u043E\u0433\u0438|\u0642\u062F\u0645\u0627\u0646 \u062E\u0641\u064A\u0641\u062A\u0627\u0646|Pies ligeros
+Prickly Vest|\u041A\u043E\u043B\u044E\u0447\u0438\u0439 \u0436\u0438\u043B\u0435\u0442|\u0635\u062F\u0631\u064A\u0629 \u0634\u0648\u0643\u064A\u0629|Chaleco espinoso
+Warm Up|\u0420\u0430\u0437\u043C\u0438\u043D\u043A\u0430|\u0625\u062D\u0645\u0627\u0621|Calentamiento
+Sugar Rush|\u0421\u0430\u0445\u0430\u0440\u043D\u044B\u0439 \u043F\u0440\u0438\u043B\u0438\u0432|\u0627\u0646\u062F\u0641\u0627\u0639 \u0627\u0644\u0633\u0643\u0631|Subid\xF3n de az\xFAcar
+Heavy Heels|\u0422\u044F\u0436\u0451\u043B\u044B\u0435 \u043A\u0430\u0431\u043B\u0443\u043A\u0438|\u0643\u0639\u0648\u0628 \u062B\u0642\u064A\u0644\u0629|Tacones pesados
+Puff Jump|\u041F\u044B\u0448\u043D\u044B\u0439 \u043F\u0440\u044B\u0436\u043E\u043A|\u0642\u0641\u0632\u0629 \u0645\u0646\u0641\u0648\u062E\u0629|Salto esponjoso
+Frosty Breath|\u041C\u043E\u0440\u043E\u0437\u043D\u043E\u0435 \u0434\u044B\u0445\u0430\u043D\u0438\u0435|\u0646\u0641\u0633 \u0645\u062A\u062C\u0645\u062F|Aliento helado
+Matchstick Soles|\u041F\u043E\u0434\u043E\u0448\u0432\u044B-\u0441\u043F\u0438\u0447\u043A\u0438|\u0646\u0639\u0627\u0644 \u0627\u0644\u062B\u0642\u0627\u0628|Suelas de cerilla
+Victory Reload|\u041F\u043E\u0431\u0435\u0434\u043D\u0430\u044F \u043F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0430|\u062A\u0644\u0642\u064A\u0645 \u0627\u0644\u0646\u0635\u0631|Recarga de victoria
+Shoulder Bump|\u0422\u043E\u043B\u0447\u043E\u043A \u043F\u043B\u0435\u0447\u043E\u043C|\u062F\u0641\u0639\u0629 \u0643\u062A\u0641|Empuj\xF3n de hombro
+Crit Sparker|\u0418\u0441\u043A\u0440\u0438\u0442\u0435\u043B\u044C|\u0645\u064F\u0634\u0639\u0644 \u0627\u0644\u0636\u0631\u0628\u0627\u062A \u0627\u0644\u062D\u0631\u062C\u0629|Chispa cr\xEDtica
+Mercy Rule|\u041F\u0440\u0430\u0432\u0438\u043B\u043E \u043C\u0438\u043B\u043E\u0441\u0435\u0440\u0434\u0438\u044F|\u0642\u0627\u0639\u062F\u0629 \u0627\u0644\u0631\u062D\u0645\u0629|Regla de piedad
+Landmine Kit|\u041D\u0430\u0431\u043E\u0440 \u043C\u0438\u043D|\u0639\u062F\u0629 \u0627\u0644\u0623\u0644\u063A\u0627\u0645|Kit de minas
+Barrier Belt|\u041F\u043E\u044F\u0441-\u0431\u0430\u0440\u044C\u0435\u0440|\u062D\u0632\u0627\u0645 \u0627\u0644\u062D\u0627\u062C\u0632|Cintur\xF3n barrera
+Matador|\u041C\u0430\u0442\u0430\u0434\u043E\u0440|\u0645\u0627\u062A\u0627\u062F\u0648\u0631|Matador
+Mirror Coat|\u0417\u0435\u0440\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u043F\u043B\u0430\u0449|\u0645\u0639\u0637\u0641 \u0627\u0644\u0645\u0631\u0622\u0629|Abrigo espejo
+Snowball Effect|\u042D\u0444\u0444\u0435\u043A\u0442 \u0441\u043D\u0435\u0436\u043D\u043E\u0433\u043E \u043A\u043E\u043C\u0430|\u062A\u0623\u062B\u064A\u0631 \u0643\u0631\u0629 \u0627\u0644\u062B\u0644\u062C|Efecto bola de nieve
+Fight or Flight|\u0411\u0435\u0439 \u0438\u043B\u0438 \u0431\u0435\u0433\u0438|\u0642\u0627\u062A\u0644 \u0623\u0648 \u0627\u0647\u0631\u0628|Lucha o huye
+Skull Crushers|\u041A\u0440\u0435\u043F\u043A\u0438\u0435 \u043A\u0430\u0431\u043B\u0443\u043A\u0438|\u0645\u062D\u0637\u0645\u0627\u062A \u0627\u0644\u062E\u0648\u0630|Rompecascos
+Thunder Hop|\u0413\u0440\u043E\u043C\u043E\u0432\u043E\u0439 \u043F\u0440\u044B\u0436\u043E\u043A|\u0642\u0641\u0632\u0629 \u0627\u0644\u0631\u0639\u062F|Salto trueno
+Winter Coat|\u0417\u0438\u043C\u043D\u0435\u0435 \u043F\u0430\u043B\u044C\u0442\u043E|\u0645\u0639\u0637\u0641 \u0634\u062A\u0648\u064A|Abrigo de invierno
+Arsonist Boots|\u041F\u044B\u043B\u0430\u044E\u0449\u0438\u0435 \u0431\u043E\u0442\u0438\u043D\u043A\u0438|\u062D\u0630\u0627\u0621 \u0645\u0644\u062A\u0647\u0628|Botas ardientes
+Fist of Five|\u041A\u0443\u043B\u0430\u043A \u043F\u044F\u0442\u0438|\u0642\u0628\u0636\u0629 \u0627\u0644\u062E\u0645\u0633\u0629|Pu\xF1o de cinco
+Guillotine Rounds|\u041F\u0443\u043B\u0438-\u0433\u0438\u043B\u044C\u043E\u0442\u0438\u043D\u044B|\u0631\u0635\u0627\u0635 \u0627\u0644\u0645\u0642\u0635\u0644\u0629|Balas guillotina
+Crit Conductor|\u041F\u0440\u043E\u0432\u043E\u0434\u043D\u0438\u043A \u043A\u0440\u0438\u0442\u043E\u0432|\u0645\u0648\u0635\u0644 \u0627\u0644\u0636\u0631\u0628\u0627\u062A \u0627\u0644\u062D\u0631\u062C\u0629|Conductor cr\xEDtico
+Ghillie Suit|\u041C\u0430\u0441\u043A\u0445\u0430\u043B\u0430\u0442|\u0628\u062F\u0644\u0629 \u0627\u0644\u062A\u0645\u0648\u064A\u0647|Traje de camuflaje
+Speed Loader Belt|\u041F\u043E\u044F\u0441 \u0441\u043A\u043E\u0440\u043E\u0437\u0430\u0440\u044F\u0434\u043D\u0438\u043A\u0430|\u062D\u0632\u0627\u0645 \u0627\u0644\u0645\u0644\u0642\u0645 \u0627\u0644\u0633\u0631\u064A\u0639|Cintur\xF3n de carga r\xE1pida
+Battering Ram|\u0422\u0430\u0440\u0430\u043D|\u0643\u0628\u0634 \u0627\u0644\u0627\u0642\u062A\u062D\u0627\u0645|Ariete
+Black Hole Seed|\u0421\u0435\u043C\u044F \u0447\u0451\u0440\u043D\u043E\u0439 \u0434\u044B\u0440\u044B|\u0628\u0630\u0631\u0629 \u0627\u0644\u062B\u0642\u0628 \u0627\u0644\u0623\u0633\u0648\u062F|Semilla de agujero negro
+Orbital Beacon|\u041E\u0440\u0431\u0438\u0442\u0430\u043B\u044C\u043D\u044B\u0439 \u043C\u0430\u044F\u043A|\u0645\u0646\u0627\u0631\u0629 \u0645\u062F\u0627\u0631\u064A\u0629|Baliza orbital
+Tractor Rounds|\u041F\u0440\u0438\u0442\u044F\u0433\u0438\u0432\u0430\u044E\u0449\u0438\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u062C\u0630\u0628|Balas tractoras
+Trip Wire|\u0420\u0430\u0441\u0442\u044F\u0436\u043A\u0430 \u0441 \u0441\u044E\u0440\u043F\u0440\u0438\u0437\u043E\u043C|\u0633\u0644\u0643 \u0627\u0644\u062A\u0639\u062B\u0631|Cable trampa
+Kinetic Barrier|\u041A\u0438\u043D\u0435\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u0431\u0430\u0440\u044C\u0435\u0440|\u062D\u0627\u062C\u0632 \u062D\u0631\u0643\u064A|Barrera cin\xE9tica
+Slippery|\u0421\u043A\u043E\u043B\u044C\u0437\u043A\u0438\u0439|\u0632\u064E\u0644\u0650\u0642|Resbaladizo
+Pogo Pounce|\u041F\u0440\u044B\u0436\u043E\u043A-\u0430\u0442\u0430\u043A\u0430|\u0627\u0646\u0642\u0636\u0627\u0636 \u0627\u0644\u0642\u0641\u0632|Salto al ataque
+Frost Halo|\u041C\u043E\u0440\u043E\u0437\u043D\u044B\u0439 \u043D\u0438\u043C\u0431|\u0647\u0627\u0644\u0629 \u0627\u0644\u0635\u0642\u064A\u0639|Halo helado
+Lucky Lightning|\u0421\u0447\u0430\u0441\u0442\u043B\u0438\u0432\u0430\u044F \u043C\u043E\u043B\u043D\u0438\u044F|\u0628\u0631\u0642 \u0627\u0644\u062D\u0638|Rayo afortunado
+Second Chance|\u0412\u0442\u043E\u0440\u043E\u0439 \u0448\u0430\u043D\u0441|\u0641\u0631\u0635\u0629 \u062B\u0627\u0646\u064A\u0629|Segunda oportunidad
+Minefield|\u041C\u0438\u043D\u043D\u043E\u0435 \u043F\u043E\u043B\u0435|\u062D\u0642\u0644 \u0623\u0644\u063A\u0627\u0645|Campo de minas
+Aegis Field|\u041F\u043E\u043B\u0435 \u042D\u0433\u0438\u0434\u044B|\u062D\u0642\u0644 \u0627\u0644\u0625\u064A\u062C\u064A\u0633|Campo \xE9gida
+Phantom Step|\u041F\u0440\u0438\u0437\u0440\u0430\u0447\u043D\u044B\u0439 \u0448\u0430\u0433|\u062E\u0637\u0648\u0629 \u0627\u0644\u0637\u064A\u0641|Paso fantasma
+Hall of Mirrors|\u0417\u0435\u0440\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u0437\u0430\u043B|\u0642\u0627\u0639\u0629 \u0627\u0644\u0645\u0631\u0627\u064A\u0627|Sala de espejos
+Rolling Thunder|\u0420\u0430\u0441\u043A\u0430\u0442\u044B \u0433\u0440\u043E\u043C\u0430|\u0631\u0639\u062F \u0645\u062A\u062F\u062D\u0631\u062C|Trueno rodante
+Adrenal Gland|\u041F\u0440\u0438\u043B\u0438\u0432 \u0441\u0438\u043B|\u062F\u0641\u0642\u0629 \u0642\u0648\u0629|Subid\xF3n de fuerza
+Crater Makers|\u0414\u0435\u043B\u0430\u0442\u0435\u043B\u0438 \u043A\u0440\u0430\u0442\u0435\u0440\u043E\u0432|\u0635\u0627\u0646\u0639\u0627\u062A \u0627\u0644\u0641\u0648\u0647\u0627\u062A|Hacecr\xE1teres
+Sonic Boom|\u0417\u0432\u0443\u043A\u043E\u0432\u043E\u0439 \u0443\u0434\u0430\u0440|\u062F\u0648\u064A \u0635\u0648\u062A\u064A|Estampido s\xF3nico
+Permafrost Aura|\u0410\u0443\u0440\u0430 \u043C\u0435\u0440\u0437\u043B\u043E\u0442\u044B|\u0647\u0627\u0644\u0629 \u0627\u0644\u062C\u0644\u064A\u062F \u0627\u0644\u062F\u0627\u0626\u0645|Aura de permafrost
+Inferno Sprint|\u041E\u0433\u043D\u0435\u043D\u043D\u044B\u0439 \u0441\u043F\u0440\u0438\u043D\u0442|\u0639\u062F\u0648 \u0627\u0644\u0644\u0647\u0628|Carrera infernal
+Cannon Fifth|\u041F\u044F\u0442\u044B\u0439 \u2014 \u043F\u0443\u0448\u0435\u0447\u043D\u044B\u0439|\u0627\u0644\u062E\u0627\u0645\u0633\u0629 \u0645\u062F\u0641\u0639\u064A\u0629|Quinto ca\xF1onazo
+Reaper Rounds|\u041F\u0443\u043B\u0438 \u0436\u043D\u0435\u0446\u0430|\u0631\u0635\u0627\u0635 \u0627\u0644\u062D\u0627\u0635\u062F|Balas segadoras
+Sky Judge|\u041D\u0435\u0431\u0435\u0441\u043D\u044B\u0439 \u0441\u0443\u0434\u044C\u044F|\u0642\u0627\u0636\u064A \u0627\u0644\u0633\u0645\u0627\u0621|Juez celeste
+Invisibility Cloak|\u041F\u043B\u0430\u0449-\u043D\u0435\u0432\u0438\u0434\u0438\u043C\u043A\u0430|\u0639\u0628\u0627\u0621\u0629 \u0627\u0644\u0625\u062E\u0641\u0627\u0621|Capa de invisibilidad
+Human Cannonball|\u0427\u0435\u043B\u043E\u0432\u0435\u043A-\u044F\u0434\u0440\u043E|\u0642\u0630\u064A\u0641\u0629 \u0628\u0634\u0631\u064A\u0629|Hombre bala
+Singularity Seed|\u0421\u0435\u043C\u044F \u0441\u0438\u043D\u0433\u0443\u043B\u044F\u0440\u043D\u043E\u0441\u0442\u0438|\u0628\u0630\u0631\u0629 \u0627\u0644\u062A\u0641\u0631\u062F|Semilla de singularidad
+Laser Satellite|\u041B\u0430\u0437\u0435\u0440\u043D\u044B\u0439 \u0441\u043F\u0443\u0442\u043D\u0438\u043A|\u0642\u0645\u0631 \u0627\u0644\u0644\u064A\u0632\u0631|Sat\xE9lite l\xE1ser
+Grappling Gun|\u041A\u0440\u044E\u043A-\u043A\u043E\u0448\u043A\u0430|\u0645\u0633\u062F\u0633 \u0627\u0644\u062E\u0637\u0627\u0641|Pistola gancho
+Cat Lives|\u041A\u043E\u0448\u0430\u0447\u044C\u0438 \u0436\u0438\u0437\u043D\u0438|\u0623\u0631\u0648\u0627\u062D \u0627\u0644\u0642\u0637\u0629|Vidas de gato
+Blast Shield|\u0412\u0437\u0440\u044B\u0432\u043E\u0437\u0430\u0449\u0438\u0442\u0430|\u062F\u0631\u0639 \u0627\u0644\u0627\u0646\u0641\u062C\u0627\u0631|Escudo antiexplosi\xF3n
+Claymore Belt|\u041F\u043E\u044F\u0441 \u0441 \u043C\u0438\u043D\u0430\u043C\u0438|\u062D\u0632\u0627\u0645 \u0627\u0644\u0623\u0644\u063A\u0627\u0645|Cintur\xF3n de minas
+Force Field|\u0421\u0438\u043B\u043E\u0432\u043E\u0435 \u043F\u043E\u043B\u0435|\u062D\u0642\u0644 \u0627\u0644\u0642\u0648\u0629|Campo de fuerza
+Matrix Dodge|\u0423\u043A\u043B\u043E\u043D\u0435\u043D\u0438\u0435 \u0432 \u0437\u0430\u043C\u0435\u0434\u043B\u0435\u043D\u0438\u0438|\u0645\u0631\u0627\u0648\u063A\u0629 \u0628\u0627\u0644\u062D\u0631\u0643\u0629 \u0627\u0644\u0628\u0637\u064A\u0626\u0629|Esquiva a c\xE1mara lenta
+Unstoppable Force|\u041D\u0435\u0443\u0434\u0435\u0440\u0436\u0438\u043C\u0430\u044F \u0441\u0438\u043B\u0430|\u0642\u0648\u0629 \u0644\u0627 \u062A\u064F\u0635\u062F|Fuerza imparable
+Titan Stomp|\u0422\u043E\u043F\u043E\u0442 \u0442\u0438\u0442\u0430\u043D\u0430|\u062F\u0639\u0633\u0629 \u0627\u0644\u062A\u064A\u062A\u0627\u0646|Pisot\xF3n de tit\xE1n
+Absolute Zero Aura|\u0410\u0443\u0440\u0430 \u0430\u0431\u0441\u043E\u043B\u044E\u0442\u043D\u043E\u0433\u043E \u043D\u0443\u043B\u044F|\u0647\u0627\u0644\u0629 \u0627\u0644\u0635\u0641\u0631 \u0627\u0644\u0645\u0637\u0644\u0642|Aura de cero absoluto
+Phoenix Trail|\u0421\u043B\u0435\u0434 \u0444\u0435\u043D\u0438\u043A\u0441\u0430|\u0623\u062B\u0631 \u0627\u0644\u0639\u0646\u0642\u0627\u0621|Estela de f\xE9nix
+Railgun Fifth|\u041F\u044F\u0442\u044B\u0439 \u2014 \u0440\u0435\u043B\u044C\u0441\u043E\u0432\u044B\u0439|\u0627\u0644\u062E\u0627\u0645\u0633\u0629 \u0643\u0647\u0631\u0648\u0645\u063A\u0646\u0627\u0637\u064A\u0633\u064A\u0629|Quinto disparo de riel
+Final Sentence|\u041F\u0440\u0438\u0433\u043E\u0432\u043E\u0440|\u062D\u0643\u0645 \u0646\u0647\u0627\u0626\u064A|Sentencia final
+Zeus Crits|\u041A\u0440\u0438\u0442\u044B \u0417\u0435\u0432\u0441\u0430|\u0636\u0631\u0628\u0627\u062A \u0632\u064A\u0648\u0633 \u0627\u0644\u062D\u0631\u062C\u0629|Cr\xEDticos de Zeus
+Predator Camo|\u041C\u0430\u0441\u043A\u0438\u0440\u043E\u0432\u043A\u0430 \u0445\u0438\u0449\u043D\u0438\u043A\u0430|\u062A\u0645\u0648\u064A\u0647 \u0627\u0644\u0645\u0641\u062A\u0631\u0633|Camuflaje depredador
+Gravity Grave|\u0413\u0440\u0430\u0432\u0438\u0442\u0430\u0446\u0438\u043E\u043D\u043D\u0430\u044F \u043B\u043E\u0432\u0443\u0448\u043A\u0430|\u0641\u062E \u0627\u0644\u062C\u0627\u0630\u0628\u064A\u0629|Trampa gravitatoria
+Ion Cannon|\u0418\u043E\u043D\u043D\u0430\u044F \u043F\u0443\u0448\u043A\u0430|\u0645\u062F\u0641\u0639 \u0623\u064A\u0648\u0646\u064A|Ca\xF1\xF3n de iones
+Nine Lives|\u0414\u0435\u0432\u044F\u0442\u044C \u0436\u0438\u0437\u043D\u0435\u0439|\u062A\u0633\u0639 \u0623\u0631\u0648\u0627\u062D|Nueve vidas
+Bomb Squad|\u0421\u0430\u043F\u0451\u0440\u044B|\u0641\u0631\u0642\u0629 \u0627\u0644\u0645\u062A\u0641\u062C\u0631\u0627\u062A|Brigada antibombas
+Invincible Aegis|\u041D\u0435\u043F\u043E\u0431\u0435\u0434\u0438\u043C\u0430\u044F \u042D\u0433\u0438\u0434\u0430|\u0625\u064A\u062C\u064A\u0633 \u0644\u0627 \u064A\u064F\u0642\u0647\u0631|\xC9gida invencible
+Untouchable|\u041D\u0435\u043F\u0440\u0438\u043A\u0430\u0441\u0430\u0435\u043C\u044B\u0439|\u0644\u0627 \u064A\u064F\u0645\u0633|Intocable
+Juggernaut Momentum|\u0420\u0430\u0437\u0433\u043E\u043D \u0434\u0436\u0430\u0433\u0433\u0435\u0440\u043D\u0430\u0443\u0442\u0430|\u0632\u062E\u0645 \u0627\u0644\u0639\u0645\u0644\u0627\u0642|Impulso imparable
+Earthquake Boots|\u0411\u043E\u0442\u0438\u043D\u043A\u0438-\u0437\u0435\u043C\u043B\u0435\u0442\u0440\u044F\u0441\u0435\u043D\u0438\u0435|\u062D\u0630\u0627\u0621 \u0627\u0644\u0632\u0644\u0632\u0627\u0644|Botas terremoto
+Heaven Hammer|\u041D\u0435\u0431\u0435\u0441\u043D\u044B\u0439 \u043C\u043E\u043B\u043E\u0442|\u0645\u0637\u0631\u0642\u0629 \u0627\u0644\u0633\u0645\u0627\u0621|Martillo celestial
+Death Star|\u0413\u0440\u043E\u0437\u043D\u0430\u044F \u0437\u0432\u0435\u0437\u0434\u0430|\u0627\u0644\u0646\u062C\u0645 \u0627\u0644\u0645\u062F\u0645\u0631|Estrella destructora
+Grim Harvest|\u041C\u0440\u0430\u0447\u043D\u0430\u044F \u0436\u0430\u0442\u0432\u0430|\u0627\u0644\u062D\u0635\u0627\u062F \u0627\u0644\u0642\u0627\u062A\u0645|Cosecha sombr\xEDa
+Phoenix Heart|\u0421\u0435\u0440\u0434\u0446\u0435 \u0444\u0435\u043D\u0438\u043A\u0441\u0430|\u0642\u0644\u0628 \u0627\u0644\u0639\u0646\u0642\u0627\u0621|Coraz\xF3n de f\xE9nix
+Deathless|\u041D\u0435 \u0437\u043D\u0430\u044E\u0449\u0438\u0439 \u043F\u043E\u0440\u0430\u0436\u0435\u043D\u0438\u0439|\u0628\u0644\u0627 \u0647\u0632\u064A\u0645\u0629|Imperecedero
+Armageddon Protocol|\u041F\u0440\u043E\u0442\u043E\u043A\u043E\u043B \xAB\u0410\u0440\u043C\u0430\u0433\u0435\u0434\u0434\u043E\u043D\xBB|\u0628\u0631\u0648\u062A\u0648\u0643\u0648\u0644 \u0647\u0631\u0645\u062C\u062F\u0648\u0646|Protocolo Armaged\xF3n
+Storm Emperor|\u0418\u043C\u043F\u0435\u0440\u0430\u0442\u043E\u0440 \u0431\u0443\u0440\u0438|\u0625\u0645\u0628\u0631\u0627\u0637\u0648\u0631 \u0627\u0644\u0639\u0627\u0635\u0641\u0629|Emperador de la tormenta
+Invisible Reaper|\u041D\u0435\u0432\u0438\u0434\u0438\u043C\u044B\u0439 \u0436\u043D\u0435\u0446|\u0627\u0644\u062D\u0627\u0635\u062F \u0627\u0644\u062E\u0641\u064A|Segador invisible
+Wildfire God|\u041F\u043E\u0432\u0435\u043B\u0438\u0442\u0435\u043B\u044C \u043F\u043E\u0436\u0430\u0440\u0430|\u0633\u064A\u062F \u0627\u0644\u062D\u0631\u064A\u0642|Se\xF1or del incendio
+Twin Fang|\u041F\u0430\u0440\u043D\u044B\u0435 \u043A\u043B\u044B\u043A\u0438|\u0627\u0644\u0646\u0627\u0628 \u0627\u0644\u0645\u0632\u062F\u0648\u062C|Colmillos gemelos
+Blood Reaver|\u041A\u0440\u043E\u0432\u0430\u0432\u044B\u0439 \u043F\u043E\u0445\u0438\u0442\u0438\u0442\u0435\u043B\u044C|\u0633\u0627\u0631\u0642 \u0627\u0644\u062F\u0645|Saqueador de sangre
+Gale Saber|\u0421\u0430\u0431\u043B\u044F \u0443\u0440\u0430\u0433\u0430\u043D\u0430|\u0633\u064A\u0641 \u0627\u0644\u0631\u064A\u062D|Sable de vendaval
+Titan Greatsword|\u0414\u0432\u0443\u0440\u0443\u0447\u043D\u044B\u0439 \u043C\u0435\u0447 \u0442\u0438\u0442\u0430\u043D\u0430|\u0633\u064A\u0641 \u0627\u0644\u062A\u064A\u062A\u0627\u0646 \u0627\u0644\u0639\u0638\u064A\u0645|Mandoble de tit\xE1n
+Moon Glaive|\u041B\u0443\u043D\u043D\u0430\u044F \u0433\u043B\u0435\u0444\u0430|\u0631\u0645\u062D \u0627\u0644\u0642\u0645\u0631 \u0627\u0644\u062F\u0648\u0627\u0631|Guja lunar
+Sunforged Blade|\u041A\u043B\u0438\u043D\u043E\u043A, \u0432\u044B\u043A\u043E\u0432\u0430\u043D\u043D\u044B\u0439 \u0441\u043E\u043B\u043D\u0446\u0435\u043C|\u0646\u0635\u0644 \u0635\u0627\u063A\u062A\u0647 \u0627\u0644\u0634\u0645\u0633|Hoja forjada al sol
+Shadow Kunai|\u0422\u0435\u043D\u0435\u0432\u043E\u0439 \u043A\u0443\u043D\u0430\u0439|\u0643\u0648\u0646\u0627\u064A \u0627\u0644\u0638\u0644|Kunai sombr\xEDo
+Crystal Edge|\u041A\u0440\u0438\u0441\u0442\u0430\u043B\u044C\u043D\u043E\u0435 \u043B\u0435\u0437\u0432\u0438\u0435|\u062D\u0627\u0641\u0629 \u0627\u0644\u0643\u0631\u064A\u0633\u062A\u0627\u0644|Filo de cristal
+Thunder Hammer|\u0413\u0440\u043E\u043C\u043E\u0432\u043E\u0439 \u043C\u043E\u043B\u043E\u0442|\u0645\u0637\u0631\u0642\u0629 \u0627\u0644\u0639\u0627\u0635\u0641\u0629|Martillo de tormenta
+Flash Step|\u0428\u0430\u0433-\u0432\u0441\u043F\u044B\u0448\u043A\u0430|\u062E\u0637\u0648\u0629 \u0627\u0644\u0628\u0631\u0642|Paso rel\xE1mpago
+Honing Stone|\u0414\u043E\u0432\u043E\u0434\u043E\u0447\u043D\u044B\u0439 \u043A\u0430\u043C\u0435\u043D\u044C|\u062D\u062C\u0631 \u0635\u0642\u0644|Piedra de asentar
+Wrapped Hilt|\u041E\u0431\u043C\u043E\u0442\u0430\u043D\u043D\u0430\u044F \u0440\u0443\u043A\u043E\u044F\u0442\u044C|\u0645\u0642\u0628\u0636 \u0645\u0644\u0641\u0648\u0641|Empu\xF1adura vendada
+Light Soles|\u041B\u0451\u0433\u043A\u0438\u0435 \u043F\u043E\u0434\u043E\u0448\u0432\u044B|\u0646\u0639\u0627\u0644 \u062E\u0641\u064A\u0641\u0629|Suelas ligeras
+Edge Polish|\u041F\u043E\u043B\u0438\u0440\u043E\u0432\u043A\u0430 \u043B\u0435\u0437\u0432\u0438\u044F|\u062A\u0644\u0645\u064A\u0639 \u0627\u0644\u062D\u0627\u0641\u0629|Pulido de filo
+Quick Sheath|\u0411\u044B\u0441\u0442\u0440\u044B\u0435 \u043D\u043E\u0436\u043D\u044B|\u063A\u0645\u062F \u0633\u0631\u064A\u0639|Vaina r\xE1pida
+Longer Edge|\u0414\u043B\u0438\u043D\u043D\u043E\u0435 \u043B\u0435\u0437\u0432\u0438\u0435|\u062D\u0627\u0641\u0629 \u0623\u0637\u0648\u0644|Filo m\xE1s largo
+Wave Polish|\u041F\u043E\u043B\u0438\u0440\u043E\u0432\u043A\u0430 \u0432\u043E\u043B\u043D|\u062A\u0644\u0645\u064A\u0639 \u0627\u0644\u0645\u0648\u062C\u0627\u062A|Pulido de ondas
+Wider Arc|\u0428\u0438\u0440\u043E\u043A\u0430\u044F \u0434\u0443\u0433\u0430|\u0642\u0648\u0633 \u0623\u0648\u0633\u0639|Arco m\xE1s amplio
+Swift Waves|\u0411\u044B\u0441\u0442\u0440\u044B\u0435 \u0432\u043E\u043B\u043D\u044B|\u0645\u0648\u062C\u0627\u062A \u0633\u0631\u064A\u0639\u0629|Ondas veloces
+Leather Guard|\u041A\u043E\u0436\u0430\u043D\u0430\u044F \u0433\u0430\u0440\u0434\u0430|\u0648\u0627\u0642\u064D \u062C\u0644\u062F\u064A|Guarda de cuero
+Bloodletter|\u041A\u0440\u0430\u0441\u043D\u044B\u0439 \u043A\u043B\u0438\u043D\u043E\u043A|\u0627\u0644\u0646\u0635\u0644 \u0627\u0644\u0623\u062D\u0645\u0631|Hoja roja
+Heavy Pommel|\u0422\u044F\u0436\u0451\u043B\u043E\u0435 \u043D\u0430\u0432\u0435\u0440\u0448\u0438\u0435|\u0631\u0645\u0627\u0646\u0629 \u062B\u0642\u064A\u0644\u0629|Pomo pesado
+Practice Swings|\u041F\u0440\u043E\u0431\u043D\u044B\u0435 \u0432\u0437\u043C\u0430\u0445\u0438|\u0636\u0631\u0628\u0627\u062A \u062A\u062F\u0631\u064A\u0628|Golpes de pr\xE1ctica
+Oiled Blade|\u0421\u043C\u0430\u0437\u0430\u043D\u043D\u044B\u0439 \u043A\u043B\u0438\u043D\u043E\u043A|\u0646\u0635\u0644 \u0645\u0632\u064A\u062A|Hoja engrasada
+Calm Wrists|\u0421\u043F\u043E\u043A\u043E\u0439\u043D\u044B\u0435 \u0437\u0430\u043F\u044F\u0441\u0442\u044C\u044F|\u0645\u0639\u0635\u0645\u0627\u0646 \u0647\u0627\u062F\u0626\u0627\u0646|Mu\xF1ecas tranquilas
+Padded Gloves|\u041C\u044F\u0433\u043A\u0438\u0435 \u043F\u0435\u0440\u0447\u0430\u0442\u043A\u0438|\u0642\u0641\u0627\u0632\u0627\u062A \u0645\u0628\u0637\u0646\u0629|Guantes acolchados
+Paper Cut|\u041F\u043E\u0440\u0435\u0437 \u0431\u0443\u043C\u0430\u0433\u043E\u0439|\u062C\u0631\u062D \u0648\u0631\u0642\u0629|Corte de papel
+Sharp Breeze|\u041E\u0441\u0442\u0440\u044B\u0439 \u0432\u0435\u0442\u0435\u0440\u043E\u043A|\u0646\u0633\u0645\u0629 \u062D\u0627\u062F\u0629|Brisa afilada
+Knife Club Card|\u041A\u0430\u0440\u0442\u0430 \u043D\u043E\u0436\u0435\u0432\u043E\u0433\u043E \u043A\u043B\u0443\u0431\u0430|\u0628\u0637\u0627\u0642\u0629 \u0646\u0627\u062F\u064A \u0627\u0644\u0633\u0643\u0627\u0643\u064A\u0646|Carn\xE9 del club de cuchillos
+Hot Edge|\u0413\u043E\u0440\u044F\u0447\u0430\u044F \u043A\u0440\u043E\u043C\u043A\u0430|\u062D\u0627\u0641\u0629 \u0633\u0627\u062E\u0646\u0629|Filo caliente
+Saw-Tooth Edge|\u041F\u0438\u043B\u043E\u043E\u0431\u0440\u0430\u0437\u043D\u0430\u044F \u043A\u0440\u043E\u043C\u043A\u0430|\u062D\u0627\u0641\u0629 \u0645\u0646\u0634\u0627\u0631\u064A\u0629|Filo de sierra
+Razor Rhythm|\u041E\u0441\u0442\u0440\u044B\u0439 \u0440\u0438\u0442\u043C|\u0625\u064A\u0642\u0627\u0639 \u062D\u0627\u062F|Ritmo afilado
+Ninja Sandals|\u0421\u0430\u043D\u0434\u0430\u043B\u0438\u0438 \u043D\u0438\u043D\u0434\u0437\u044F|\u0635\u0646\u062F\u0644 \u0627\u0644\u0646\u064A\u0646\u062C\u0627|Sandalias ninja
+Assassin's Eye|\u0413\u043B\u0430\u0437 \u043D\u0438\u043D\u0434\u0437\u044F|\u0639\u064A\u0646 \u0627\u0644\u0645\u062A\u0633\u0644\u0644|Ojo sigiloso
+Ripple Slash|\u0420\u044F\u0431\u044C \u043E\u0442 \u0432\u0437\u043C\u0430\u0445\u0430|\u0636\u0631\u0628\u0629 \u0627\u0644\u062A\u0645\u0648\u062C|Tajo ondulante
+Wide Crescent|\u0428\u0438\u0440\u043E\u043A\u0438\u0439 \u043F\u043E\u043B\u0443\u043C\u0435\u0441\u044F\u0446|\u0647\u0644\u0627\u0644 \u0639\u0631\u064A\u0636|Media luna amplia
+Iron Stance|\u0416\u0435\u043B\u0435\u0437\u043D\u0430\u044F \u0441\u0442\u043E\u0439\u043A\u0430|\u0648\u0642\u0641\u0629 \u062D\u062F\u064A\u062F\u064A\u0629|Postura de hierro
+Vampire Edge|\u041B\u0435\u0437\u0432\u0438\u0435 \u0432\u0430\u043C\u043F\u0438\u0440\u0430|\u062D\u0627\u0641\u0629 \u0645\u0635\u0627\u0635 \u0627\u0644\u062F\u0645\u0627\u0621|Filo vamp\xEDrico
+Lunge|\u0412\u044B\u043F\u0430\u0434|\u0637\u0639\u0646\u0629 \u0623\u0645\u0627\u0645\u064A\u0629|Estocada
+Draw Cut|\u0423\u0434\u0430\u0440 \u043D\u0430 \u0432\u044B\u0445\u0432\u0430\u0442\u0435|\u0636\u0631\u0628\u0629 \u0627\u0644\u0633\u062D\u0628|Corte al desenvainar
+Ghost Steps|\u041F\u0440\u0438\u0437\u0440\u0430\u0447\u043D\u044B\u0435 \u0448\u0430\u0433\u0438|\u062E\u0637\u0648\u0627\u062A \u0627\u0644\u0634\u0628\u062D|Pasos fantasma
+Frosted Edge|\u0417\u0430\u0438\u043D\u0434\u0435\u0432\u0435\u0432\u0448\u0435\u0435 \u043B\u0435\u0437\u0432\u0438\u0435|\u062D\u0627\u0641\u0629 \u0645\u062A\u062C\u0645\u062F\u0629|Filo escarchado
+Hot Blade|\u0420\u0430\u0441\u043A\u0430\u043B\u0451\u043D\u043D\u044B\u0439 \u043A\u043B\u0438\u043D\u043E\u043A|\u0646\u0635\u0644 \u0633\u0627\u062E\u0646|Hoja ardiente
+Gust Wave|\u0412\u043E\u043B\u043D\u0430 \u043F\u043E\u0440\u044B\u0432\u0430|\u0645\u0648\u062C\u0629 \u0627\u0644\u0639\u0635\u0641\u0629|Onda de r\xE1faga
+Counter Stance|\u0421\u0442\u043E\u0439\u043A\u0430 \u043A\u043E\u043D\u0442\u0440\u0430\u0442\u0430\u043A\u0438|\u0648\u0642\u0641\u0629 \u0627\u0644\u0647\u062C\u0648\u0645 \u0627\u0644\u0645\u0636\u0627\u062F|Postura de contraataque
+Executioner's Notch|\u0417\u0430\u0440\u0443\u0431\u043A\u0430 \u043C\u0430\u0441\u0442\u0435\u0440\u0430|\u062B\u0644\u0645\u0629 \u0627\u0644\u0645\u062D\u062A\u0631\u0641|Muesca del verdugo
+Hunter's Knife|\u041E\u0445\u043E\u0442\u043D\u0438\u0447\u0438\u0439 \u043D\u043E\u0436|\u0633\u0643\u064A\u0646 \u0627\u0644\u0635\u064A\u0627\u062F|Cuchillo de cazador
+Sparkling Edge|\u0418\u0441\u043A\u0440\u044F\u0449\u0435\u0435\u0441\u044F \u043B\u0435\u0437\u0432\u0438\u0435|\u062D\u0627\u0641\u0629 \u0645\u062A\u0644\u0623\u0644\u0626\u0629|Filo chispeante
+Featherblade|\u041A\u043B\u0438\u043D\u043E\u043A-\u043F\u0435\u0440\u043E|\u0646\u0635\u0644 \u0627\u0644\u0631\u064A\u0634\u0629|Hoja pluma
+Tight Grip|\u041A\u0440\u0435\u043F\u043A\u0438\u0439 \u0445\u0432\u0430\u0442|\u0642\u0628\u0636\u0629 \u0645\u062D\u0643\u0645\u0629|Agarre firme
+Moon Slice|\u041B\u0443\u043D\u043D\u044B\u0439 \u043B\u043E\u043C\u0442\u0438\u043A|\u0634\u0631\u064A\u062D\u0629 \u0627\u0644\u0642\u0645\u0631|Rodaja de luna
+Piercing Waves|\u041F\u0440\u043E\u043D\u0437\u0430\u044E\u0449\u0438\u0435 \u0432\u043E\u043B\u043D\u044B|\u0645\u0648\u062C\u0627\u062A \u062E\u0627\u0631\u0642\u0629|Ondas perforantes
+Double Crescent|\u0414\u0432\u043E\u0439\u043D\u043E\u0439 \u043F\u043E\u043B\u0443\u043C\u0435\u0441\u044F\u0446|\u0647\u0644\u0627\u0644 \u0645\u0632\u062F\u0648\u062C|Doble media luna
+Crimson Oath|\u0411\u0430\u0433\u0440\u043E\u0432\u0430\u044F \u043A\u043B\u044F\u0442\u0432\u0430|\u0627\u0644\u0642\u0633\u0645 \u0627\u0644\u0642\u0631\u0645\u0632\u064A|Juramento carmes\xED
+Duelist|\u0414\u0443\u044D\u043B\u044F\u043D\u0442|\u0627\u0644\u0645\u0628\u0627\u0631\u0632|Duelista
+Mountain Cleaver|\u0420\u0430\u0441\u0441\u0435\u043A\u0430\u0442\u0435\u043B\u044C \u0433\u043E\u0440|\u0642\u0627\u0637\u0639 \u0627\u0644\u062C\u0628\u0627\u0644|Partemonta\xF1as
+Iron Wall Stance|\u0421\u0442\u043E\u0439\u043A\u0430 \u0436\u0435\u043B\u0435\u0437\u043D\u043E\u0439 \u0441\u0442\u0435\u043D\u044B|\u0648\u0642\u0641\u0629 \u0627\u0644\u062C\u062F\u0627\u0631 \u0627\u0644\u062D\u062F\u064A\u062F\u064A|Postura de muro de hierro
+Shadow Runner|\u0411\u0435\u0433\u0443\u0449\u0438\u0439 \u0432 \u0442\u0435\u043D\u0438|\u0639\u062F\u0651\u0627\u0621 \u0627\u0644\u0638\u0644|Corredor sombr\xEDo
+Crit Edge|\u041A\u0440\u0438\u0442\u0438\u0447\u0435\u0441\u043A\u043E\u0435 \u043B\u0435\u0437\u0432\u0438\u0435|\u062D\u0627\u0641\u0629 \u062D\u0631\u062C\u0629|Filo cr\xEDtico
+Spear Reach|\u0414\u043B\u0438\u043D\u0430 \u043A\u043E\u043F\u044C\u044F|\u0645\u062F\u0649 \u0627\u0644\u0631\u0645\u062D|Alcance de lanza
+Air Slicer|\u0420\u0430\u0441\u0441\u0435\u043A\u0430\u0442\u0435\u043B\u044C \u0432\u043E\u0437\u0434\u0443\u0445\u0430|\u0642\u0627\u0637\u0639 \u0627\u0644\u0647\u0648\u0627\u0621|Cortaaires
+Giant Waves|\u0413\u0438\u0433\u0430\u043D\u0442\u0441\u043A\u0438\u0435 \u0432\u043E\u043B\u043D\u044B|\u0645\u0648\u062C\u0627\u062A \u0639\u0645\u0644\u0627\u0642\u0629|Ondas gigantes
+Ice Cutter|\u041B\u0435\u0434\u043E\u0440\u0435\u0437|\u0642\u0627\u0637\u0639 \u0627\u0644\u062C\u0644\u064A\u062F|Cortahielos
+Inferno Edge|\u041F\u044B\u043B\u0430\u044E\u0449\u0435\u0435 \u043B\u0435\u0437\u0432\u0438\u0435|\u062D\u0627\u0641\u0629 \u0627\u0644\u0644\u0647\u0628|Filo infernal
+Battle Trance|\u0411\u043E\u0435\u0432\u043E\u0439 \u0442\u0440\u0430\u043D\u0441|\u0646\u0634\u0648\u0629 \u0627\u0644\u0645\u0639\u0631\u0643\u0629|Trance de batalla
+Hidden Blade|\u0421\u043A\u0440\u044B\u0442\u044B\u0439 \u043A\u043B\u0438\u043D\u043E\u043A|\u0627\u0644\u0646\u0635\u0644 \u0627\u0644\u062E\u0641\u064A|Hoja oculta
+Bonebreaker|\u0421\u043E\u043A\u0440\u0443\u0448\u0438\u0442\u0435\u043B\u044C|\u0627\u0644\u0645\u062D\u0637\u0651\u0645|Quebrantador
+Sword Dancer|\u0422\u0430\u043D\u0446\u0443\u044E\u0449\u0438\u0439 \u0441 \u043C\u0435\u0447\u043E\u043C|\u0631\u0627\u0642\u0635 \u0627\u0644\u0633\u064A\u0641|Danzar\xEDn de espada
+Twin Moon|\u041B\u0443\u043D\u0430-\u0431\u043B\u0438\u0437\u043D\u0435\u0446|\u0627\u0644\u0642\u0645\u0631 \u0627\u0644\u062A\u0648\u0623\u0645|Luna gemela
+Vital Strike|\u0422\u043E\u0447\u043D\u044B\u0439 \u0443\u0434\u0430\u0440|\u0636\u0631\u0628\u0629 \u062D\u064A\u0648\u064A\u0629|Golpe vital
+Razor Wind|\u0420\u0435\u0436\u0443\u0449\u0438\u0439 \u0432\u0435\u0442\u0435\u0440|\u0631\u064A\u062D \u062D\u0627\u062F\u0629|Viento cortante
+Wave Storm|\u0428\u0442\u043E\u0440\u043C \u0432\u043E\u043B\u043D|\u0639\u0627\u0635\u0641\u0629 \u0627\u0644\u0645\u0648\u062C\u0627\u062A|Tormenta de ondas
+Scarlet Moon|\u0410\u043B\u0430\u044F \u043B\u0443\u043D\u0430|\u0627\u0644\u0642\u0645\u0631 \u0627\u0644\u0642\u0631\u0645\u0632\u064A|Luna escarlata
+Blademaster|\u041C\u0430\u0441\u0442\u0435\u0440 \u043A\u043B\u0438\u043D\u043A\u0430|\u0633\u064A\u062F \u0627\u0644\u0646\u0635\u0644|Maestro de la hoja
+Unbreakable Stance|\u041D\u0435\u0440\u0443\u0448\u0438\u043C\u0430\u044F \u0441\u0442\u043E\u0439\u043A\u0430|\u0648\u0642\u0641\u0629 \u0644\u0627 \u062A\u0646\u0643\u0633\u0631|Postura inquebrantable
+Phantom Speed|\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C \u0444\u0430\u043D\u0442\u043E\u043C\u0430|\u0633\u0631\u0639\u0629 \u0627\u0644\u0634\u0628\u062D|Velocidad fantasma
+Deadly Precision|\u0423\u0431\u0438\u0439\u0441\u0442\u0432\u0435\u043D\u043D\u0430\u044F \u0442\u043E\u0447\u043D\u043E\u0441\u0442\u044C|\u062F\u0642\u0629 \u0642\u0627\u062A\u0644\u0629|Precisi\xF3n letal
+Tidal Crescent|\u041F\u0440\u0438\u043B\u0438\u0432\u043D\u044B\u0439 \u043F\u043E\u043B\u0443\u043C\u0435\u0441\u044F\u0446|\u0647\u0644\u0627\u0644 \u0627\u0644\u0645\u062F|Media luna de marea
+Bullet Wave|\u0412\u043E\u043B\u043D\u0430-\u043F\u0443\u043B\u044F|\u0645\u0648\u062C\u0629 \u0627\u0644\u0631\u0635\u0627\u0635\u0629|Onda bala
+Endless Reach|\u0411\u0435\u0441\u043A\u043E\u043D\u0435\u0447\u043D\u0430\u044F \u0434\u0430\u043B\u044C\u043D\u043E\u0441\u0442\u044C|\u0645\u062F\u0649 \u0628\u0644\u0627 \u0646\u0647\u0627\u064A\u0629|Alcance infinito
+Storm of Steel|\u0421\u0442\u0430\u043B\u044C\u043D\u0430\u044F \u0431\u0443\u0440\u044F|\u0639\u0627\u0635\u0641\u0629 \u0627\u0644\u0641\u0648\u0644\u0627\u0630|Tormenta de acero
+Heart Seeker|\u0418\u0441\u043A\u0430\u0442\u0435\u043B\u044C \u0441\u0435\u0440\u0434\u0435\u0446|\u0628\u0627\u062D\u062B \u0627\u0644\u0642\u0644\u0648\u0628|Buscacorazones
+Juggernaut Edge|\u041B\u0435\u0437\u0432\u0438\u0435 \u0434\u0436\u0430\u0433\u0433\u0435\u0440\u043D\u0430\u0443\u0442\u0430|\u062D\u0627\u0641\u0629 \u0627\u0644\u0639\u0645\u0644\u0627\u0642|Filo imparable
+Crescent Barrage|\u0413\u0440\u0430\u0434 \u043F\u043E\u043B\u0443\u043C\u0435\u0441\u044F\u0446\u0435\u0432|\u0648\u0627\u0628\u0644 \u0627\u0644\u0623\u0647\u0644\u0651\u0629|Lluvia de medias lunas
+Iron Saint|\u0416\u0435\u043B\u0435\u0437\u043D\u044B\u0439 \u0441\u0432\u044F\u0442\u043E\u0439|\u0627\u0644\u062D\u0643\u064A\u0645 \u0627\u0644\u062D\u062F\u064A\u062F\u064A|Santo de hierro
+Quicksilver|\u0420\u0442\u0443\u0442\u044C|\u0632\u0626\u0628\u0642|Azogue
+Sword God's Wave|\u0412\u043E\u043B\u043D\u0430 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 \u043C\u0435\u0447\u0430|\u0645\u0648\u062C\u0629 \u0633\u064A\u062F \u0627\u0644\u0633\u064A\u0641|Onda del maestro de espada
+Undying Blade|\u041D\u0435\u0443\u043C\u0438\u0440\u0430\u044E\u0449\u0438\u0439 \u043A\u043B\u0438\u043D\u043E\u043A|\u0646\u0635\u0644 \u0644\u0627 \u064A\u0641\u0646\u0649|Hoja imperecedera
+Wind Walker|\u0418\u0434\u0443\u0449\u0438\u0439 \u0441 \u0432\u0435\u0442\u0440\u043E\u043C|\u0627\u0644\u0633\u0627\u0626\u0631 \u0645\u0639 \u0627\u0644\u0631\u064A\u062D|Caminante del viento
+Thousand Edges|\u0422\u044B\u0441\u044F\u0447\u0430 \u043B\u0435\u0437\u0432\u0438\u0439|\u0623\u0644\u0641 \u062D\u0627\u0641\u0629|Mil filos
+Final Verdict|\u041E\u043A\u043E\u043D\u0447\u0430\u0442\u0435\u043B\u044C\u043D\u044B\u0439 \u0432\u0435\u0440\u0434\u0438\u043A\u0442|\u0627\u0644\u062D\u0643\u0645 \u0627\u0644\u0623\u062E\u064A\u0631|Veredicto final
+Colossal Waves|\u041A\u043E\u043B\u043E\u0441\u0441\u0430\u043B\u044C\u043D\u044B\u0435 \u0432\u043E\u043B\u043D\u044B|\u0645\u0648\u062C\u0627\u062A \u0647\u0627\u0626\u0644\u0629|Ondas colosales
+Lightspeed Waves|\u0412\u043E\u043B\u043D\u044B \u0441\u043E \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u044C\u044E \u0441\u0432\u0435\u0442\u0430|\u0645\u0648\u062C\u0627\u062A \u0628\u0633\u0631\u0639\u0629 \u0627\u0644\u0636\u0648\u0621|Ondas a la velocidad de la luz
+Demon Edge|\u041B\u0435\u0437\u0432\u0438\u0435 \u0434\u0435\u043C\u043E\u043D\u0430|\u062D\u0627\u0641\u0629 \u0627\u0644\u0639\u0641\u0631\u064A\u062A|Filo demon\xEDaco
+Fortress Stance|\u0421\u0442\u043E\u0439\u043A\u0430 \u043A\u0440\u0435\u043F\u043E\u0441\u0442\u0438|\u0648\u0642\u0641\u0629 \u0627\u0644\u062D\u0635\u0646|Postura de fortaleza
+Blade Ascension|\u0412\u043E\u0437\u043D\u0435\u0441\u0435\u043D\u0438\u0435 \u043A\u043B\u0438\u043D\u043A\u0430|\u0627\u0631\u062A\u0642\u0627\u0621 \u0627\u0644\u0646\u0635\u0644|Ascensi\xF3n de la hoja
+Ocean Splitter|\u0420\u0430\u0441\u0441\u0435\u043A\u0430\u0442\u0435\u043B\u044C \u043E\u043A\u0435\u0430\u043D\u0430|\u0634\u0627\u0642\u0651 \u0627\u0644\u0645\u062D\u064A\u0637|Parteoc\xE9anos
+Immortal Swordsman|\u0411\u0435\u0441\u0441\u043C\u0435\u0440\u0442\u043D\u044B\u0439 \u043C\u0435\u0447\u043D\u0438\u043A|\u0627\u0644\u0633\u064A\u0651\u0627\u0641 \u0627\u0644\u062E\u0627\u0644\u062F|Espadach\xEDn inmortal
+God Speed|\u041F\u0440\u0435\u0434\u0435\u043B\u044C\u043D\u0430\u044F \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u044C|\u0627\u0644\u0633\u0631\u0639\u0629 \u0627\u0644\u0642\u0635\u0648\u0649|Velocidad suprema
+Final Edge|\u041F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u0435 \u043B\u0435\u0437\u0432\u0438\u0435|\u0627\u0644\u062D\u0627\u0641\u0629 \u0627\u0644\u0623\u062E\u064A\u0631\u0629|Filo final
+Sawed-Off|\u041E\u0431\u0440\u0435\u0437|\u062E\u0631\u0637\u0648\u0634 \u0645\u0642\u0635\u0648\u0635|Recortada
+Over-Under|\u0412\u0435\u0440\u0442\u0438\u043A\u0430\u043B\u043A\u0430|\u0645\u0627\u0633\u0648\u0631\u062A\u0627\u0646 \u0641\u0648\u0642 \u0628\u0639\u0636|Superpuesta
+Street Sweeper|\u041F\u043E\u0434\u043C\u0435\u0442\u0430\u043B\u044C\u0449\u0438\u043A \u0443\u043B\u0438\u0446|\u0643\u0627\u0646\u0633 \u0627\u0644\u0634\u0648\u0627\u0631\u0639|Barrecalles
+Slug Cannon|\u041F\u0443\u043B\u0435\u0432\u043E\u0439 \u0434\u0440\u043E\u0431\u043E\u0432\u0438\u043A|\u0645\u062F\u0641\u0639 \u0627\u0644\u0637\u0644\u0642\u0629 \u0627\u0644\u0648\u0627\u062D\u062F\u0629|Ca\xF1\xF3n de posta
+Frostbiter|\u041C\u043E\u0440\u043E\u0437\u0438\u043B\u044C\u043D\u0438\u043A|\u0639\u0627\u0636\u0651 \u0627\u0644\u0635\u0642\u064A\u0639|Mordisco helado
+Dragon's Roar|\u0420\u0451\u0432 \u0434\u0440\u0430\u043A\u043E\u043D\u0430|\u0632\u0626\u064A\u0631 \u0627\u0644\u062A\u0646\u064A\u0646|Rugido del drag\xF3n
+Pinball Blaster|\u041F\u0438\u043D\u0431\u043E\u043B-\u0431\u043B\u0430\u0441\u0442\u0435\u0440|\u0628\u0644\u0627\u0633\u062A\u0631 \u0627\u0644\u0628\u064A\u0646\u0628\u0648\u0644|Bl\xE1ster pinball
+Stormbreaker|\u0413\u0440\u043E\u043C\u043E\u0431\u043E\u0439|\u0643\u0627\u0633\u0631 \u0627\u0644\u0639\u0648\u0627\u0635\u0641|Rompetormentas
+Flak Cannon|\u0417\u0435\u043D\u0438\u0442\u043A\u0430|\u0645\u062F\u0641\u0639 \u0627\u0644\u0634\u0638\u0627\u064A\u0627|Ca\xF1\xF3n antia\xE9reo
+Void Mauler|\u041C\u043E\u043B\u043E\u0442 \u043F\u0443\u0441\u0442\u043E\u0442\u044B|\u0645\u0637\u0631\u0642\u0629 \u0627\u0644\u0641\u0631\u0627\u063A|Mazo del vac\xEDo
+Judgement Day|\u0414\u0435\u043D\u044C \u0440\u0435\u0448\u0435\u043D\u0438\u044F|\u064A\u0648\u0645 \u0627\u0644\u062D\u0633\u0645|D\xEDa decisivo
+Longwatch|\u0414\u0430\u043B\u044C\u043D\u0438\u0439 \u0434\u043E\u0437\u043E\u0440|\u0627\u0644\u062D\u0627\u0631\u0633 \u0627\u0644\u0628\u0639\u064A\u062F|Vig\xEDa lejano
+Rapid Marksman|\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u0440\u0435\u043B\u044C\u043D\u0430\u044F \u0432\u0438\u043D\u0442\u043E\u0432\u043A\u0430|\u0627\u0644\u0642\u0646\u0627\u0635 \u0627\u0644\u0633\u0631\u064A\u0639|Tirador r\xE1pido
+Silent Crossbow|\u0411\u0435\u0441\u0448\u0443\u043C\u043D\u044B\u0439 \u0430\u0440\u0431\u0430\u043B\u0435\u0442|\u0627\u0644\u0642\u0648\u0633 \u0627\u0644\u0635\u0627\u0645\u062A|Ballesta silenciosa
+Cryo Lance|\u041A\u0440\u0438\u043E\u043A\u043E\u043F\u044C\u0451|\u0631\u0645\u062D \u0627\u0644\u062A\u062C\u0645\u064A\u062F|Lanza criog\xE9nica
+Phoenix Rifle|\u0412\u0438\u043D\u0442\u043E\u0432\u043A\u0430 \u0444\u0435\u043D\u0438\u043A\u0441\u0430|\u0628\u0646\u062F\u0642\u064A\u0629 \u0627\u0644\u0639\u0646\u0642\u0627\u0621|Rifle f\xE9nix
+Trickshot Rifle|\u0422\u0440\u044E\u043A\u043E\u0432\u0430\u044F \u0432\u0438\u043D\u0442\u043E\u0432\u043A\u0430|\u0628\u0646\u062F\u0642\u064A\u0629 \u0627\u0644\u062E\u062F\u0639|Rifle de trucos
+Tesla Longbow|\u041B\u0443\u043A \u0422\u0435\u0441\u043B\u044B|\u0642\u0648\u0633 \u062A\u0633\u0644\u0627 \u0627\u0644\u0637\u0648\u064A\u0644|Arco largo Tesla
+Fifty Caliber|\u041F\u044F\u0442\u0438\u0434\u0435\u0441\u044F\u0442\u044B\u0439 \u043A\u0430\u043B\u0438\u0431\u0440|\u0639\u064A\u0627\u0631 \u062E\u0645\u0633\u064A\u0646|Calibre cincuenta
+Seeker Rifle|\u0412\u0438\u043D\u0442\u043E\u0432\u043A\u0430-\u0438\u0441\u043A\u0430\u0442\u0435\u043B\u044C|\u0628\u0646\u062F\u0642\u064A\u0629 \u0627\u0644\u062A\u0639\u0642\u0628|Rifle buscador
+Wraith Rifle|\u0412\u0438\u043D\u0442\u043E\u0432\u043A\u0430 \u043F\u0440\u0438\u0437\u0440\u0430\u043A\u0430|\u0628\u0646\u062F\u0642\u064A\u0629 \u0627\u0644\u0634\u0628\u062D|Rifle espectral
+Siegebreaker|\u041F\u0440\u043E\u0440\u044B\u0432 \u043E\u0441\u0430\u0434\u044B|\u0643\u0627\u0633\u0631 \u0627\u0644\u062D\u0635\u0627\u0631|Rompeasedios
+Railspike|\u0420\u0435\u043B\u044C\u0441\u043E\u0432\u044B\u0439 \u0433\u0432\u043E\u0437\u0434\u044C|\u0645\u0633\u0645\u0627\u0631 \u0627\u0644\u0633\u0643\u0629|Clavo de riel
+Starpiercer|\u041F\u0440\u043E\u043D\u0437\u0430\u044E\u0449\u0430\u044F \u0437\u0432\u0451\u0437\u0434\u044B|\u062E\u0627\u0631\u0642\u0629 \u0627\u0644\u0646\u062C\u0648\u0645|Perforaestrellas
+Birdshot|\u041C\u0435\u043B\u043A\u0430\u044F \u0434\u0440\u043E\u0431\u044C|\u062E\u0631\u062F\u0642 \u0646\u0627\u0639\u0645|Perdigones finos
+Red Shells|\u041A\u0440\u0430\u0441\u043D\u044B\u0435 \u0433\u0438\u043B\u044C\u0437\u044B|\u062E\u0631\u0627\u0637\u064A\u0634 \u062D\u0645\u0631\u0627\u0621|Cartuchos rojos
+Shell Loop|\u041F\u0435\u0442\u043B\u044F \u0434\u043B\u044F \u043F\u0430\u0442\u0440\u043E\u043D\u043E\u0432|\u062D\u0644\u0642\u0629 \u0627\u0644\u062E\u0631\u0627\u0637\u064A\u0634|Portacartuchos
+Greased Pump|\u0421\u043C\u0430\u0437\u0430\u043D\u043D\u0430\u044F \u043F\u043E\u043C\u043F\u0430|\u0645\u0636\u062E\u0629 \u0645\u0632\u064A\u062A\u0629|Corredera aceitada
+Quick Thumb|\u0428\u0443\u0441\u0442\u0440\u044B\u0439 \u043F\u0430\u043B\u0435\u0446|\u0625\u0628\u0647\u0627\u0645 \u0633\u0631\u064A\u0639|Pulgar r\xE1pido
+Wide Mouth|\u0428\u0438\u0440\u043E\u043A\u043E\u0435 \u0434\u0443\u043B\u043E|\u0641\u0648\u0647\u0629 \u0648\u0627\u0633\u0639\u0629|Boca ancha
+Modified Choke|\u0418\u0437\u043C\u0435\u043D\u0451\u043D\u043D\u044B\u0439 \u0447\u043E\u043A|\u062E\u0627\u0646\u0642 \u0645\u0639\u062F\u0651\u0644|Estrangulador modificado
+Longer Barrels|\u0423\u0434\u043B\u0438\u043D\u0451\u043D\u043D\u044B\u0435 \u0441\u0442\u0432\u043E\u043B\u044B|\u0645\u0648\u0627\u0633\u064A\u0631 \u0623\u0637\u0648\u0644|Ca\xF1ones m\xE1s largos
+Door Knocker|\u0414\u0432\u0435\u0440\u043D\u043E\u0439 \u043C\u043E\u043B\u043E\u0442\u043E\u043A|\u0645\u0637\u0631\u0642\u0629 \u0627\u0644\u0628\u0627\u0628|Aldaba
+Walnut Stock|\u041E\u0440\u0435\u0445\u043E\u0432\u044B\u0439 \u043F\u0440\u0438\u043A\u043B\u0430\u0434|\u0623\u062E\u0645\u0635 \u062C\u0648\u0632|Culata de nogal
+Rock Salt|\u041A\u0430\u043C\u0435\u043D\u043D\u0430\u044F \u0441\u043E\u043B\u044C|\u0645\u0644\u062D \u0635\u062E\u0631\u064A|Sal gorda
+Hot Shells|\u0413\u043E\u0440\u044F\u0447\u0438\u0435 \u0433\u0438\u043B\u044C\u0437\u044B|\u062E\u0631\u0627\u0637\u064A\u0634 \u0633\u0627\u062E\u0646\u0629|Cartuchos calientes
+Porch Defender|\u0417\u0430\u0449\u0438\u0442\u043D\u0438\u043A \u043A\u0440\u044B\u043B\u044C\u0446\u0430|\u062D\u0627\u0645\u064A \u0627\u0644\u0634\u0631\u0641\u0629|Defensor del porche
+Farmhand|\u041F\u043E\u043C\u043E\u0449\u043D\u0438\u043A \u0444\u0435\u0440\u043C\u0435\u0440\u0430|\u0639\u0627\u0645\u0644 \u0627\u0644\u0645\u0632\u0631\u0639\u0629|Pe\xF3n de granja
+Extra Pellet|\u041B\u0438\u0448\u043D\u044F\u044F \u0434\u0440\u043E\u0431\u0438\u043D\u043A\u0430|\u062E\u0631\u062F\u0642\u0629 \u0625\u0636\u0627\u0641\u064A\u0629|Perdig\xF3n extra
+Duck Season|\u0423\u0442\u0438\u043D\u044B\u0439 \u0441\u0435\u0437\u043E\u043D|\u0645\u0648\u0633\u0645 \u0627\u0644\u0628\u0637|Temporada de patos
+Shell Bandolier|\u041F\u0430\u0442\u0440\u043E\u043D\u0442\u0430\u0448|\u062D\u0632\u0627\u0645 \u0627\u0644\u062E\u0631\u0627\u0637\u064A\u0634|Canana
+Snap Barrel|\u041E\u0442\u043A\u0438\u0434\u043D\u043E\u0439 \u0441\u0442\u0432\u043E\u043B|\u0645\u0627\u0633\u0648\u0631\u0629 \u0642\u0627\u0628\u0644\u0629 \u0644\u0644\u0637\u064A|Ca\xF1\xF3n basculante
+Close Talker|\u0413\u043E\u0432\u043E\u0440\u0438\u0442 \u0432\u043F\u043B\u043E\u0442\u043D\u0443\u044E|\u0627\u0644\u0645\u062A\u062D\u062F\u062B \u0639\u0646 \u0642\u0631\u0628|Habla muy cerca
+Tin Can Practice|\u0421\u0442\u0440\u0435\u043B\u044C\u0431\u0430 \u043F\u043E \u0431\u0430\u043D\u043A\u0430\u043C|\u062A\u062F\u0631\u064A\u0628 \u0639\u0644\u0649 \u0627\u0644\u0639\u0644\u0628|Tiro a las latas
+Barn Door|\u0412\u043E\u0440\u043E\u0442\u0430 \u0441\u0430\u0440\u0430\u044F|\u0628\u0627\u0628 \u0627\u0644\u062D\u0638\u064A\u0631\u0629|Puerta de granero
+Steel Shot|\u0421\u0442\u0430\u043B\u044C\u043D\u0430\u044F \u0434\u0440\u043E\u0431\u044C|\u062E\u0631\u062F\u0642 \u0641\u0648\u0644\u0627\u0630\u064A|Perdig\xF3n de acero
+Rubber Shot|\u0420\u0435\u0437\u0438\u043D\u043E\u0432\u0430\u044F \u0434\u0440\u043E\u0431\u044C|\u062E\u0631\u062F\u0642 \u0645\u0637\u0627\u0637\u064A|Perdig\xF3n de goma
+Shoulder Rest|\u0423\u043F\u043E\u0440 \u0434\u043B\u044F \u043F\u043B\u0435\u0447\u0430|\u0645\u0633\u0646\u062F \u0627\u0644\u0643\u062A\u0641|Apoyo de hombro
+Magnetic Pellets|\u041C\u0430\u0433\u043D\u0438\u0442\u043D\u0430\u044F \u0434\u0440\u043E\u0431\u044C|\u062E\u0631\u062F\u0642 \u0645\u063A\u0646\u0627\u0637\u064A\u0633\u064A|Perdigones magn\xE9ticos
+Mosquito Shot|\u0414\u0440\u043E\u0431\u044C-\u043A\u043E\u043C\u0430\u0440|\u062E\u0631\u062F\u0642 \u0627\u0644\u0628\u0639\u0648\u0636|Perdig\xF3n mosquito
+Quick Grab|\u0411\u044B\u0441\u0442\u0440\u044B\u0439 \u0437\u0430\u0445\u0432\u0430\u0442|\u0625\u0645\u0633\u0627\u0643 \u0633\u0631\u064A\u0639|Agarre veloz
+Buck Fever|\u0410\u0437\u0430\u0440\u0442 \u043E\u0445\u043E\u0442\u043D\u0438\u043A\u0430|\u062D\u0645\u0649 \u0627\u0644\u0635\u064A\u062F|Fiebre de caza
+Double Aught|\u0414\u0432\u0430 \u043D\u0443\u043B\u044F|\u0635\u0641\u0631\u0627\u0646|Doble cero
+Triple Aught|\u0422\u0440\u0438 \u043D\u0443\u043B\u044F|\u062B\u0644\u0627\u062B\u0629 \u0623\u0635\u0641\u0627\u0631|Triple cero
+Hallway Sweeper|\u0427\u0438\u0441\u0442\u0438\u043B\u044C\u0449\u0438\u043A \u043A\u043E\u0440\u0438\u0434\u043E\u0440\u043E\u0432|\u0643\u0627\u0646\u0633 \u0627\u0644\u0645\u0645\u0631\u0627\u062A|Barrepasillos
+Shell Juggler|\u0416\u043E\u043D\u0433\u043B\u0451\u0440 \u043F\u0430\u0442\u0440\u043E\u043D\u0430\u043C\u0438|\u0628\u0647\u0644\u0648\u0627\u0646 \u0627\u0644\u062E\u0631\u0627\u0637\u064A\u0634|Malabarista de cartuchos
+Tube Extension|\u0423\u0434\u043B\u0438\u043D\u0438\u0442\u0435\u043B\u044C \u0442\u0440\u0443\u0431\u043A\u0438|\u0627\u0645\u062A\u062F\u0627\u062F \u0627\u0644\u0623\u0646\u0628\u0648\u0628|Extensi\xF3n de tubo
+Full Choke|\u041F\u043E\u043B\u043D\u044B\u0439 \u0447\u043E\u043A|\u062E\u0627\u0646\u0642 \u0643\u0627\u0645\u0644|Estrangulador completo
+Flight Control Wads|\u041F\u044B\u0436\u0438-\u0441\u0442\u0430\u0431\u0438\u043B\u0438\u0437\u0430\u0442\u043E\u0440\u044B|\u062D\u0634\u0648\u0627\u062A \u0627\u0644\u062A\u0648\u062C\u064A\u0647|Tacos estabilizadores
+Kick Like a Mule|\u041B\u044F\u0433\u0430\u0435\u0442\u0441\u044F \u043A\u0430\u043A \u043C\u0443\u043B|\u064A\u0631\u0641\u0633 \u0643\u0627\u0644\u0628\u063A\u0644|Cocea como mula
+Breaching Shells|\u0428\u0442\u0443\u0440\u043C\u043E\u0432\u044B\u0435 \u043F\u0430\u0442\u0440\u043E\u043D\u044B|\u062E\u0631\u0627\u0637\u064A\u0634 \u0627\u0644\u0627\u0642\u062A\u062D\u0627\u0645|Cartuchos de asalto
+Hot Pursuit|\u041F\u043E\u0433\u043E\u043D\u044F \u043F\u043E \u043F\u044F\u0442\u0430\u043C|\u0645\u0637\u0627\u0631\u062F\u0629 \u0633\u0627\u062E\u0646\u0629|Persecuci\xF3n
+Bouncer Jacket|\u041A\u0443\u0440\u0442\u043A\u0430 \u0432\u044B\u0448\u0438\u0431\u0430\u043B\u044B|\u0633\u062A\u0631\u0629 \u0627\u0644\u062D\u0627\u0631\u0633|Chaqueta de portero
+Blood Shells|\u041A\u0440\u0430\u0441\u043D\u0430\u044F \u0434\u0440\u043E\u0431\u044C|\u062E\u0631\u062F\u0642 \u0623\u062D\u0645\u0631|Perdigones rojos
+Point Blank|\u0412 \u0443\u043F\u043E\u0440|\u0639\u0646 \u0642\u0631\u0628 \u062A\u0627\u0645|A quemarropa
+Slam Fire|\u0421\u0442\u0440\u0435\u043B\u044C\u0431\u0430 \u0441 \u043F\u043E\u043C\u043F\u044B|\u0625\u0637\u0644\u0627\u0642 \u0628\u0627\u0644\u0645\u0636\u062E\u0629|Fuego a corredera
+Incendiary Shells|\u0417\u0430\u0436\u0438\u0433\u0430\u0442\u0435\u043B\u044C\u043D\u0430\u044F \u0434\u0440\u043E\u0431\u044C|\u062E\u0631\u0627\u0637\u064A\u0634 \u062D\u0627\u0631\u0642\u0629|Cartuchos incendiarios
+Chilled Buckshot|\u041E\u0445\u043B\u0430\u0436\u0434\u0451\u043D\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0435\u0447\u044C|\u062E\u0631\u062F\u0642 \u0645\u0628\u0631\u0651\u062F|Postas heladas
+Trick Pellets|\u0414\u0440\u043E\u0431\u044C \u0441 \u0444\u043E\u043A\u0443\u0441\u043E\u043C|\u062E\u0631\u062F\u0642 \u0627\u0644\u062E\u062F\u0639\u0629|Perdigones con truco
+Quarter Shells|\u041F\u0430\u0442\u0440\u043E\u043D\u044B \u0438\u0437 \u043C\u0435\u043B\u043E\u0447\u0438|\u062E\u0631\u0627\u0637\u064A\u0634 \u0627\u0644\u0646\u0642\u0648\u062F|Cartuchos de monedas
+Wallop|\u041A\u0440\u0435\u043F\u043A\u0438\u0439 \u0443\u0434\u0430\u0440|\u0644\u0643\u0645\u0629 \u0642\u0648\u064A\u0629|Mamporro
+Shell Game|\u0418\u0433\u0440\u0430 \u0432 \u043D\u0430\u043F\u0451\u0440\u0441\u0442\u043A\u0438|\u0644\u0639\u0628\u0629 \u0627\u0644\u0623\u0643\u0648\u0627\u0628|Juego de los vasos
+Angry Goose|\u0417\u043B\u043E\u0439 \u0433\u0443\u0441\u044C|\u0625\u0648\u0632\u0629 \u063A\u0627\u0636\u0628\u0629|Ganso furioso
+Garage Gunsmith|\u0413\u0430\u0440\u0430\u0436\u043D\u044B\u0439 \u043C\u0430\u0441\u0442\u0435\u0440|\u062D\u062F\u0627\u062F \u0627\u0644\u0645\u0631\u0622\u0628|Armero de garaje
+Boom Box|\u0411\u0443\u043C\u0431\u043E\u043A\u0441|\u0635\u0646\u062F\u0648\u0642 \u0627\u0644\u062F\u0648\u064A|Radiocasete
+Tag Team|\u041A\u043E\u043C\u0430\u043D\u0434\u0430 \u0438\u0437 \u0434\u0432\u043E\u0438\u0445|\u0641\u0631\u064A\u0642 \u062B\u0646\u0627\u0626\u064A|Relevos
+Clay Pigeon|\u0413\u043B\u0438\u043D\u044F\u043D\u0430\u044F \u0442\u0430\u0440\u0435\u043B\u043E\u0447\u043A\u0430|\u0637\u0628\u0642 \u0627\u0644\u0631\u0645\u0627\u064A\u0629|Plato de tiro
+Splatter Pattern|\u0423\u0437\u043E\u0440 \u0431\u0440\u044B\u0437\u0433|\u0646\u0645\u0637 \u0627\u0644\u0631\u0630\u0627\u0630|Patr\xF3n de salpicadura
+Last Shell|\u041F\u043E\u0441\u043B\u0435\u0434\u043D\u044F\u044F \u0433\u0438\u043B\u044C\u0437\u0430|\u0627\u0644\u062E\u0631\u0637\u0648\u0634\u0629 \u0627\u0644\u0623\u062E\u064A\u0631\u0629|\xDAltimo cartucho
+First Shell|\u041F\u0435\u0440\u0432\u0430\u044F \u0433\u0438\u043B\u044C\u0437\u0430|\u0627\u0644\u062E\u0631\u0637\u0648\u0634\u0629 \u0627\u0644\u0623\u0648\u0644\u0649|Primer cartucho
+Crowd Control|\u041A\u043E\u043D\u0442\u0440\u043E\u043B\u044C \u0442\u043E\u043B\u043F\u044B|\u0627\u0644\u0633\u064A\u0637\u0631\u0629 \u0639\u0644\u0649 \u0627\u0644\u062D\u0634\u062F|Control de masas
+Homemade Shells|\u0421\u0430\u043C\u043E\u0434\u0435\u043B\u044C\u043D\u044B\u0435 \u043F\u0430\u0442\u0440\u043E\u043D\u044B|\u062E\u0631\u0627\u0637\u064A\u0634 \u0645\u0646\u0632\u0644\u064A\u0629|Cartuchos caseros
+Room Service|\u041E\u0431\u0441\u043B\u0443\u0436\u0438\u0432\u0430\u043D\u0438\u0435 \u043D\u043E\u043C\u0435\u0440\u043E\u0432|\u062E\u062F\u0645\u0629 \u0627\u0644\u063A\u0631\u0641|Servicio de habitaciones
+Wrecking Shells|\u041A\u0440\u0443\u0448\u0430\u0449\u0430\u044F \u0434\u0440\u043E\u0431\u044C|\u062E\u0631\u0627\u0637\u064A\u0634 \u0627\u0644\u062A\u062D\u0637\u064A\u0645|Cartuchos demoledores
+Riot Shells|\u041F\u0430\u0442\u0440\u043E\u043D\u044B \u0441\u043F\u0435\u0446\u043D\u0430\u0437\u0430|\u062E\u0631\u0627\u0637\u064A\u0634 \u0645\u0643\u0627\u0641\u062D\u0629 \u0627\u0644\u0634\u063A\u0628|Cartuchos antidisturbios
+Speed Pump|\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u043D\u0430\u044F \u043F\u043E\u043C\u043F\u0430|\u0645\u0636\u062E\u0629 \u0633\u0631\u064A\u0639\u0629|Corredera veloz
+Magnum Shells|\u041F\u0430\u0442\u0440\u043E\u043D\u044B \u043C\u0430\u0433\u043D\u0443\u043C|\u062E\u0631\u0627\u0637\u064A\u0634 \u0645\u0627\u063A\u0646\u0648\u0645|Cartuchos magnum
+Sixteen Pellets|\u0428\u0435\u0441\u0442\u043D\u0430\u0434\u0446\u0430\u0442\u044C \u0434\u0440\u043E\u0431\u0438\u043D|\u0633\u062A \u0639\u0634\u0631\u0629 \u062E\u0631\u062F\u0642\u0629|Diecis\xE9is perdigones
+Tight Pattern|\u041A\u0443\u0447\u043D\u044B\u0439 \u0432\u044B\u0441\u0442\u0440\u0435\u043B|\u0646\u0645\u0637 \u0645\u062A\u0642\u0627\u0631\u0628|Patr\xF3n cerrado
+Tactical Tube|\u0422\u0430\u043A\u0442\u0438\u0447\u0435\u0441\u043A\u0430\u044F \u0442\u0440\u0443\u0431\u043A\u0430|\u0623\u0646\u0628\u0648\u0628 \u062A\u0643\u062A\u064A\u0643\u064A|Tubo t\xE1ctico
+Shell Catcher|\u041B\u043E\u0432\u0435\u0446 \u0433\u0438\u043B\u044C\u0437|\u0644\u0627\u0642\u0637 \u0627\u0644\u062E\u0631\u0627\u0637\u064A\u0634|Atrapacartuchos
+Vampire Shells|\u0412\u0430\u043C\u043F\u0438\u0440\u0441\u043A\u0430\u044F \u0434\u0440\u043E\u0431\u044C|\u062E\u0631\u0627\u0637\u064A\u0634 \u0645\u0635\u0627\u0635 \u0627\u0644\u062F\u0645\u0627\u0621|Cartuchos vampiro
+Volcanic Buckshot|\u0412\u0443\u043B\u043A\u0430\u043D\u0438\u0447\u0435\u0441\u043A\u0430\u044F \u043A\u0430\u0440\u0442\u0435\u0447\u044C|\u062E\u0631\u062F\u0642 \u0628\u0631\u0643\u0627\u0646\u064A|Postas volc\xE1nicas
+Cryo Buckshot|\u041A\u0440\u0438\u043E\u043A\u0430\u0440\u0442\u0435\u0447\u044C|\u062E\u0631\u062F\u0642 \u0627\u0644\u062A\u062C\u0645\u064A\u062F|Postas criog\xE9nicas
+Shock Shells|\u042D\u043B\u0435\u043A\u0442\u0440\u043E\u0434\u0440\u043E\u0431\u044C|\u062E\u0631\u0627\u0637\u064A\u0634 \u0627\u0644\u0635\u062F\u0645\u0629|Cartuchos el\xE9ctricos
+Grenade Shells|\u0413\u0440\u0430\u043D\u0430\u0442\u043D\u044B\u0435 \u043F\u0430\u0442\u0440\u043E\u043D\u044B|\u062E\u0631\u0627\u0637\u064A\u0634 \u0627\u0644\u0642\u0646\u0627\u0628\u0644|Cartuchos granada
+Rubber Riot|\u0420\u0435\u0437\u0438\u043D\u043E\u0432\u044B\u0439 \u0431\u0443\u043D\u0442|\u0634\u063A\u0628 \u0645\u0637\u0627\u0637\u064A|Mot\xEDn de goma
+Breach and Clear|\u0428\u0442\u0443\u0440\u043C \u0438 \u0437\u0430\u0447\u0438\u0441\u0442\u043A\u0430|\u0627\u0642\u062A\u062D\u0627\u0645 \u0648\u062A\u0637\u0647\u064A\u0631|Asalto y despeje
+Trench Runner|\u0411\u0435\u0433\u0443\u043D \u043F\u043E \u0442\u0440\u0430\u043D\u0448\u0435\u044F\u043C|\u0639\u062F\u0651\u0627\u0621 \u0627\u0644\u062E\u0646\u0627\u062F\u0642|Corretrincheras
+Nose to Nose|\u041D\u043E\u0441 \u043A \u043D\u043E\u0441\u0443|\u0648\u062C\u0647\u064B\u0627 \u0644\u0648\u062C\u0647 \u0642\u0631\u064A\u0628|Nariz con nariz
+Bulletproof Barkeep|\u041D\u0435\u043F\u0440\u043E\u0431\u0438\u0432\u0430\u0435\u043C\u044B\u0439 \u0431\u0430\u0440\u043C\u0435\u043D|\u0646\u0627\u062F\u0644 \u0645\u0636\u0627\u062F \u0644\u0644\u0631\u0635\u0627\u0635|Tabernero antibalas
+Double Pump|\u0414\u0432\u043E\u0439\u043D\u0430\u044F \u043F\u043E\u043C\u043F\u0430|\u0645\u0636\u062E\u0629 \u0645\u0632\u062F\u0648\u062C\u0629|Doble corredera
+Combo Breacher|\u041C\u0430\u0441\u0442\u0435\u0440 \u0448\u0442\u0443\u0440\u043C\u0430|\u0645\u0642\u062A\u062D\u0645 \u0627\u0644\u0633\u0644\u0627\u0633\u0644|Asaltante de combos
+Quick Change|\u0411\u044B\u0441\u0442\u0440\u0430\u044F \u0441\u043C\u0435\u043D\u0430|\u062A\u0628\u062F\u064A\u0644 \u0633\u0631\u064A\u0639|Cambio r\xE1pido
+Kneecapper|\u041F\u043E\u0434\u043D\u043E\u0436\u043A\u0430|\u0645\u0639\u0631\u0642\u0644 \u0627\u0644\u0631\u0643\u0628|Zancadilla
+Pepper Grinder|\u041C\u0435\u043B\u044C\u043D\u0438\u0446\u0430 \u0434\u043B\u044F \u043F\u0435\u0440\u0446\u0430|\u0637\u0627\u062D\u0648\u0646\u0629 \u0641\u0644\u0641\u0644|Molinillo de pimienta
+Homing Pellets|\u0421\u0430\u043C\u043E\u043D\u0430\u0432\u043E\u0434\u044F\u0449\u0430\u044F\u0441\u044F \u0434\u0440\u043E\u0431\u044C|\u062E\u0631\u062F\u0642 \u0645\u062A\u062A\u0628\u0639|Perdigones teledirigidos
+Finish Line|\u0424\u0438\u043D\u0438\u0448\u043D\u0430\u044F \u0447\u0435\u0440\u0442\u0430|\u062E\u0637 \u0627\u0644\u0646\u0647\u0627\u064A\u0629|L\xEDnea de meta
+Iron Curtain|\u0416\u0435\u043B\u0435\u0437\u043D\u044B\u0439 \u0437\u0430\u043D\u0430\u0432\u0435\u0441|\u0633\u062A\u0627\u0631 \u062D\u062F\u064A\u062F\u064A|Tel\xF3n de acero
+Critical Buck|\u041A\u0440\u0438\u0442\u0438\u0447\u0435\u0441\u043A\u0430\u044F \u043A\u0430\u0440\u0442\u0435\u0447\u044C|\u062E\u0631\u062F\u0642 \u062D\u0631\u062C|Posta cr\xEDtica
+Overloaded Shells|\u041F\u0435\u0440\u0435\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u0435 \u043F\u0430\u0442\u0440\u043E\u043D\u044B|\u062E\u0631\u0627\u0637\u064A\u0634 \u0645\u062D\u0634\u0648\u0629 \u0632\u064A\u0627\u062F\u0629|Cartuchos sobrecargados
+Lead Wall|\u0421\u0442\u0435\u043D\u0430 \u0441\u0432\u0438\u043D\u0446\u0430|\u062C\u062F\u0627\u0631 \u0627\u0644\u0631\u0635\u0627\u0635|Pared de plomo
+Shell Shocker|\u041F\u043E\u0442\u0440\u044F\u0441\u0430\u0442\u0435\u043B\u044C|\u0635\u0627\u062F\u0645 \u0627\u0644\u062E\u0631\u0627\u0637\u064A\u0634|Impactante
+Meat Tenderizer|\u041A\u0443\u0445\u043E\u043D\u043D\u044B\u0439 \u043C\u043E\u043B\u043E\u0442\u043E\u043A|\u0645\u0637\u0631\u0642\u0629 \u0627\u0644\u0644\u062D\u0645|Ablandador de carne
+Hurricane Shells|\u0423\u0440\u0430\u0433\u0430\u043D\u043D\u0430\u044F \u0434\u0440\u043E\u0431\u044C|\u062E\u0631\u0627\u0637\u064A\u0634 \u0627\u0644\u0625\u0639\u0635\u0627\u0631|Cartuchos hurac\xE1n
+Machine Shotgun|\u0410\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u0434\u0440\u043E\u0431\u043E\u0432\u0438\u043A|\u062E\u0631\u0637\u0648\u0634 \u0622\u0644\u064A|Escopeta autom\xE1tica
+Bottomless Tube|\u0411\u0435\u0437\u0434\u043E\u043D\u043D\u0430\u044F \u0442\u0440\u0443\u0431\u043A\u0430|\u0623\u0646\u0628\u0648\u0628 \u0628\u0644\u0627 \u0642\u0627\u0639|Tubo sin fondo
+Lava Shells|\u041B\u0430\u0432\u043E\u0432\u0430\u044F \u0434\u0440\u043E\u0431\u044C|\u062E\u0631\u0627\u0637\u064A\u0634 \u0627\u0644\u062D\u0645\u0645|Cartuchos de lava
+Avalanche Shells|\u041B\u0430\u0432\u0438\u043D\u043D\u0430\u044F \u0434\u0440\u043E\u0431\u044C|\u062E\u0631\u0627\u0637\u064A\u0634 \u0627\u0644\u0627\u0646\u0647\u064A\u0627\u0631|Cartuchos avalancha
+Thunder Shells|\u0413\u0440\u043E\u043C\u043E\u0432\u0430\u044F \u0434\u0440\u043E\u0431\u044C|\u062E\u0631\u0627\u0637\u064A\u0634 \u0627\u0644\u0631\u0639\u062F|Cartuchos trueno
+Mortar Shells|\u041C\u0438\u043D\u043E\u043C\u0451\u0442\u043D\u044B\u0435 \u043F\u0430\u0442\u0440\u043E\u043D\u044B|\u062E\u0631\u0627\u0637\u064A\u0634 \u0627\u0644\u0647\u0627\u0648\u0646|Cartuchos mortero
+Phantom Shells|\u041F\u0440\u0438\u0437\u0440\u0430\u0447\u043D\u0430\u044F \u0434\u0440\u043E\u0431\u044C|\u062E\u0631\u0627\u0637\u064A\u0634 \u0627\u0644\u0637\u064A\u0641|Cartuchos fantasma
+Red Flood|\u041A\u0440\u0430\u0441\u043D\u044B\u0439 \u043F\u043E\u0442\u043E\u043A|\u0627\u0644\u0633\u064A\u0644 \u0627\u0644\u0623\u062D\u0645\u0631|Marea roja
+Walking Bunker|\u0425\u043E\u0434\u044F\u0447\u0438\u0439 \u0431\u0443\u043D\u043A\u0435\u0440|\u0645\u062E\u0628\u0623 \u0645\u062A\u062D\u0631\u0643|B\xFAnker andante
+Face to Face|\u041B\u0438\u0446\u043E\u043C \u043A \u043B\u0438\u0446\u0443|\u0648\u062C\u0647\u064B\u0627 \u0644\u0648\u062C\u0647|Cara a cara
+Instant Reload Glove|\u041F\u0435\u0440\u0447\u0430\u0442\u043A\u0430 \u043C\u0433\u043D\u043E\u0432\u0435\u043D\u043D\u043E\u0439 \u043F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0438|\u0642\u0641\u0627\u0632 \u0627\u0644\u062A\u0644\u0642\u064A\u0645 \u0627\u0644\u0641\u0648\u0631\u064A|Guante de recarga instant\xE1nea
+Sniper Shotgun|\u0421\u043D\u0430\u0439\u043F\u0435\u0440\u0441\u043A\u0438\u0439 \u0434\u0440\u043E\u0431\u043E\u0432\u0438\u043A|\u062E\u0631\u0637\u0648\u0634 \u0627\u0644\u0642\u0646\u0627\u0635|Escopeta de francotirador
+Echoing Boom|\u0413\u0443\u043B\u043A\u043E\u0435 \u044D\u0445\u043E|\u062F\u0648\u064A \u0645\u062A\u0631\u062F\u062F|Eco atronador
+Rampage Shells|\u041F\u0430\u0442\u0440\u043E\u043D\u044B \u044F\u0440\u043E\u0441\u0442\u0438|\u062E\u0631\u0627\u0637\u064A\u0634 \u0627\u0644\u0647\u064A\u0627\u062C|Cartuchos de furia
+Two for One|\u0414\u0432\u0430 \u043F\u043E \u0446\u0435\u043D\u0435 \u043E\u0434\u043D\u043E\u0433\u043E|\u0627\u062B\u0646\u0627\u0646 \u0628\u0633\u0639\u0631 \u0648\u0627\u062D\u062F|Dos por uno
+Pellet Storm|\u0411\u0443\u0440\u044F \u0434\u0440\u043E\u0431\u0438|\u0639\u0627\u0635\u0641\u0629 \u0627\u0644\u062E\u0631\u062F\u0642|Tormenta de perdigones
+Sledgehammer Shells|\u041A\u0443\u0432\u0430\u043B\u0434\u0430 \u0432 \u0433\u0438\u043B\u044C\u0437\u0435|\u062E\u0631\u0627\u0637\u064A\u0634 \u0627\u0644\u0645\u0637\u0631\u0642\u0629 \u0627\u0644\u062B\u0642\u064A\u0644\u0629|Cartuchos mazo
+Splitshot|\u0420\u0430\u0437\u0434\u0435\u043B\u044C\u043D\u044B\u0439 \u0432\u044B\u0441\u0442\u0440\u0435\u043B|\u0637\u0644\u0642\u0629 \u0645\u0646\u0642\u0633\u0645\u0629|Tiro dividido
+Demolisher|\u0420\u0430\u0437\u0440\u0443\u0448\u0438\u0442\u0435\u043B\u044C|\u0627\u0644\u0647\u0627\u062F\u0645|Demoledor
+Buckshot Blizzard|\u041C\u0435\u0442\u0435\u043B\u044C \u0438\u0437 \u043A\u0430\u0440\u0442\u0435\u0447\u0438|\u0639\u0627\u0635\u0641\u0629 \u062B\u0644\u062C \u0627\u0644\u062E\u0631\u062F\u0642|Ventisca de postas
+Hell's Doorbell|\u0417\u0432\u043E\u043D\u043E\u043A \u0432 \u043F\u0435\u043A\u043B\u043E|\u062C\u0631\u0633 \u0627\u0644\u062C\u062D\u064A\u0645|Timbre del averno
+Full Auto Buckshot|\u041A\u0430\u0440\u0442\u0435\u0447\u044C \u043E\u0447\u0435\u0440\u0435\u0434\u044F\u043C\u0438|\u062E\u0631\u062F\u0642 \u0622\u0644\u064A \u0628\u0627\u0644\u0643\u0627\u0645\u0644|Postas autom\xE1ticas
+Zero Distance|\u041D\u0443\u043B\u0435\u0432\u0430\u044F \u0434\u0438\u0441\u0442\u0430\u043D\u0446\u0438\u044F|\u0645\u0633\u0627\u0641\u0629 \u0635\u0641\u0631|Distancia cero
+Immortal Bouncer|\u0411\u0435\u0441\u0441\u043C\u0435\u0440\u0442\u043D\u044B\u0439 \u0432\u044B\u0448\u0438\u0431\u0430\u043B\u0430|\u0627\u0644\u062D\u0627\u0631\u0633 \u0627\u0644\u062E\u0627\u0644\u062F|Portero inmortal
+Thunderclap Shells|\u0413\u0440\u0435\u043C\u044F\u0449\u0430\u044F \u0434\u0440\u043E\u0431\u044C|\u062E\u0631\u0627\u0637\u064A\u0634 \u0642\u0635\u0641 \u0627\u0644\u0631\u0639\u062F|Cartuchos retumbantes
+Shell Factory|\u0424\u0430\u0431\u0440\u0438\u043A\u0430 \u043F\u0430\u0442\u0440\u043E\u043D\u043E\u0432|\u0645\u0635\u0646\u0639 \u0627\u0644\u062E\u0631\u0627\u0637\u064A\u0634|F\xE1brica de cartuchos
+Titan Slugs|\u041F\u0443\u043B\u0438 \u0442\u0438\u0442\u0430\u043D\u0430|\u0637\u0644\u0642\u0627\u062A \u0627\u0644\u062A\u064A\u062A\u0627\u0646|Postas de tit\xE1n
+Wall of Lead|\u0421\u0432\u0438\u043D\u0446\u043E\u0432\u0430\u044F \u0441\u0442\u0435\u043D\u0430|\u062D\u0627\u0626\u0637 \u0645\u0646 \u0631\u0635\u0627\u0635|Muro de plomo
+End of Discussion|\u0420\u0430\u0437\u0433\u043E\u0432\u043E\u0440 \u043E\u043A\u043E\u043D\u0447\u0435\u043D|\u0627\u0646\u062A\u0647\u0649 \u0627\u0644\u0646\u0642\u0627\u0634|Fin de la discusi\xF3n
+Shotgun Singularity|\u0421\u0438\u043D\u0433\u0443\u043B\u044F\u0440\u043D\u043E\u0441\u0442\u044C \u0434\u0440\u043E\u0431\u043E\u0432\u0438\u043A\u0430|\u062A\u0641\u0631\u062F \u0627\u0644\u062E\u0631\u0637\u0648\u0634|Singularidad de escopeta
+Ragnarok Shells|\u041F\u0430\u0442\u0440\u043E\u043D\u044B \u0420\u0430\u0433\u043D\u0430\u0440\u0451\u043A\u0430|\u062E\u0631\u0627\u0637\u064A\u0634 \u0631\u0627\u063A\u0646\u0627\u0631\u0648\u0643|Cartuchos Ragnarok
+Lord of the Pump|\u0412\u043B\u0430\u0441\u0442\u0435\u043B\u0438\u043D \u043F\u043E\u043C\u043F\u044B|\u0633\u064A\u062F \u0627\u0644\u0645\u0636\u062E\u0629|Se\xF1or de la corredera
+Hunting Season|\u041E\u0445\u043E\u0442\u043D\u0438\u0447\u0438\u0439 \u0441\u0435\u0437\u043E\u043D|\u0645\u0648\u0633\u0645 \u0627\u0644\u0635\u064A\u062F|Temporada de caza
+Wind Reader|\u0427\u0438\u0442\u0430\u044E\u0449\u0438\u0439 \u0432\u0435\u0442\u0435\u0440|\u0642\u0627\u0631\u0626 \u0627\u0644\u0631\u064A\u062D|Lector del viento
+Hip Shooter|\u0421\u0442\u0440\u0435\u043B\u043E\u043A \u043E\u0442 \u0431\u0435\u0434\u0440\u0430|\u0627\u0644\u0631\u0627\u0645\u064A \u0645\u0646 \u0627\u0644\u062E\u0635\u0631|Tiro desde la cadera
+Steady Breath|\u0420\u043E\u0432\u043D\u043E\u0435 \u0434\u044B\u0445\u0430\u043D\u0438\u0435|\u0646\u0641\u0633 \u0645\u0646\u062A\u0638\u0645|Aliento firme
+Bolt Oil|\u041C\u0430\u0441\u043B\u043E \u0434\u043B\u044F \u0437\u0430\u0442\u0432\u043E\u0440\u0430|\u0632\u064A\u062A \u0627\u0644\u0645\u0632\u0644\u0627\u062C|Aceite de cerrojo
+Stripper Clip|\u0411\u044B\u0441\u0442\u0440\u0430\u044F \u043E\u0431\u043E\u0439\u043C\u0430|\u0645\u0634\u0637 \u062A\u0639\u0628\u0626\u0629 \u0633\u0631\u064A\u0639|Peine de carga
+Two More Rounds|\u0415\u0449\u0451 \u0434\u0432\u0430 \u043F\u0430\u0442\u0440\u043E\u043D\u0430|\u0637\u0644\u0642\u062A\u0627\u0646 \u0625\u0636\u0627\u0641\u064A\u062A\u0627\u0646|Dos balas m\xE1s
+Clean Lens|\u0427\u0438\u0441\u0442\u0430\u044F \u043B\u0438\u043D\u0437\u0430|\u0639\u062F\u0633\u0629 \u0646\u0638\u064A\u0641\u0629|Lente limpia
+Forehead Magnet|\u041C\u0430\u0433\u043D\u0438\u0442 \u0434\u043B\u044F \u043B\u0431\u0430|\u0645\u063A\u0646\u0627\u0637\u064A\u0633 \u0627\u0644\u062C\u0628\u064A\u0646|Im\xE1n de frentes
+Sling Strap|\u0420\u0443\u0436\u0435\u0439\u043D\u044B\u0439 \u0440\u0435\u043C\u0435\u043D\u044C|\u062D\u0632\u0627\u0645 \u0627\u0644\u062D\u0645\u0644|Portafusil
+Deer Stand|\u041E\u0445\u043E\u0442\u043D\u0438\u0447\u044C\u044F \u0432\u044B\u0448\u043A\u0430|\u0628\u0631\u062C \u0627\u0644\u0635\u064A\u062F|Puesto de caza
+Boat Tail Rounds|\u041E\u0431\u0442\u0435\u043A\u0430\u0435\u043C\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0627\u0646\u0633\u064A\u0627\u0628\u064A|Balas aerodin\xE1micas
+Field Dressing|\u041F\u043E\u043B\u0435\u0432\u0430\u044F \u043F\u043E\u0432\u044F\u0437\u043A\u0430|\u0636\u0645\u0627\u062F\u0629 \u0645\u064A\u062F\u0627\u0646\u064A\u0629|Vendaje de campa\xF1a
+Whisper Quiet|\u0422\u0438\u0448\u0435 \u0448\u0451\u043F\u043E\u0442\u0430|\u0623\u0647\u062F\u0623 \u0645\u0646 \u0627\u0644\u0647\u0645\u0633|Como un susurro
+Fence Post|\u0421\u0442\u043E\u043B\u0431 \u0437\u0430\u0431\u043E\u0440\u0430|\u0639\u0645\u0648\u062F \u0627\u0644\u0633\u064A\u0627\u062C|Poste de valla
+Cold Fingers|\u0425\u043E\u043B\u043E\u0434\u043D\u044B\u0435 \u043F\u0430\u043B\u044C\u0446\u044B|\u0623\u0635\u0627\u0628\u0639 \u0628\u0627\u0631\u062F\u0629|Dedos fr\xEDos
+Tracer Load|\u0422\u0440\u0430\u0441\u0441\u0435\u0440\u044B|\u0631\u0635\u0627\u0635 \u062E\u0637\u0651\u0627\u0637|Balas trazadoras
+Long Arms|\u0414\u043B\u0438\u043D\u043D\u044B\u0435 \u0440\u0443\u0447\u043A\u0438|\u0630\u0631\u0627\u0639\u0627\u0646 \u0637\u0648\u064A\u0644\u062A\u0627\u0646|Brazos largos
+Skewer|\u0428\u0430\u043C\u043F\u0443\u0440|\u0633\u064A\u062E|Brocheta
+Bird Watcher|\u041D\u0430\u0431\u043B\u044E\u0434\u0430\u0442\u0435\u043B\u044C \u0437\u0430 \u043F\u0442\u0438\u0446\u0430\u043C\u0438|\u0645\u0631\u0627\u0642\u0628 \u0627\u0644\u0637\u064A\u0648\u0631|Observador de aves
+Camp Stool|\u041F\u043E\u0445\u043E\u0434\u043D\u044B\u0439 \u0441\u0442\u0443\u043B\u044C\u0447\u0438\u043A|\u0643\u0631\u0633\u064A \u0642\u0627\u0628\u0644 \u0644\u0644\u0637\u064A|Taburete de camping
+Match Grade|\u041C\u0430\u0442\u0447\u0435\u0432\u043E\u0435 \u043A\u0430\u0447\u0435\u0441\u0442\u0432\u043E|\u062C\u0648\u062F\u0629 \u0627\u0644\u0645\u0633\u0627\u0628\u0642\u0627\u062A|Calidad de competici\xF3n
+Side Holster|\u0411\u043E\u043A\u043E\u0432\u0430\u044F \u043A\u043E\u0431\u0443\u0440\u0430|\u0642\u0631\u0627\u0628 \u062C\u0627\u0646\u0628\u064A|Funda lateral
+Rubber Butt Pad|\u0420\u0435\u0437\u0438\u043D\u043E\u0432\u044B\u0439 \u0437\u0430\u0442\u044B\u043B\u044C\u043D\u0438\u043A|\u0648\u0633\u0627\u062F\u0629 \u0627\u0644\u0623\u062E\u0645\u0635 \u0627\u0644\u0645\u0637\u0627\u0637\u064A\u0629|Cantonera de goma
+Soft Steps|\u041C\u044F\u0433\u043A\u0438\u0435 \u0448\u0430\u0433\u0438|\u062E\u0637\u0648\u0627\u062A \u0646\u0627\u0639\u0645\u0629|Pasos suaves
+Copper Solids|\u0426\u0435\u043B\u044C\u043D\u043E\u043C\u0435\u0434\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0637\u0644\u0642\u0627\u062A \u0646\u062D\u0627\u0633 \u0635\u0644\u0628|Balas de cobre macizo
+Lucky Bullet|\u0421\u0447\u0430\u0441\u0442\u043B\u0438\u0432\u0430\u044F \u043F\u0443\u043B\u044F|\u0631\u0635\u0627\u0635\u0629 \u0627\u0644\u062D\u0638|Bala de la suerte
+Marksman's Coin|\u041C\u043E\u043D\u0435\u0442\u0430 \u0441\u0442\u0440\u0435\u043B\u043A\u0430|\u0639\u0645\u0644\u0629 \u0627\u0644\u0631\u0627\u0645\u064A|Moneda del tirador
+Overwatch|\u0414\u043E\u0437\u043E\u0440|\u0645\u0631\u0627\u0642\u0628\u0629 \u0645\u0646 \u0627\u0644\u0623\u0639\u0644\u0649|Vigilancia
+Hollow Point Match|\u041C\u0430\u0442\u0447\u0435\u0432\u044B\u0435 \u043F\u043E\u043B\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0624\u0648\u0633 \u0645\u062C\u0648\u0641\u0629 \u0644\u0644\u0645\u0633\u0627\u0628\u0642\u0627\u062A|Punta hueca de competici\xF3n
+Quick Scope|\u0411\u044B\u0441\u0442\u0440\u044B\u0439 \u043F\u0440\u0438\u0446\u0435\u043B|\u062A\u0635\u0648\u064A\u0628 \u062E\u0627\u0637\u0641|Mira r\xE1pida
+No Scope|\u0411\u0435\u0437 \u043F\u0440\u0438\u0446\u0435\u043B\u0430|\u0628\u0644\u0627 \u0645\u0646\u0638\u0627\u0631|Sin mira
+Speed Bolt|\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u043D\u043E\u0439 \u0437\u0430\u0442\u0432\u043E\u0440|\u0645\u0632\u0644\u0627\u062C \u0633\u0631\u064A\u0639|Cerrojo veloz
+Box Magazine|\u041A\u043E\u0440\u043E\u0431\u0447\u0430\u0442\u044B\u0439 \u043C\u0430\u0433\u0430\u0437\u0438\u043D|\u0645\u062E\u0632\u0646 \u0635\u0646\u062F\u0648\u0642\u064A|Cargador de caja
+One in the Chamber|\u041E\u0434\u0438\u043D \u0432 \u043F\u0430\u0442\u0440\u043E\u043D\u043D\u0438\u043A\u0435|\u0637\u0644\u0642\u0629 \u0641\u064A \u0627\u0644\u062D\u062C\u0631\u0629|Una en la rec\xE1mara
+Held Breath|\u0417\u0430\u0434\u0435\u0440\u0436\u043A\u0430 \u0434\u044B\u0445\u0430\u043D\u0438\u044F|\u062D\u0628\u0633 \u0627\u0644\u0623\u0646\u0641\u0627\u0633|Aliento contenido
+Brainstorm|\u041C\u043E\u0437\u0433\u043E\u0432\u043E\u0439 \u0448\u0442\u0443\u0440\u043C|\u0639\u0635\u0641 \u0630\u0647\u0646\u064A|Lluvia de ideas
+Long Distance Call|\u041C\u0435\u0436\u0434\u0443\u0433\u043E\u0440\u043E\u0434\u043D\u0438\u0439 \u0437\u0432\u043E\u043D\u043E\u043A|\u0645\u0643\u0627\u0644\u0645\u0629 \u0628\u0639\u064A\u062F\u0629|Llamada a larga distancia
+Kebab|\u041A\u0435\u0431\u0430\u0431|\u0643\u0628\u0627\u0628|Kebab
+Kebab Deluxe|\u041A\u0435\u0431\u0430\u0431 \u0434\u0435\u043B\u044E\u043A\u0441|\u0643\u0628\u0627\u0628 \u0641\u0627\u062E\u0631|Kebab deluxe
+Freeze Frame|\u0421\u0442\u043E\u043F-\u043A\u0430\u0434\u0440|\u0644\u0642\u0637\u0629 \u0645\u062C\u0645\u062F\u0629|Imagen congelada
+Hot Barrel Match|\u0413\u043E\u0440\u044F\u0447\u0438\u0439 \u0441\u0442\u0432\u043E\u043B|\u0645\u0627\u0633\u0648\u0631\u0629 \u0645\u0644\u062A\u0647\u0628\u0629|Ca\xF1\xF3n al rojo
+Runaway Sniper|\u0421\u043D\u0430\u0439\u043F\u0435\u0440 \u0432 \u0431\u0435\u0433\u0430\u0445|\u0627\u0644\u0642\u0646\u0627\u0635 \u0627\u0644\u0647\u0627\u0631\u0628|Francotirador fugitivo
+Glint|\u0411\u043B\u0438\u043A|\u0628\u0631\u064A\u0642|Destello
+Medic Marksman|\u0421\u0442\u0440\u0435\u043B\u043E\u043A-\u043C\u0435\u0434\u0438\u043A|\u0627\u0644\u0631\u0627\u0645\u064A \u0627\u0644\u0645\u0633\u0639\u0641|Tirador m\xE9dico
+Dead Calm|\u041F\u043E\u043B\u043D\u044B\u0439 \u0448\u0442\u0438\u043B\u044C|\u0647\u062F\u0648\u0621 \u062A\u0627\u0645|Calma total
+Curved Shot|\u041A\u0440\u0438\u0432\u043E\u0439 \u0432\u044B\u0441\u0442\u0440\u0435\u043B|\u0637\u0644\u0642\u0629 \u0645\u0646\u062D\u0646\u064A\u0629|Tiro curvo
+Bank Robber|\u0413\u0440\u0430\u0431\u0438\u0442\u0435\u043B\u044C \u0431\u0430\u043D\u043A\u043E\u0432|\u0633\u0627\u0631\u0642 \u0627\u0644\u0628\u0646\u0643|Atracador
+Fast Hands Sniper|\u0421\u043D\u0430\u0439\u043F\u0435\u0440 \u0441 \u043B\u043E\u0432\u043A\u0438\u043C\u0438 \u0440\u0443\u043A\u0430\u043C\u0438|\u0642\u0646\u0627\u0635 \u0633\u0631\u064A\u0639 \u0627\u0644\u064A\u062F\u064A\u0646|Francotirador de manos r\xE1pidas
+Hypervelocity|\u0413\u0438\u043F\u0435\u0440\u0441\u043A\u043E\u0440\u043E\u0441\u0442\u044C|\u0633\u0631\u0639\u0629 \u0641\u0627\u0626\u0642\u0629|Hipervelocidad
+Fragile Target|\u0425\u0440\u0443\u043F\u043A\u0430\u044F \u043C\u0438\u0448\u0435\u043D\u044C|\u0647\u062F\u0641 \u0647\u0634|Blanco fr\xE1gil
+Sidearm Drill|\u0423\u043F\u0440\u0430\u0436\u043D\u0435\u043D\u0438\u0435 \u0441 \u043F\u0438\u0441\u0442\u043E\u043B\u0435\u0442\u043E\u043C|\u062A\u062F\u0631\u064A\u0628 \u0627\u0644\u0633\u0644\u0627\u062D \u0627\u0644\u062C\u0627\u0646\u0628\u064A|Ejercicio de pistola
+Popping Balloons|\u041B\u043E\u043F\u0430\u0435\u043C \u0448\u0430\u0440\u0438\u043A\u0438|\u0641\u0631\u0642\u0639\u0629 \u0627\u0644\u0628\u0627\u0644\u0648\u0646\u0627\u062A|Reventar globos
+Rooftop Ghost|\u041F\u0440\u0438\u0437\u0440\u0430\u043A \u043A\u0440\u044B\u0448|\u0634\u0628\u062D \u0627\u0644\u0623\u0633\u0637\u062D|Fantasma de la azotea
+Paper Target|\u0411\u0443\u043C\u0430\u0436\u043D\u0430\u044F \u043C\u0438\u0448\u0435\u043D\u044C|\u0647\u062F\u0641 \u0648\u0631\u0642\u064A|Diana de papel
+Nerves of Steel|\u0421\u0442\u0430\u043B\u044C\u043D\u044B\u0435 \u043D\u0435\u0440\u0432\u044B|\u0623\u0639\u0635\u0627\u0628 \u0645\u0646 \u0641\u0648\u0644\u0627\u0630|Nervios de acero
+High Ground|\u0412\u044B\u0441\u043E\u0442\u0430|\u0623\u0631\u0636 \u0645\u0631\u062A\u0641\u0639\u0629|Terreno alto
+Thumper|\u0411\u0443\u0445\u0430\u043B\u043A\u0430|\u0627\u0644\u062F\u0642\u0651\u0627\u0642|Retumbador
+Cherry Picker|\u0421\u0431\u043E\u0440\u0449\u0438\u043A \u0432\u0438\u0448\u0435\u043D|\u0642\u0627\u0637\u0641 \u0627\u0644\u0643\u0631\u0632|Recogecerezas
+Split Decision|\u0420\u0430\u0437\u0434\u0435\u043B\u044C\u043D\u043E\u0435 \u0440\u0435\u0448\u0435\u043D\u0438\u0435|\u0642\u0631\u0627\u0631 \u0645\u0646\u0642\u0633\u0645|Decisi\xF3n dividida
+Copper Rain|\u041C\u0435\u0434\u043D\u044B\u0439 \u0434\u043E\u0436\u0434\u044C|\u0645\u0637\u0631 \u0627\u0644\u0646\u062D\u0627\u0633|Lluvia de cobre
+Third Eye|\u0422\u0440\u0435\u0442\u0438\u0439 \u0433\u043B\u0430\u0437|\u0627\u0644\u0639\u064A\u0646 \u0627\u0644\u062B\u0627\u0644\u062B\u0629|Tercer ojo
+Rapid Bolt|\u0411\u044B\u0441\u0442\u0440\u044B\u0439 \u0437\u0430\u0442\u0432\u043E\u0440|\u0645\u0632\u0644\u0627\u062C \u062E\u0627\u0637\u0641|Cerrojo r\xE1pido
+Perfect Patience|\u0418\u0434\u0435\u0430\u043B\u044C\u043D\u043E\u0435 \u0442\u0435\u0440\u043F\u0435\u043D\u0438\u0435|\u0635\u0628\u0631 \u0645\u062B\u0627\u0644\u064A|Paciencia perfecta
+From Another Postcode|\u0418\u0437 \u0434\u0440\u0443\u0433\u043E\u0433\u043E \u0440\u0430\u0439\u043E\u043D\u0430|\u0645\u0646 \u062D\u064A \u0622\u062E\u0631|Desde otro barrio
+Shish Kebab King|\u041A\u043E\u0440\u043E\u043B\u044C \u0448\u0430\u0448\u043B\u044B\u043A\u0430|\u0645\u0644\u0643 \u0627\u0644\u0634\u064A\u0634 \u0643\u0628\u0627\u0628|Rey del pincho
+Extended Overwatch|\u0414\u043E\u043B\u0433\u0438\u0439 \u0434\u043E\u0437\u043E\u0440|\u0645\u0631\u0627\u0642\u0628\u0629 \u0645\u0645\u062A\u062F\u0629|Vigilancia prolongada
+Glass Eye|\u0421\u0442\u0435\u043A\u043B\u044F\u043D\u043D\u044B\u0439 \u0433\u043B\u0430\u0437|\u0639\u064A\u0646 \u0632\u062C\u0627\u062C\u064A\u0629|Ojo de cristal
+Explosive Tips|\u0420\u0430\u0437\u0440\u044B\u0432\u043D\u044B\u0435 \u043D\u0430\u043A\u043E\u043D\u0435\u0447\u043D\u0438\u043A\u0438|\u0631\u0624\u0648\u0633 \u0645\u062A\u0641\u062C\u0631\u0629|Puntas explosivas
+Icebreaker|\u041B\u0435\u0434\u043E\u043A\u043E\u043B|\u0643\u0627\u0633\u062D\u0629 \u0627\u0644\u062C\u0644\u064A\u062F|Rompehielos
+Burning Question|\u0413\u043E\u0440\u044F\u0447\u0438\u0439 \u0432\u043E\u043F\u0440\u043E\u0441|\u0633\u0624\u0627\u0644 \u0645\u0644\u062A\u0647\u0628|Pregunta candente
+Arc Rounds|\u0414\u0443\u0433\u043E\u0432\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u0642\u0648\u0633 \u0627\u0644\u0643\u0647\u0631\u0628\u0627\u0626\u064A|Balas de arco
+Ambusher|\u041C\u0430\u0441\u0442\u0435\u0440 \u0437\u0430\u0441\u0430\u0434|\u0646\u0627\u0635\u0628 \u0627\u0644\u0643\u0645\u0627\u0626\u0646|Emboscador
+Sprinting Sniper|\u0411\u0435\u0433\u0443\u0449\u0438\u0439 \u0441\u043D\u0430\u0439\u043F\u0435\u0440|\u0627\u0644\u0642\u0646\u0627\u0635 \u0627\u0644\u0639\u062F\u0651\u0627\u0621|Francotirador velocista
+Double Zero|\u0414\u0432\u043E\u0439\u043D\u043E\u0439 \u043D\u043E\u043B\u044C|\u0627\u0644\u0635\u0641\u0631 \u0627\u0644\u0645\u0632\u062F\u0648\u062C|Cero doble
+Soul Scope|\u041F\u0440\u0438\u0446\u0435\u043B \u0434\u0443\u0448\u0438|\u0645\u0646\u0638\u0627\u0631 \u0627\u0644\u0631\u0648\u062D|Mira del alma
+Cascade Shot|\u041A\u0430\u0441\u043A\u0430\u0434\u043D\u044B\u0439 \u0432\u044B\u0441\u0442\u0440\u0435\u043B|\u0637\u0644\u0642\u0629 \u0645\u062A\u062A\u0627\u0644\u064A\u0629|Tiro en cascada
+Bounty Hunter|\u041E\u0445\u043E\u0442\u043D\u0438\u043A \u0437\u0430 \u043D\u0430\u0433\u0440\u0430\u0434\u043E\u0439|\u0635\u0627\u0626\u062F \u0627\u0644\u0645\u0643\u0627\u0641\u0622\u062A|Cazarrecompensas
+Hit List|\u0421\u043F\u0438\u0441\u043E\u043A \u0446\u0435\u043B\u0435\u0439|\u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0623\u0647\u062F\u0627\u0641|Lista de objetivos
+Whirlwind Reload|\u0412\u0438\u0445\u0440\u0435\u0432\u0430\u044F \u043F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0430|\u062A\u0644\u0642\u064A\u0645 \u0627\u0644\u0632\u0648\u0628\u0639\u0629|Recarga torbellino
+Anti-Air Rifle|\u0417\u0435\u043D\u0438\u0442\u043D\u0430\u044F \u0432\u0438\u043D\u0442\u043E\u0432\u043A\u0430|\u0628\u0646\u062F\u0642\u064A\u0629 \u0645\u0636\u0627\u062F\u0629 \u0644\u0644\u062C\u0648|Rifle antia\xE9reo
+Heavy Caliber|\u041A\u0440\u0443\u043F\u043D\u044B\u0439 \u043A\u0430\u043B\u0438\u0431\u0440|\u0639\u064A\u0627\u0631 \u062B\u0642\u064A\u0644|Calibre pesado
+Quickdraw Scope|\u041F\u0440\u0438\u0446\u0435\u043B \u0434\u043B\u044F \u0431\u044B\u0441\u0442\u0440\u043E\u0433\u043E \u0432\u044B\u0445\u0432\u0430\u0442\u0430|\u0645\u0646\u0638\u0627\u0631 \u0627\u0644\u0633\u062D\u0628 \u0627\u0644\u0633\u0631\u064A\u0639|Mira de desenfunde
+Guided Reticle|\u0412\u0435\u0434\u0443\u0449\u0430\u044F \u0441\u0435\u0442\u043A\u0430|\u0634\u0628\u0643\u0629 \u062A\u0648\u062C\u064A\u0647|Ret\xEDcula guiada
+Two Birds|\u0414\u0432\u0430 \u0437\u0430\u0439\u0446\u0430|\u0639\u0635\u0641\u0648\u0631\u0627\u0646|Dos p\xE1jaros
+Mirror Shot|\u0417\u0435\u0440\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u0432\u044B\u0441\u0442\u0440\u0435\u043B|\u0637\u0644\u0642\u0629 \u0627\u0644\u0645\u0631\u0622\u0629|Tiro espejo
+Spotter Drone|\u0414\u0440\u043E\u043D-\u043D\u0430\u0432\u043E\u0434\u0447\u0438\u043A|\u0637\u0627\u0626\u0631\u0629 \u0627\u0633\u062A\u0637\u0644\u0627\u0639|Dron observador
+Longer Longwatch|\u0415\u0449\u0451 \u0431\u043E\u043B\u0435\u0435 \u0434\u0430\u043B\u044C\u043D\u0438\u0439 \u0434\u043E\u0437\u043E\u0440|\u062D\u0627\u0631\u0633 \u0623\u0628\u0639\u062F \u0645\u062F\u0649|Vig\xEDa a\xFAn m\xE1s lejano
+Executioner's Scope|\u041F\u0440\u0438\u0446\u0435\u043B \u0447\u0435\u043C\u043F\u0438\u043E\u043D\u0430|\u0645\u0646\u0638\u0627\u0631 \u0627\u0644\u0628\u0637\u0644|Mira del verdugo
+Mind Reader|\u0427\u0438\u0442\u0430\u044E\u0449\u0438\u0439 \u043C\u044B\u0441\u043B\u0438|\u0642\u0627\u0631\u0626 \u0627\u0644\u0623\u0641\u0643\u0627\u0631|Lector de mentes
+Sniper Swarm|\u0420\u043E\u0439 \u0441\u043D\u0430\u0439\u043F\u0435\u0440\u0430|\u0633\u0631\u0628 \u0627\u0644\u0642\u0646\u0627\u0635|Enjambre francotirador
+Full Moon Shot|\u0412\u044B\u0441\u0442\u0440\u0435\u043B \u043F\u043E\u043B\u043D\u043E\u0439 \u043B\u0443\u043D\u044B|\u0637\u0644\u0642\u0629 \u0627\u0644\u0628\u062F\u0631|Tiro de luna llena
+Horizon Hunter|\u041E\u0445\u043E\u0442\u043D\u0438\u043A \u0437\u0430 \u0433\u043E\u0440\u0438\u0437\u043E\u043D\u0442\u043E\u043C|\u0635\u064A\u0627\u062F \u0627\u0644\u0623\u0641\u0642|Cazador del horizonte
+Gatling Sniper|\u0421\u043D\u0430\u0439\u043F\u0435\u0440\u0441\u043A\u0438\u0439 \u0433\u0430\u0442\u043B\u0438\u043D\u0433|\u0642\u0646\u0627\u0635 \u063A\u0627\u062A\u0644\u064A\u0646\u063A|Francotirador Gatling
+Everything Skewer|\u0428\u0430\u043C\u043F\u0443\u0440 \u043D\u0430 \u0432\u0441\u0451|\u0633\u064A\u062E \u0644\u0643\u0644 \u0634\u064A\u0621|Brocheta total
+Ice Tomb|\u041B\u0435\u0434\u044F\u043D\u0430\u044F \u043B\u043E\u0432\u0443\u0448\u043A\u0430|\u0641\u062E \u062C\u0644\u064A\u062F\u064A|Prisi\xF3n de hielo
+Dragon Eye|\u0413\u043B\u0430\u0437 \u0434\u0440\u0430\u043A\u043E\u043D\u0430|\u0639\u064A\u0646 \u0627\u0644\u062A\u0646\u064A\u0646|Ojo de drag\xF3n
+Lightning Scope|\u041F\u0440\u0438\u0446\u0435\u043B-\u043C\u043E\u043B\u043D\u0438\u044F|\u0645\u0646\u0638\u0627\u0631 \u0627\u0644\u0628\u0631\u0642|Mira rel\xE1mpago
+Blackout Round|\u041F\u0443\u043B\u044F \u0437\u0430\u0442\u043C\u0435\u043D\u0438\u044F|\u0637\u0644\u0642\u0629 \u0627\u0644\u0639\u062A\u0645\u0629|Bala apag\xF3n
+Rocket Scope|\u0420\u0430\u043A\u0435\u0442\u043D\u044B\u0439 \u043F\u0440\u0438\u0446\u0435\u043B|\u0645\u0646\u0638\u0627\u0631 \u0635\u0627\u0631\u0648\u062E\u064A|Mira cohete
+Wallbanger|\u0421\u043A\u0432\u043E\u0437\u044C \u0441\u0442\u0435\u043D\u043A\u0443|\u062B\u0627\u0642\u0628 \u0627\u0644\u062C\u062F\u0631\u0627\u0646|Atraviesamuros
+Phantom Marksman|\u0421\u0442\u0440\u0435\u043B\u043E\u043A-\u0444\u0430\u043D\u0442\u043E\u043C|\u0627\u0644\u0631\u0627\u0645\u064A \u0627\u0644\u0637\u064A\u0641|Tirador fantasma
+Blood Contract|\u041A\u0440\u0430\u0441\u043D\u044B\u0439 \u043A\u043E\u043D\u0442\u0440\u0430\u043A\u0442|\u0627\u0644\u0639\u0642\u062F \u0627\u0644\u0623\u062D\u0645\u0631|Contrato rojo
+Loaded Dice Scope|\u041F\u0440\u0438\u0446\u0435\u043B \u0441 \u043A\u0443\u0431\u0438\u043A\u0430\u043C\u0438|\u0645\u0646\u0638\u0627\u0631 \u0627\u0644\u0646\u0631\u062F|Mira de dados trucados
+Trophy Wall|\u0421\u0442\u0435\u043D\u0430 \u0442\u0440\u043E\u0444\u0435\u0435\u0432|\u062C\u062F\u0627\u0631 \u0627\u0644\u062C\u0648\u0627\u0626\u0632|Pared de trofeos
+Echo Shot|\u0412\u044B\u0441\u0442\u0440\u0435\u043B-\u044D\u0445\u043E|\u0637\u0644\u0642\u0629 \u0627\u0644\u0635\u062F\u0649|Tiro eco
+Gravity Rifle|\u0413\u0440\u0430\u0432\u0438\u0442\u0430\u0446\u0438\u043E\u043D\u043D\u0430\u044F \u0432\u0438\u043D\u0442\u043E\u0432\u043A\u0430|\u0628\u0646\u062F\u0642\u064A\u0629 \u0627\u0644\u062C\u0627\u0630\u0628\u064A\u0629|Rifle gravitatorio
+Trigger Discipline|\u0414\u0438\u0441\u0446\u0438\u043F\u043B\u0438\u043D\u0430 \u043A\u0443\u0440\u043A\u0430|\u0627\u0646\u0636\u0628\u0627\u0637 \u0627\u0644\u0632\u0646\u0627\u062F|Disciplina de gatillo
+Swift Falcon|\u0411\u044B\u0441\u0442\u0440\u044B\u0439 \u0441\u043E\u043A\u043E\u043B|\u0627\u0644\u0635\u0642\u0631 \u0627\u0644\u0633\u0631\u064A\u0639|Halc\xF3n veloz
+Moonshot|\u0412\u044B\u0441\u0442\u0440\u0435\u043B \u0434\u043E \u043B\u0443\u043D\u044B|\u0637\u0644\u0642\u0629 \u0625\u0644\u0649 \u0627\u0644\u0642\u0645\u0631|Tiro a la luna
+Skull Collector|\u041A\u043E\u043B\u043B\u0435\u043A\u0446\u0438\u043E\u043D\u0435\u0440 \u0448\u043B\u0435\u043C\u043E\u0432|\u062C\u0627\u0645\u0639 \u0627\u0644\u062E\u0648\u0630|Coleccionista de cascos
+Belt-Fed Sniper|\u0421\u043D\u0430\u0439\u043F\u0435\u0440 \u0441 \u043B\u0435\u043D\u0442\u043E\u0439|\u0642\u0646\u0627\u0635 \u0628\u062D\u0632\u0627\u0645 \u0630\u062E\u064A\u0631\u0629|Francotirador de cinta
+Winter's Verdict|\u041F\u0440\u0438\u0433\u043E\u0432\u043E\u0440 \u0437\u0438\u043C\u044B|\u062D\u0643\u0645 \u0627\u0644\u0634\u062A\u0627\u0621|Veredicto del invierno
+Sunfire Scope|\u041F\u0440\u0438\u0446\u0435\u043B \u0441\u043E\u043B\u043D\u0435\u0447\u043D\u043E\u0433\u043E \u043E\u0433\u043D\u044F|\u0645\u0646\u0638\u0627\u0631 \u0646\u0627\u0631 \u0627\u0644\u0634\u0645\u0633|Mira de fuego solar
+Thunderbolt Rifle|\u0412\u0438\u043D\u0442\u043E\u0432\u043A\u0430-\u043C\u043E\u043B\u043D\u0438\u044F|\u0628\u0646\u062F\u0642\u064A\u0629 \u0627\u0644\u0635\u0627\u0639\u0642\u0629|Rifle rayo
+Reaper's Appointment|\u0412\u0441\u0442\u0440\u0435\u0447\u0430 \u0441\u043E \u0436\u043D\u0435\u0446\u043E\u043C|\u0645\u0648\u0639\u062F \u0645\u0639 \u0627\u0644\u062D\u0627\u0635\u062F|Cita con el segador
+Trinity Shot|\u0422\u0440\u043E\u0439\u043D\u043E\u0439 \u0437\u0430\u043B\u043F|\u0627\u0644\u0637\u0644\u0642\u0629 \u0627\u0644\u062B\u0644\u0627\u062B\u064A\u0629|Tiro trinidad
+Center of the Universe|\u0426\u0435\u043D\u0442\u0440 \u0432\u0441\u0435\u043B\u0435\u043D\u043D\u043E\u0439|\u0645\u0631\u0643\u0632 \u0627\u0644\u0643\u0648\u0646|Centro del universo
+Bullet With Your Name|\u0418\u043C\u0435\u043D\u043D\u0430\u044F \u043F\u0443\u043B\u044F|\u0631\u0635\u0627\u0635\u0629 \u0628\u0627\u0633\u0645\u0643|Bala con tu nombre
+Orbital Sniper|\u041E\u0440\u0431\u0438\u0442\u0430\u043B\u044C\u043D\u044B\u0439 \u0441\u043D\u0430\u0439\u043F\u0435\u0440|\u0642\u0646\u0627\u0635 \u0645\u062F\u0627\u0631\u064A|Francotirador orbital
+Continental Drift|\u0414\u0440\u0435\u0439\u0444 \u043C\u0430\u0442\u0435\u0440\u0438\u043A\u043E\u0432|\u0627\u0646\u062C\u0631\u0627\u0641 \u0627\u0644\u0642\u0627\u0631\u0627\u062A|Deriva continental
+Eye of Eternity|\u041E\u043A\u043E \u0432\u0435\u0447\u043D\u043E\u0441\u0442\u0438|\u0639\u064A\u0646 \u0627\u0644\u0623\u0628\u062F\u064A\u0629|Ojo de la eternidad
+The Last Word|\u041F\u043E\u0441\u043B\u0435\u0434\u043D\u044F\u044F \u0440\u0435\u043F\u043B\u0438\u043A\u0430|\u0622\u062E\u0631 \u0643\u0644\u0645\u0629|La \xFAltima palabra
+Combo Meter|\u0421\u0447\u0451\u0442\u0447\u0438\u043A \u043A\u043E\u043C\u0431\u043E|\u0639\u062F\u0627\u062F \u0627\u0644\u0643\u0648\u0645\u0628\u0648|Contador de combo
+Jab Jab Hook|\u0414\u0436\u0435\u0431-\u0434\u0436\u0435\u0431-\u0445\u0443\u043A|\u0644\u0643\u0645\u062A\u0627\u0646 \u0648\u062E\u0637\u0651\u0627\u0641|Jab, jab, gancho
+Drum Solo|\u0421\u043E\u043B\u043E \u043D\u0430 \u0431\u0430\u0440\u0430\u0431\u0430\u043D\u0430\u0445|\u0639\u0632\u0641 \u0637\u0628\u0648\u0644 \u0645\u0646\u0641\u0631\u062F|Solo de bater\xEDa
+Rubber Physics|\u0420\u0435\u0437\u0438\u043D\u043E\u0432\u0430\u044F \u0444\u0438\u0437\u0438\u043A\u0430|\u0641\u064A\u0632\u064A\u0627\u0621 \u0645\u0637\u0627\u0637\u064A\u0629|F\xEDsica de goma
+Billiard Chalk|\u041C\u0435\u043B \u0434\u043B\u044F \u043A\u0438\u044F|\u0637\u0628\u0627\u0634\u064A\u0631 \u0627\u0644\u0628\u0644\u064A\u0627\u0631\u062F\u0648|Tiza de billar
+Tile Sliders|\u0421\u043A\u043E\u043B\u044C\u0437\u044F\u0449\u0430\u044F \u043F\u043B\u0438\u0442\u043A\u0430|\u0628\u0644\u0627\u0637 \u0645\u0646\u0632\u0644\u0642|Baldosas deslizantes
+Toothpick|\u0417\u0443\u0431\u043E\u0447\u0438\u0441\u0442\u043A\u0430|\u0639\u0648\u062F \u0623\u0633\u0646\u0627\u0646|Palillo
+Needle Rounds|\u041F\u0443\u043B\u0438-\u0438\u0433\u043B\u044B|\u0631\u0635\u0627\u0635 \u0627\u0644\u0625\u0628\u0631|Balas aguja
+Knitting Needles|\u0412\u044F\u0437\u0430\u043B\u044C\u043D\u044B\u0435 \u0441\u043F\u0438\u0446\u044B|\u0625\u0628\u0631 \u0627\u0644\u062D\u064A\u0627\u0643\u0629|Agujas de tejer
+Marshmallow Roast|\u0416\u0430\u0440\u0435\u043D\u044B\u0439 \u0437\u0435\u0444\u0438\u0440|\u0634\u0648\u0627\u0621 \u0627\u0644\u0645\u0627\u0631\u0634\u0645\u064A\u0644\u0648|Nubes a la hoguera
+Bug Zapper|\u041B\u043E\u0432\u0443\u0448\u043A\u0430 \u0434\u043B\u044F \u043C\u043E\u0448\u0435\u043A|\u0635\u0627\u0639\u0642 \u0627\u0644\u062D\u0634\u0631\u0627\u062A|Matamoscas el\xE9ctrico
+Lighter Fluid|\u0416\u0438\u0434\u043A\u043E\u0441\u0442\u044C \u0434\u043B\u044F \u0440\u043E\u0437\u0436\u0438\u0433\u0430|\u0633\u0627\u0626\u0644 \u0625\u0634\u0639\u0627\u0644|L\xEDquido encendedor
+Snow Day|\u0421\u043D\u0435\u0436\u043D\u044B\u0439 \u0434\u0435\u043D\u044C|\u064A\u0648\u0645 \u062B\u0644\u062C\u064A|D\xEDa de nieve
+Ice Skates|\u041A\u043E\u043D\u044C\u043A\u0438|\u0623\u062D\u0630\u064A\u0629 \u0627\u0644\u062A\u0632\u0644\u062C|Patines de hielo
+Brain Freeze Bite|\u0425\u043E\u043B\u043E\u0434\u043D\u044B\u0439 \u0443\u043A\u0443\u0441|\u0642\u0636\u0645\u0629 \u0645\u062B\u0644\u062C\u0629|Mordisco congelacerebros
+Friendly Handshake|\u0414\u0440\u0443\u0436\u0435\u0441\u043A\u043E\u0435 \u0440\u0443\u043A\u043E\u043F\u043E\u0436\u0430\u0442\u0438\u0435|\u0645\u0635\u0627\u0641\u062D\u0629 \u0648\u062F\u064A\u0629|Apret\xF3n de manos amistoso
+Arm's Length|\u041D\u0430 \u0440\u0430\u0441\u0441\u0442\u043E\u044F\u043D\u0438\u0438 \u0440\u0443\u043A\u0438|\u0639\u0644\u0649 \u0628\u0639\u062F \u0630\u0631\u0627\u0639|A un brazo de distancia
+Loud Hello|\u0413\u0440\u043E\u043C\u043A\u0438\u0439 \u043F\u0440\u0438\u0432\u0435\u0442|\u062A\u062D\u064A\u0629 \u0635\u0627\u062E\u0628\u0629|Hola a gritos
+Good Morning|\u0414\u043E\u0431\u0440\u043E\u0435 \u0443\u0442\u0440\u043E|\u0635\u0628\u0627\u062D \u0627\u0644\u062E\u064A\u0631|Buenos d\xEDas
+Rude Awakening|\u0420\u0435\u0437\u043A\u0438\u0439 \u043F\u043E\u0434\u044A\u0451\u043C|\u0625\u064A\u0642\u0627\u0638 \u0645\u0641\u0627\u062C\u0626|Despertar brusco
+Running Low|\u041D\u0430 \u0438\u0441\u0445\u043E\u0434\u0435|\u0639\u0644\u0649 \u0648\u0634\u0643 \u0627\u0644\u0646\u0641\u0627\u062F|Casi sin nada
+Empty Pockets|\u041F\u0443\u0441\u0442\u044B\u0435 \u043A\u0430\u0440\u043C\u0430\u043D\u044B|\u062C\u064A\u0648\u0628 \u0641\u0627\u0631\u063A\u0629|Bolsillos vac\xEDos
+Bottom of the Barrel|\u0421\u0430\u043C\u043E\u0435 \u0434\u043E\u043D\u044B\u0448\u043A\u043E|\u0642\u0627\u0639 \u0627\u0644\u0628\u0631\u0645\u064A\u0644|Fondo del barril
+Costume Change|\u0421\u043C\u0435\u043D\u0430 \u043A\u043E\u0441\u0442\u044E\u043C\u0430|\u062A\u0628\u062F\u064A\u0644 \u0627\u0644\u0632\u064A|Cambio de vestuario
+Weapon Rack|\u0421\u0442\u043E\u0439\u043A\u0430 \u0434\u043B\u044F \u043E\u0440\u0443\u0436\u0438\u044F|\u0631\u0641 \u0627\u0644\u0623\u0633\u0644\u062D\u0629|Armero
+Heavy Boots|\u0422\u044F\u0436\u0451\u043B\u044B\u0435 \u0431\u043E\u0442\u0438\u043D\u043A\u0438|\u062D\u0630\u0627\u0621 \u062B\u0642\u064A\u0644|Botas pesadas
+Suction Cups|\u041F\u0440\u0438\u0441\u043E\u0441\u043A\u0438|\u0643\u0624\u0648\u0633 \u0634\u0641\u0637|Ventosas
+Magnet Soles|\u041C\u0430\u0433\u043D\u0438\u0442\u043D\u044B\u0435 \u043F\u043E\u0434\u043E\u0448\u0432\u044B|\u0646\u0639\u0627\u0644 \u0645\u063A\u0646\u0627\u0637\u064A\u0633\u064A\u0629|Suelas magn\xE9ticas
+Sandbags|\u041C\u0435\u0448\u043A\u0438 \u0441 \u043F\u0435\u0441\u043A\u043E\u043C|\u0623\u0643\u064A\u0627\u0633 \u0631\u0645\u0644|Sacos de arena
+Meditation App|\u041F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0435 \u0434\u043B\u044F \u043C\u0435\u0434\u0438\u0442\u0430\u0446\u0438\u0438|\u062A\u0637\u0628\u064A\u0642 \u0627\u0644\u062A\u0623\u0645\u0644|Aplicaci\xF3n de meditaci\xF3n
+Green Tea|\u0417\u0435\u043B\u0451\u043D\u044B\u0439 \u0447\u0430\u0439|\u0634\u0627\u064A \u0623\u062E\u0636\u0631|T\xE9 verde
+Power Nap|\u041A\u043E\u0440\u043E\u0442\u043A\u0438\u0439 \u0441\u043E\u043D|\u0642\u064A\u0644\u0648\u0644\u0629 \u0633\u0631\u064A\u0639\u0629|Siestecita
+Happy Landing|\u041C\u044F\u0433\u043A\u043E\u0439 \u043F\u043E\u0441\u0430\u0434\u043A\u0438|\u0647\u0628\u0648\u0637 \u0633\u0639\u064A\u062F|Feliz aterrizaje
+Air Guitar|\u0412\u043E\u043E\u0431\u0440\u0430\u0436\u0430\u0435\u043C\u0430\u044F \u0433\u0438\u0442\u0430\u0440\u0430|\u063A\u064A\u062A\u0627\u0631 \u0647\u0648\u0627\u0626\u064A|Guitarra de aire
+Jump Rope Champ|\u0427\u0435\u043C\u043F\u0438\u043E\u043D \u043F\u043E \u0441\u043A\u0430\u043A\u0430\u043B\u043A\u0435|\u0628\u0637\u0644 \u0646\u0637 \u0627\u0644\u062D\u0628\u0644|Campe\xF3n de comba
+Penny Saved|\u0421\u0431\u0435\u0440\u0435\u0436\u0451\u043D\u043D\u0430\u044F \u043A\u043E\u043F\u0435\u0439\u043A\u0430|\u0642\u0631\u0634 \u0645\u064F\u062F\u0651\u062E\u0631|Centavo ahorrado
+Boomerang Ammo Bag|\u0421\u0443\u043C\u043A\u0430-\u0431\u0443\u043C\u0435\u0440\u0430\u043D\u0433|\u062D\u0642\u064A\u0628\u0629 \u0630\u062E\u064A\u0631\u0629 \u0639\u0627\u0626\u062F\u0629|Bolsa bumer\xE1n
+Recycling Bin|\u041A\u043E\u0440\u0437\u0438\u043D\u0430 \u0434\u043B\u044F \u0432\u0442\u043E\u0440\u0441\u044B\u0440\u044C\u044F|\u0633\u0644\u0629 \u0627\u0644\u062A\u062F\u0648\u064A\u0631|Cubo de reciclaje
+Stutter Step|\u0428\u0430\u0433 \u0441 \u0437\u0430\u043F\u0438\u043D\u043A\u043E\u0439|\u062E\u0637\u0648\u0629 \u0645\u062A\u0642\u0637\u0639\u0629|Paso entrecortado
+Hiccups|\u0418\u043A\u043E\u0442\u0430|\u062D\u0627\u0632\u0648\u0642\u0629|Hipo
+Copy Paste|\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C-\u0432\u0441\u0442\u0430\u0432\u0438\u0442\u044C|\u0646\u0633\u062E \u0648\u0644\u0635\u0642|Copiar y pegar
+Little Victory|\u041C\u0430\u043B\u0435\u043D\u044C\u043A\u0430\u044F \u043F\u043E\u0431\u0435\u0434\u0430|\u0646\u0635\u0631 \u0635\u063A\u064A\u0631|Peque\xF1a victoria
+Zoomies|\u041D\u043E\u0441\u0438\u0442\u044C\u0441\u044F \u043A\u0440\u0443\u0433\u0430\u043C\u0438|\u0646\u0648\u0628\u0629 \u0631\u0643\u0636|Carreritas locas
+Fist Pump|\u041A\u0443\u043B\u0430\u043A \u0432\u0432\u0435\u0440\u0445|\u0642\u0628\u0636\u0629 \u0627\u0644\u0646\u0635\u0631|Pu\xF1o arriba
+Hype Playlist|\u0411\u043E\u0434\u0440\u044B\u0439 \u043F\u043B\u0435\u0439\u043B\u0438\u0441\u0442|\u0642\u0627\u0626\u0645\u0629 \u062D\u0645\u0627\u0633\u064A\u0629|Lista motivadora
+Trophy Shield|\u0429\u0438\u0442-\u0442\u0440\u043E\u0444\u0435\u0439|\u062F\u0631\u0639 \u0627\u0644\u0643\u0623\u0633|Escudo trofeo
+Pat on the Back|\u041F\u043E\u0445\u043B\u043E\u043F\u0430\u0442\u044C \u043F\u043E \u043F\u043B\u0435\u0447\u0443|\u062A\u0631\u0628\u064A\u062A\u0629 \u0639\u0644\u0649 \u0627\u0644\u0638\u0647\u0631|Palmada en la espalda
+Paper Tiger|\u0411\u0443\u043C\u0430\u0436\u043D\u044B\u0439 \u0442\u0438\u0433\u0440|\u0646\u0645\u0631 \u0645\u0646 \u0648\u0631\u0642|Tigre de papel
+Termite Rounds|\u041F\u0443\u043B\u0438-\u0442\u0435\u0440\u043C\u0438\u0442\u044B|\u0631\u0635\u0627\u0635 \u0627\u0644\u0646\u0645\u0644 \u0627\u0644\u0623\u0628\u064A\u0636|Balas termita
+Corn Flakes|\u041A\u0443\u043A\u0443\u0440\u0443\u0437\u043D\u044B\u0435 \u0445\u043B\u043E\u043F\u044C\u044F|\u0631\u0642\u0627\u0626\u0642 \u0627\u0644\u0630\u0631\u0629|Copos de ma\xEDz
+Banana|\u0411\u0430\u043D\u0430\u043D|\u0645\u0648\u0632\u0629|Pl\xE1tano
+Blueberry Muffin|\u0427\u0435\u0440\u043D\u0438\u0447\u043D\u044B\u0439 \u043C\u0430\u0444\u0444\u0438\u043D|\u0645\u0627\u0641\u0646 \u0627\u0644\u062A\u0648\u062A|Magdalena de ar\xE1ndanos
+Pancake Stack|\u0421\u0442\u043E\u043F\u043A\u0430 \u0431\u043B\u0438\u043D\u0447\u0438\u043A\u043E\u0432|\u0643\u0648\u0645\u0629 \u0628\u0627\u0646 \u0643\u064A\u0643|Torre de tortitas
+Bubble Tea|\u0411\u0430\u0431\u043B-\u0442\u0438|\u0634\u0627\u064A \u0627\u0644\u0641\u0642\u0627\u0639\u0627\u062A|T\xE9 de burbujas
+Oven Mitts|\u041F\u0440\u0438\u0445\u0432\u0430\u0442\u043A\u0438|\u0642\u0641\u0627\u0632\u0627\u062A \u0627\u0644\u0641\u0631\u0646|Manoplas de horno
+Cardboard Cutout|\u041A\u0430\u0440\u0442\u043E\u043D\u043D\u0430\u044F \u0444\u0438\u0433\u0443\u0440\u0430|\u0645\u062C\u0633\u0645 \u0643\u0631\u062A\u0648\u0646\u064A|Figura de cart\xF3n
+Slippery Fish|\u0421\u043A\u043E\u043B\u044C\u0437\u043A\u0430\u044F \u0440\u044B\u0431\u0430|\u0633\u0645\u0643\u0629 \u0632\u0644\u0642\u0629|Pez escurridizo
+Tin Bucket|\u0416\u0435\u0441\u0442\u044F\u043D\u043E\u0435 \u0432\u0435\u0434\u0440\u043E|\u062F\u0644\u0648 \u0635\u0641\u064A\u062D|Cubo de hojalata
+Toy Shield|\u0418\u0433\u0440\u0443\u0448\u0435\u0447\u043D\u044B\u0439 \u0449\u0438\u0442|\u062F\u0631\u0639 \u0644\u0639\u0628\u0629|Escudo de juguete
+Soap Bubble|\u041C\u044B\u043B\u044C\u043D\u044B\u0439 \u043F\u0443\u0437\u044B\u0440\u044C|\u0641\u0642\u0627\u0639\u0629 \u0635\u0627\u0628\u0648\u0646|Pompa de jab\xF3n
+Pinecone|\u0428\u0438\u0448\u043A\u0430|\u0643\u0648\u0632 \u0635\u0646\u0648\u0628\u0631|Pi\xF1a de pino
+Sea Urchin|\u041C\u043E\u0440\u0441\u043A\u043E\u0439 \u0451\u0436|\u0642\u0646\u0641\u0630 \u0627\u0644\u0628\u062D\u0631|Erizo de mar
+Hand Mirror|\u0420\u0443\u0447\u043D\u043E\u0435 \u0437\u0435\u0440\u043A\u0430\u043B\u044C\u0446\u0435|\u0645\u0631\u0622\u0629 \u064A\u062F|Espejo de mano
+Velcro Shoes|\u0411\u043E\u0442\u0438\u043D\u043A\u0438 \u043D\u0430 \u043B\u0438\u043F\u0443\u0447\u043A\u0430\u0445|\u062D\u0630\u0627\u0621 \u0644\u0627\u0635\u0642|Zapatos de velcro
+Roller Skates|\u0420\u043E\u043B\u0438\u043A\u043E\u0432\u044B\u0435 \u043A\u043E\u043D\u044C\u043A\u0438|\u0632\u0644\u0627\u062C\u0627\u062A \u0628\u0639\u062C\u0644\u0627\u062A|Patines de ruedas
+Shoe Polish|\u041A\u0440\u0435\u043C \u0434\u043B\u044F \u043E\u0431\u0443\u0432\u0438|\u0645\u0644\u0645\u0639 \u0623\u062D\u0630\u064A\u0629|Bet\xFAn
+Paper Route|\u0420\u0430\u0437\u043D\u043E\u0441\u0447\u0438\u043A \u0433\u0430\u0437\u0435\u0442|\u062A\u0648\u0632\u064A\u0639 \u0627\u0644\u0635\u062D\u0641|Reparto de peri\xF3dicos
+Morning Stretch|\u0423\u0442\u0440\u0435\u043D\u043D\u044F\u044F \u0437\u0430\u0440\u044F\u0434\u043A\u0430|\u062A\u0645\u062F\u062F \u0627\u0644\u0635\u0628\u0627\u062D|Estir\xF3n ma\xF1anero
+Balloon Shoes|\u0411\u043E\u0442\u0438\u043D\u043A\u0438-\u0448\u0430\u0440\u0438\u043A\u0438|\u062D\u0630\u0627\u0621 \u0627\u0644\u0628\u0627\u0644\u0648\u0646|Zapatos globo
+Tail Wind|\u041F\u043E\u043F\u0443\u0442\u043D\u044B\u0439 \u0432\u0435\u0442\u0435\u0440|\u0631\u064A\u062D \u0645\u0624\u0627\u062A\u064A\u0629|Viento de cola
+Easy Breathing|\u041B\u0451\u0433\u043A\u043E\u0435 \u0434\u044B\u0445\u0430\u043D\u0438\u0435|\u062A\u0646\u0641\u0633 \u0633\u0647\u0644|Respirar tranquilo
+Side Quest|\u041F\u043E\u0431\u043E\u0447\u043D\u043E\u0435 \u0437\u0430\u0434\u0430\u043D\u0438\u0435|\u0645\u0647\u0645\u0629 \u062C\u0627\u0646\u0628\u064A\u0629|Misi\xF3n secundaria
+Snack Rounds|\u041F\u0443\u043B\u0438-\u0441\u043D\u0435\u043A\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u0648\u062C\u0628\u0627\u062A|Balas bocadillo
+Lunch Money|\u0414\u0435\u043D\u044C\u0433\u0438 \u043D\u0430 \u043E\u0431\u0435\u0434|\u0645\u0635\u0631\u0648\u0641 \u0627\u0644\u063A\u062F\u0627\u0621|Dinero del almuerzo
+Garden Hose|\u0421\u0430\u0434\u043E\u0432\u044B\u0439 \u0448\u043B\u0430\u043D\u0433|\u062E\u0631\u0637\u0648\u0645 \u0627\u0644\u062D\u062F\u064A\u0642\u0629|Manguera de jard\xEDn
+Coin Pouch|\u041C\u0435\u0448\u043E\u0447\u0435\u043A \u043C\u043E\u043D\u0435\u0442|\u0643\u064A\u0633 \u0646\u0642\u0648\u062F|Monedero
+Zip Tie|\u0421\u0442\u044F\u0436\u043A\u0430|\u0631\u0628\u0627\u0637 \u0628\u0644\u0627\u0633\u062A\u064A\u0643\u064A|Brida
+Tape Roll|\u041C\u043E\u0442\u043E\u043A \u0441\u043A\u043E\u0442\u0447\u0430|\u0644\u0641\u0629 \u0634\u0631\u064A\u0637 \u0644\u0627\u0635\u0642|Rollo de cinta
+Fresh Batteries|\u0421\u0432\u0435\u0436\u0438\u0435 \u0431\u0430\u0442\u0430\u0440\u0435\u0439\u043A\u0438|\u0628\u0637\u0627\u0631\u064A\u0627\u062A \u062C\u062F\u064A\u062F\u0629|Pilas nuevas
+Wind-Up Toy|\u0417\u0430\u0432\u043E\u0434\u043D\u0430\u044F \u0438\u0433\u0440\u0443\u0448\u043A\u0430|\u0644\u0639\u0628\u0629 \u0632\u0646\u0628\u0631\u0643\u064A\u0629|Juguete de cuerda
+Metronome|\u041C\u0435\u0442\u0440\u043E\u043D\u043E\u043C|\u0628\u0646\u062F\u0648\u0644 \u0627\u0644\u0625\u064A\u0642\u0627\u0639|Metr\xF3nomo
+Paperweight|\u041F\u0440\u0435\u0441\u0441-\u043F\u0430\u043F\u044C\u0435|\u062B\u0642\u0651\u0627\u0644\u0629 \u0648\u0631\u0642|Pisapapeles
+Ball Bearings|\u041F\u043E\u0434\u0448\u0438\u043F\u043D\u0438\u043A\u0438|\u0643\u0631\u064A\u0627\u062A \u0645\u062D\u0627\u0645\u0644|Rodamientos
+Pocket Change|\u041A\u0430\u0440\u043C\u0430\u043D\u043D\u0430\u044F \u043C\u0435\u043B\u043E\u0447\u044C|\u0646\u0642\u0648\u062F \u0627\u0644\u062C\u064A\u0628|Suelto del bolsillo
+Shiny Pebble|\u0411\u043B\u0435\u0441\u0442\u044F\u0449\u0438\u0439 \u043A\u0430\u043C\u0435\u0448\u0435\u043A|\u062D\u0635\u0627\u0629 \u0644\u0627\u0645\u0639\u0629|Guijarro brillante
+Snapping Twigs|\u0425\u0440\u0443\u0441\u0442 \u0432\u0435\u0442\u043E\u0447\u0435\u043A|\u0623\u063A\u0635\u0627\u0646 \u0645\u062A\u0643\u0633\u0631\u0629|Ramitas crujientes
+Straw Blower|\u0422\u0440\u0443\u0431\u043E\u0447\u043A\u0430-\u043F\u043B\u0435\u0432\u0430\u043B\u043A\u0430|\u0646\u0627\u0641\u062E \u0627\u0644\u0642\u0634|Cerbatana de pajita
+Slip Stream|\u0412\u043E\u0437\u0434\u0443\u0448\u043D\u044B\u0439 \u043F\u043E\u0442\u043E\u043A|\u062A\u064A\u0627\u0631 \u0627\u0644\u0627\u0646\u0633\u064A\u0627\u0628|Rebufo
+Telescope Toy|\u0418\u0433\u0440\u0443\u0448\u0435\u0447\u043D\u044B\u0439 \u0442\u0435\u043B\u0435\u0441\u043A\u043E\u043F|\u062A\u0644\u0633\u0643\u0648\u0628 \u0644\u0639\u0628\u0629|Telescopio de juguete
+Paper Towel Tube|\u0422\u0440\u0443\u0431\u043A\u0430 \u043E\u0442 \u043F\u043E\u043B\u043E\u0442\u0435\u043D\u0435\u0446|\u0623\u0646\u0628\u0648\u0628 \u0648\u0631\u0642 \u0627\u0644\u0645\u0637\u0628\u062E|Rollo de papel de cocina
+Reading Glasses|\u041E\u0447\u043A\u0438 \u0434\u043B\u044F \u0447\u0442\u0435\u043D\u0438\u044F|\u0646\u0638\u0627\u0631\u0629 \u0642\u0631\u0627\u0621\u0629|Gafas de lectura
+Snow Cone Maker|\u041C\u0430\u0448\u0438\u043D\u043A\u0430 \u0434\u043B\u044F \u043C\u043E\u0440\u043E\u0436\u0435\u043D\u043E\u0433\u043E|\u0622\u0644\u0629 \u0627\u0644\u062B\u0644\u062C \u0627\u0644\u0645\u0628\u0634\u0648\u0631|M\xE1quina de raspados
+Tennis Balls|\u0422\u0435\u043D\u043D\u0438\u0441\u043D\u044B\u0435 \u043C\u044F\u0447\u0438|\u0643\u0631\u0627\u062A \u062A\u0646\u0633|Pelotas de tenis
+Ping Pong|\u041F\u0438\u043D\u0433-\u043F\u043E\u043D\u0433|\u0628\u064A\u0646\u063A \u0628\u0648\u0646\u063A|Ping-pong
+Hot Glue|\u0413\u043E\u0440\u044F\u0447\u0438\u0439 \u043A\u043B\u0435\u0439|\u063A\u0631\u0627\u0621 \u0633\u0627\u062E\u0646|Silicona caliente
+Toaster Pop|\u041F\u0440\u044B\u0436\u043E\u043A \u0438\u0437 \u0442\u043E\u0441\u0442\u0435\u0440\u0430|\u0642\u0641\u0632\u0629 \u0627\u0644\u0645\u062D\u0645\u0635\u0629|Salto de tostadora
+Sunscreen|\u0421\u043E\u043B\u043D\u0446\u0435\u0437\u0430\u0449\u0438\u0442\u043D\u044B\u0439 \u043A\u0440\u0435\u043C|\u0648\u0627\u0642\u064A \u0634\u0645\u0633|Protector solar
+Match Head|\u0421\u043F\u0438\u0447\u0435\u0447\u043D\u0430\u044F \u0433\u043E\u043B\u043E\u0432\u043A\u0430|\u0631\u0623\u0633 \u0627\u0644\u062B\u0642\u0627\u0628|Cabeza de cerilla
+Fridge Magnet|\u041C\u0430\u0433\u043D\u0438\u0442 \u043D\u0430 \u0445\u043E\u043B\u043E\u0434\u0438\u043B\u044C\u043D\u0438\u043A|\u0645\u063A\u0646\u0627\u0637\u064A\u0633 \u0627\u0644\u062B\u0644\u0627\u062C\u0629|Im\xE1n de nevera
+Compass Needle|\u0421\u0442\u0440\u0435\u043B\u043A\u0430 \u043A\u043E\u043C\u043F\u0430\u0441\u0430|\u0625\u0628\u0631\u0629 \u0627\u0644\u0628\u0648\u0635\u0644\u0629|Aguja de br\xFAjula
+Dog Whistle|\u0421\u043E\u0431\u0430\u0447\u0438\u0439 \u0441\u0432\u0438\u0441\u0442\u043E\u043A|\u0635\u0627\u0641\u0631\u0629 \u0627\u0644\u0643\u0644\u0627\u0628|Silbato para perros
+Door Bell|\u0414\u0432\u0435\u0440\u043D\u043E\u0439 \u0437\u0432\u043E\u043D\u043E\u043A|\u062C\u0631\u0633 \u0627\u0644\u0628\u0627\u0628|Timbre
+Wishbone|\u041A\u043E\u0441\u0442\u043E\u0447\u043A\u0430 \u0436\u0435\u043B\u0430\u043D\u0438\u0439|\u0639\u0638\u0645\u0629 \u0627\u0644\u0623\u0645\u0646\u064A\u0627\u062A|Hueso de los deseos
+Lucky Ticket|\u0421\u0447\u0430\u0441\u0442\u043B\u0438\u0432\u044B\u0439 \u0431\u0438\u043B\u0435\u0442|\u062A\u0630\u0643\u0631\u0629 \u0627\u0644\u062D\u0638|Boleto de la suerte
+Penny Whistle|\u0421\u0432\u0438\u0441\u0442\u0443\u043B\u044C\u043A\u0430|\u0635\u0641\u0627\u0631\u0629 \u0635\u063A\u064A\u0631\u0629|Flaut\xEDn
+Birthday Candle|\u041F\u0440\u0430\u0437\u0434\u043D\u0438\u0447\u043D\u0430\u044F \u0441\u0432\u0435\u0447\u043A\u0430|\u0634\u0645\u0639\u0629 \u0639\u064A\u062F \u0627\u0644\u0645\u064A\u0644\u0627\u062F|Vela de cumplea\xF1os
+Bullseye Sticker|\u041D\u0430\u043A\u043B\u0435\u0439\u043A\u0430-\u043C\u0438\u0448\u0435\u043D\u044C|\u0645\u0644\u0635\u0642 \u0627\u0644\u0647\u062F\u0641|Pegatina de diana
+Dart Board|\u0414\u043E\u0441\u043A\u0430 \u0434\u043B\u044F \u0434\u0430\u0440\u0442\u0441\u0430|\u0644\u0648\u062D\u0629 \u0627\u0644\u0633\u0647\u0627\u0645|Diana de dardos
+Cannon Confetti|\u041A\u043E\u043D\u0444\u0435\u0442\u0442\u0438 \u0438\u0437 \u043F\u0443\u0448\u043A\u0438|\u0642\u0635\u0627\u0635\u0627\u062A \u0627\u0644\u0645\u062F\u0641\u0639|Confeti a ca\xF1onazos
+Crayon Box|\u041A\u043E\u0440\u043E\u0431\u043A\u0430 \u043C\u0435\u043B\u043A\u043E\u0432|\u0639\u0644\u0628\u0629 \u0623\u0644\u0648\u0627\u0646 \u0634\u0645\u0639\u064A\u0629|Caja de ceras
+Finger Guns|\u041F\u0438\u0441\u0442\u043E\u043B\u0435\u0442\u0438\u043A \u0438\u0437 \u043F\u0430\u043B\u044C\u0446\u0435\u0432|\u0645\u0633\u062F\u0633 \u0627\u0644\u0623\u0635\u0627\u0628\u0639|Pistolas con los dedos
+Bubble Wand|\u041F\u0430\u043B\u043E\u0447\u043A\u0430 \u0434\u043B\u044F \u043F\u0443\u0437\u044B\u0440\u0435\u0439|\u0639\u0635\u0627 \u0627\u0644\u0641\u0642\u0627\u0639\u0627\u062A|Varita de burbujas
+Kazoo|\u041A\u0430\u0437\u0443|\u0643\u0627\u0632\u0648|Kazoo
+Leaf Pile|\u041A\u0443\u0447\u0430 \u043B\u0438\u0441\u0442\u044C\u0435\u0432|\u0643\u0648\u0645\u0629 \u0623\u0648\u0631\u0627\u0642|Mont\xF3n de hojas
+Cold Pizza|\u0425\u043E\u043B\u043E\u0434\u043D\u0430\u044F \u043F\u0438\u0446\u0446\u0430|\u0628\u064A\u062A\u0632\u0627 \u0628\u0627\u0631\u062F\u0629|Pizza fr\xEDa
+Sock Puppet|\u041A\u0443\u043A\u043B\u0430 \u0438\u0437 \u043D\u043E\u0441\u043A\u0430|\u062F\u0645\u064A\u0629 \u0627\u0644\u062C\u0648\u0631\u0628|T\xEDtere de calcet\xEDn
+Bed Sheet Ghost|\u041F\u0440\u0438\u0432\u0438\u0434\u0435\u043D\u0438\u0435 \u0438\u0437 \u043F\u0440\u043E\u0441\u0442\u044B\u043D\u0438|\u0634\u0628\u062D \u0627\u0644\u0645\u0644\u0627\u0621\u0629|Fantasma de s\xE1bana
+Couch Cushion|\u0414\u0438\u0432\u0430\u043D\u043D\u0430\u044F \u043F\u043E\u0434\u0443\u0448\u043A\u0430|\u0648\u0633\u0627\u062F\u0629 \u0627\u0644\u0623\u0631\u064A\u0643\u0629|Coj\xEDn de sof\xE1
+Garlic Bread|\u0427\u0435\u0441\u043D\u043E\u0447\u043D\u044B\u0439 \u0445\u043B\u0435\u0431|\u062E\u0628\u0632 \u0628\u0627\u0644\u062B\u0648\u0645|Pan de ajo
+Mosquito Net|\u041C\u043E\u0441\u043A\u0438\u0442\u043D\u0430\u044F \u0441\u0435\u0442\u043A\u0430|\u0646\u0627\u0645\u0648\u0633\u064A\u0629|Mosquitera
+Slide Whistle|\u0421\u0432\u0438\u0441\u0442\u043E\u043A-\u0441\u043B\u0430\u0439\u0434|\u0635\u0641\u0627\u0631\u0629 \u0645\u0646\u0632\u0644\u0642\u0629|Flauta de \xE9mbolo
+Ant Farm|\u041C\u0443\u0440\u0430\u0432\u044C\u0438\u043D\u0430\u044F \u0444\u0435\u0440\u043C\u0430|\u0645\u0632\u0631\u0639\u0629 \u0646\u0645\u0644|Hormiguero
+Snooze Button|\u0415\u0449\u0451 \u043F\u044F\u0442\u044C \u043C\u0438\u043D\u0443\u0442|\u0632\u0631 \u0627\u0644\u063A\u0641\u0648\u0629|Cinco minutos m\xE1s
+Park Bench|\u0421\u043A\u0430\u043C\u0435\u0439\u043A\u0430 \u0432 \u043F\u0430\u0440\u043A\u0435|\u0645\u0642\u0639\u062F \u0627\u0644\u062D\u062F\u064A\u0642\u0629|Banco del parque
+Ice Breaker Joke|\u0428\u0443\u0442\u043A\u0430 \u0434\u043B\u044F \u0437\u043D\u0430\u043A\u043E\u043C\u0441\u0442\u0432\u0430|\u0646\u0643\u062A\u0629 \u0644\u0643\u0633\u0631 \u0627\u0644\u062C\u0645\u0648\u062F|Chiste para romper el hielo
+Track Baton|\u042D\u0441\u0442\u0430\u0444\u0435\u0442\u043D\u0430\u044F \u043F\u0430\u043B\u043E\u0447\u043A\u0430|\u0639\u0635\u0627 \u0627\u0644\u062A\u062A\u0627\u0628\u0639|Testigo de relevos
+Bad Mood|\u041F\u043B\u043E\u0445\u043E\u0435 \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043D\u0438\u0435|\u0645\u0632\u0627\u062C \u0633\u064A\u0626|Mal humor
+Stubborn Goat|\u0423\u043F\u0440\u044F\u043C\u044B\u0439 \u043A\u043E\u0437\u0451\u043B|\u0645\u0627\u0639\u0632 \u0639\u0646\u064A\u062F|Cabra terca
+Paint Can|\u0411\u0430\u043D\u043A\u0430 \u043A\u0440\u0430\u0441\u043A\u0438|\u0639\u0644\u0628\u0629 \u0637\u0644\u0627\u0621|Bote de pintura
+Letter Opener|\u041D\u043E\u0436 \u0434\u043B\u044F \u043F\u0438\u0441\u0435\u043C|\u0641\u062A\u0627\u062D\u0629 \u0631\u0633\u0627\u0626\u0644|Abrecartas
+Pizza Cutter|\u041D\u043E\u0436 \u0434\u043B\u044F \u043F\u0438\u0446\u0446\u044B|\u0642\u0637\u0627\u0639\u0629 \u0628\u064A\u062A\u0632\u0627|Cortapizzas
+Garden Shears|\u0421\u0430\u0434\u043E\u0432\u044B\u0435 \u043D\u043E\u0436\u043D\u0438\u0446\u044B|\u0645\u0642\u0635 \u0627\u0644\u062D\u062F\u064A\u0642\u0629|Tijeras de podar
+Can Opener|\u041A\u043E\u043D\u0441\u0435\u0440\u0432\u043D\u044B\u0439 \u043D\u043E\u0436|\u0641\u062A\u0627\u062D\u0629 \u0639\u0644\u0628|Abrelatas
+Box Cutter|\u041A\u0430\u043D\u0446\u0435\u043B\u044F\u0440\u0441\u043A\u0438\u0439 \u043D\u043E\u0436|\u0642\u0627\u0637\u0639 \u0643\u0631\u062A\u0648\u0646|C\xFAter
+Fish Knife|\u0420\u044B\u0431\u043D\u044B\u0439 \u043D\u043E\u0436|\u0633\u0643\u064A\u0646 \u0633\u0645\u0643|Cuchillo de pescado
+Hockey Stick|\u041A\u043B\u044E\u0448\u043A\u0430|\u0639\u0635\u0627 \u0647\u0648\u0643\u064A|Palo de hockey
+Jogger's Blade|\u041A\u043B\u0438\u043D\u043E\u043A \u0431\u0435\u0433\u0443\u043D\u0430|\u0646\u0635\u0644 \u0627\u0644\u0639\u062F\u0651\u0627\u0621|Hoja del corredor
+Steak Knife|\u041D\u043E\u0436 \u0434\u043B\u044F \u0441\u0442\u0435\u0439\u043A\u0430|\u0633\u0643\u064A\u0646 \u0633\u062A\u064A\u0643|Cuchillo de carne
+Bread Knife|\u0425\u043B\u0435\u0431\u043D\u044B\u0439 \u043D\u043E\u0436|\u0633\u0643\u064A\u0646 \u062E\u0628\u0632|Cuchillo de pan
+Rolling Pin|\u0421\u043A\u0430\u043B\u043A\u0430|\u0634\u0648\u0628\u0643|Rodillo de cocina
+Pot Lid|\u041A\u0440\u044B\u0448\u043A\u0430 \u043E\u0442 \u043A\u0430\u0441\u0442\u0440\u044E\u043B\u0438|\u063A\u0637\u0627\u0621 \u0627\u0644\u0642\u062F\u0631|Tapa de olla
+Tuning Fork|\u041A\u0430\u043C\u0435\u0440\u0442\u043E\u043D|\u0634\u0648\u0643\u0629 \u0631\u0646\u0627\u0646\u0629|Diapas\xF3n
+Pocket Comb|\u041A\u0430\u0440\u043C\u0430\u043D\u043D\u0430\u044F \u0440\u0430\u0441\u0447\u0451\u0441\u043A\u0430|\u0645\u0634\u0637 \u062C\u064A\u0628|Peine de bolsillo
+Icicle Pick|\u0421\u043E\u0441\u0443\u043B\u044C\u043A\u0430|\u0645\u0639\u0648\u0644 \u0627\u0644\u062C\u0644\u064A\u062F|Car\xE1mbano
+Hot Spatula|\u0413\u043E\u0440\u044F\u0447\u0430\u044F \u043B\u043E\u043F\u0430\u0442\u043A\u0430|\u0645\u0644\u0639\u0642\u0629 \u0642\u0644\u064A \u0633\u0627\u062E\u0646\u0629|Esp\xE1tula caliente
+Swiss Army Tool|\u0421\u043A\u043B\u0430\u0434\u043D\u043E\u0439 \u043C\u0443\u043B\u044C\u0442\u0438\u0442\u0443\u043B|\u0623\u062F\u0627\u0629 \u0645\u062A\u0639\u062F\u062F\u0629 \u0627\u0644\u0627\u0633\u062A\u062E\u062F\u0627\u0645|Multiherramienta suiza
+Prom Night|\u0412\u044B\u043F\u0443\u0441\u043A\u043D\u043E\u0439 \u0432\u0435\u0447\u0435\u0440|\u062D\u0641\u0644\u0629 \u0627\u0644\u062A\u062E\u0631\u062C|Noche de graduaci\xF3n
+Streak Keeper|\u0425\u0440\u0430\u043D\u0438\u0442\u0435\u043B\u044C \u0441\u0435\u0440\u0438\u0438|\u062D\u0627\u0641\u0638 \u0627\u0644\u0633\u0644\u0633\u0644\u0629|Guardarrachas
+Speed Bag|\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u043D\u0430\u044F \u0433\u0440\u0443\u0448\u0430|\u0643\u064A\u0633 \u0627\u0644\u0633\u0631\u0639\u0629|Pera de boxeo
+Piano Hands|\u0420\u0443\u043A\u0438 \u043F\u0438\u0430\u043D\u0438\u0441\u0442\u0430|\u064A\u062F\u0627 \u0639\u0627\u0632\u0641 \u0627\u0644\u0628\u064A\u0627\u0646\u0648|Manos de pianista
+Rhythm Game|\u0420\u0438\u0442\u043C-\u0438\u0433\u0440\u0430|\u0644\u0639\u0628\u0629 \u0625\u064A\u0642\u0627\u0639|Juego de ritmo
+Rally Points|\u041E\u0447\u043A\u0438 \u0437\u0430 \u0440\u043E\u0437\u044B\u0433\u0440\u044B\u0448|\u0646\u0642\u0627\u0637 \u0627\u0644\u062A\u0628\u0627\u062F\u0644|Puntos de peloteo
+Geometry Homework|\u0414\u043E\u043C\u0430\u0448\u043A\u0430 \u043F\u043E \u0433\u0435\u043E\u043C\u0435\u0442\u0440\u0438\u0438|\u0648\u0627\u062C\u0628 \u0627\u0644\u0647\u0646\u062F\u0633\u0629|Deberes de geometr\xEDa
+Pinball Tilt|\u041D\u0430\u043A\u043B\u043E\u043D \u043F\u0438\u043D\u0431\u043E\u043B\u0430|\u0625\u0645\u0627\u0644\u0629 \u0627\u0644\u0628\u064A\u0646\u0628\u0648\u0644|Falta de pinball
+Squash Court|\u041A\u043E\u0440\u0442 \u0434\u043B\u044F \u0441\u043A\u0432\u043E\u0448\u0430|\u0645\u0644\u0639\u0628 \u0627\u0633\u0643\u0648\u0627\u0634|Pista de squash
+Skipping Stone|\u0411\u043B\u0438\u043D\u0447\u0438\u043A\u0438 \u043F\u043E \u0432\u043E\u0434\u0435|\u062D\u062C\u0631 \u0645\u062A\u0642\u0627\u0641\u0632|Piedra saltarina
+Skewer Set|\u041D\u0430\u0431\u043E\u0440 \u0448\u0430\u043C\u043F\u0443\u0440\u043E\u0432|\u0637\u0642\u0645 \u0623\u0633\u064A\u0627\u062E|Juego de brochetas
+Sewing Machine|\u0428\u0432\u0435\u0439\u043D\u0430\u044F \u043C\u0430\u0448\u0438\u043D\u043A\u0430|\u0645\u0627\u0643\u064A\u0646\u0629 \u062E\u064A\u0627\u0637\u0629|M\xE1quina de coser
+Hole Puncher|\u0414\u044B\u0440\u043E\u043A\u043E\u043B|\u062E\u0631\u0651\u0627\u0645\u0629 \u0648\u0631\u0642|Perforadora
+Domino Effect|\u042D\u0444\u0444\u0435\u043A\u0442 \u0434\u043E\u043C\u0438\u043D\u043E|\u062A\u0623\u062B\u064A\u0631 \u0627\u0644\u062F\u0648\u0645\u064A\u0646\u0648|Efecto domin\xF3
+Barbecue|\u0411\u0430\u0440\u0431\u0435\u043A\u044E|\u062D\u0641\u0644\u0629 \u0634\u0648\u0627\u0621|Barbacoa
+Gasoline Puddle|\u0413\u043E\u0440\u044E\u0447\u0430\u044F \u043B\u0443\u0436\u0430|\u0628\u0631\u0643\u0629 \u0648\u0642\u0648\u062F|Charco de gasolina
+Slow Cooker|\u041C\u0443\u043B\u044C\u0442\u0438\u0432\u0430\u0440\u043A\u0430|\u0642\u062F\u0631 \u0627\u0644\u0637\u0628\u062E \u0627\u0644\u0628\u0637\u064A\u0621|Olla lenta
+Heat Wave|\u0412\u043E\u043B\u043D\u0430 \u0436\u0430\u0440\u044B|\u0645\u0648\u062C\u0629 \u062D\u0631|Ola de calor
+Ice Rink|\u041A\u0430\u0442\u043E\u043A|\u062D\u0644\u0628\u0629 \u062A\u0632\u0644\u062C|Pista de hielo
+Shatter|\u0412\u0434\u0440\u0435\u0431\u0435\u0437\u0433\u0438|\u062A\u0647\u0634\u064A\u0645|A\xF1icos
+Cold Snap|\u0420\u0435\u0437\u043A\u043E\u0435 \u043F\u043E\u0445\u043E\u043B\u043E\u0434\u0430\u043D\u0438\u0435|\u0645\u0648\u062C\u0629 \u0628\u0631\u062F|Ola de fr\xEDo
+Penguin March|\u041C\u0430\u0440\u0448 \u043F\u0438\u043D\u0433\u0432\u0438\u043D\u043E\u0432|\u0645\u0633\u064A\u0631\u0629 \u0627\u0644\u0628\u0637\u0627\u0631\u064A\u0642|Marcha de ping\xFCinos
+Close Encounter|\u0411\u043B\u0438\u0437\u043A\u0430\u044F \u0432\u0441\u0442\u0440\u0435\u0447\u0430|\u0644\u0642\u0627\u0621 \u0642\u0631\u064A\u0628|Encuentro cercano
+Phone Booth Fight|\u0411\u043E\u0439 \u0432 \u0442\u0435\u043B\u0435\u0444\u043E\u043D\u043D\u043E\u0439 \u0431\u0443\u0434\u043A\u0435|\u0639\u0631\u0627\u0643 \u0641\u064A \u0643\u0634\u0643 \u0627\u0644\u0647\u0627\u062A\u0641|Pelea en una cabina
+Elevator Manners|\u041C\u0430\u043D\u0435\u0440\u044B \u0432 \u043B\u0438\u0444\u0442\u0435|\u0622\u062F\u0627\u0628 \u0627\u0644\u0645\u0635\u0639\u062F|Modales de ascensor
+Hot Breath|\u0413\u043E\u0440\u044F\u0447\u0435\u0435 \u0434\u044B\u0445\u0430\u043D\u0438\u0435|\u0623\u0646\u0641\u0627\u0633 \u0633\u0627\u062E\u0646\u0629|Aliento caliente
+Pen Pal|\u0414\u0440\u0443\u0433 \u043F\u043E \u043F\u0435\u0440\u0435\u043F\u0438\u0441\u043A\u0435|\u0635\u062F\u064A\u0642 \u0627\u0644\u0645\u0631\u0627\u0633\u0644\u0629|Amigo por carta
+Long Division|\u0414\u0435\u043B\u0435\u043D\u0438\u0435 \u0432 \u0441\u0442\u043E\u043B\u0431\u0438\u043A|\u0642\u0633\u0645\u0629 \u0645\u0637\u0648\u0644\u0629|Divisi\xF3n larga
+Bird's Eye|\u0412\u0438\u0434 \u0441 \u0432\u044B\u0441\u043E\u0442\u044B \u043F\u0442\u0438\u0446|\u0646\u0638\u0631\u0629 \u0627\u0644\u0637\u0627\u0626\u0631|Vista de p\xE1jaro
+Postage Stamp|\u041F\u043E\u0447\u0442\u043E\u0432\u0430\u044F \u043C\u0430\u0440\u043A\u0430|\u0637\u0627\u0628\u0639 \u0628\u0631\u064A\u062F\u064A|Sello de correos
+Surprise Party|\u0412\u0435\u0447\u0435\u0440\u0438\u043D\u043A\u0430-\u0441\u044E\u0440\u043F\u0440\u0438\u0437|\u062D\u0641\u0644\u0629 \u0645\u0641\u0627\u062C\u0626\u0629|Fiesta sorpresa
+Alarm Clock|\u0411\u0443\u0434\u0438\u043B\u044C\u043D\u0438\u043A|\u0645\u0646\u0628\u0647|Despertador
+Big Entrance|\u042D\u0444\u0444\u0435\u043A\u0442\u043D\u044B\u0439 \u0432\u044B\u0445\u043E\u0434|\u062F\u062E\u0648\u0644 \u0645\u0647\u064A\u0628|Gran entrada
+Appetizer|\u0417\u0430\u043A\u0443\u0441\u043A\u0430|\u0645\u0642\u0628\u0644\u0627\u062A|Aperitivo
+Last Dollar|\u041F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0439 \u0434\u043E\u043B\u043B\u0430\u0440|\u0622\u062E\u0631 \u062F\u0648\u0644\u0627\u0631|\xDAltimo d\xF3lar
+Countdown Clock|\u0427\u0430\u0441\u044B \u043E\u0431\u0440\u0430\u0442\u043D\u043E\u0433\u043E \u043E\u0442\u0441\u0447\u0451\u0442\u0430|\u0633\u0627\u0639\u0629 \u0627\u0644\u0639\u062F \u0627\u0644\u062A\u0646\u0627\u0632\u0644\u064A|Reloj de cuenta atr\xE1s
+Desperate Measures|\u041A\u0440\u0430\u0439\u043D\u0438\u0435 \u043C\u0435\u0440\u044B|\u062A\u062F\u0627\u0628\u064A\u0631 \u064A\u0627\u0626\u0633\u0629|Medidas desesperadas
+Cliffhanger|\u041D\u0430 \u0441\u0430\u043C\u043E\u043C \u0438\u043D\u0442\u0435\u0440\u0435\u0441\u043D\u043E\u043C|\u0646\u0647\u0627\u064A\u0629 \u0645\u0634\u0648\u0642\u0629|Final en suspenso
+Swiss Watch|\u0428\u0432\u0435\u0439\u0446\u0430\u0440\u0441\u043A\u0438\u0435 \u0447\u0430\u0441\u044B|\u0633\u0627\u0639\u0629 \u0633\u0648\u064A\u0633\u0631\u064A\u0629|Reloj suizo
+Quick Study|\u0411\u044B\u0441\u0442\u0440\u043E \u0443\u0447\u0438\u0442\u0441\u044F|\u0633\u0631\u064A\u0639 \u0627\u0644\u062A\u0639\u0644\u0645|Aprende r\xE1pido
+Jack of All Trades|\u041C\u0430\u0441\u0442\u0435\u0440 \u043D\u0430 \u0432\u0441\u0435 \u0440\u0443\u043A\u0438|\u0635\u0627\u062D\u0628 \u0627\u0644\u062D\u0631\u0641 \u0643\u0644\u0647\u0627|Aprendiz de todo
+Baton Pass|\u041F\u0435\u0440\u0435\u0434\u0430\u0447\u0430 \u044D\u0441\u0442\u0430\u0444\u0435\u0442\u044B|\u062A\u0633\u0644\u064A\u0645 \u0627\u0644\u0639\u0635\u0627|Pase de testigo
+Rooted|\u0412\u0440\u043E\u0441\u0448\u0438\u0439 \u0432 \u0437\u0435\u043C\u043B\u044E|\u0645\u062A\u062C\u0630\u0631|Con ra\xEDces
+Sumo Stance|\u0421\u0442\u043E\u0439\u043A\u0430 \u0441\u0443\u043C\u043E|\u0648\u0642\u0641\u0629 \u0627\u0644\u0633\u0648\u0645\u0648|Postura de sumo
+Lighthouse|\u041C\u0430\u044F\u043A|\u0645\u0646\u0627\u0631\u0629|Faro
+Anchored|\u041D\u0430 \u044F\u043A\u043E\u0440\u0435|\u062B\u0627\u0628\u062A \u0628\u0627\u0644\u0645\u0631\u0633\u0627\u0629|Anclado
+Quiet Place|\u0422\u0438\u0445\u043E\u0435 \u043C\u0435\u0441\u0442\u043E|\u0645\u0643\u0627\u0646 \u0647\u0627\u062F\u0626|Lugar tranquilo
+Spa Day|\u0414\u0435\u043D\u044C \u0432 \u0441\u043F\u0430|\u064A\u0648\u0645 \u0627\u0644\u0633\u0628\u0627|D\xEDa de spa
+Deep Sleep|\u0413\u043B\u0443\u0431\u043E\u043A\u0438\u0439 \u0441\u043E\u043D|\u0646\u0648\u0645 \u0639\u0645\u064A\u0642|Sue\xF1o profundo
+Cloud Nine|\u0421\u0435\u0434\u044C\u043C\u043E\u0435 \u043D\u0435\u0431\u043E|\u0627\u0644\u0633\u0645\u0627\u0621 \u0627\u0644\u0633\u0627\u0628\u0639\u0629|S\xE9ptimo cielo
+Sky Writer|\u041D\u0430\u0434\u043F\u0438\u0441\u0438 \u0432 \u043D\u0435\u0431\u0435|\u0643\u0627\u062A\u0628 \u0627\u0644\u0633\u0645\u0627\u0621|Escritura en el cielo
+Bungee Cord|\u0422\u0430\u0440\u0437\u0430\u043D\u043A\u0430|\u062D\u0628\u0644 \u0627\u0644\u0628\u0646\u062C\u064A|Cuerda el\xE1stica
+Thrift Shop|\u041A\u043E\u043C\u0438\u0441\u0441\u0438\u043E\u043D\u043A\u0430|\u0645\u062A\u062C\u0631 \u0627\u0644\u0645\u0633\u062A\u0639\u0645\u0644|Tienda de segunda mano
+Change Jar|\u0411\u0430\u043D\u043A\u0430 \u0441 \u043C\u0435\u043B\u043E\u0447\u044C\u044E|\u0645\u0631\u0637\u0628\u0627\u0646 \u0627\u0644\u0641\u0643\u0629|Bote de monedas
+Spare Me|\u041F\u043E\u0449\u0430\u0434\u0438|\u0627\u0639\u0641\u064F \u0639\u0646\u064A|Perd\xF3name
+Boomerang Budget|\u0411\u044E\u0434\u0436\u0435\u0442-\u0431\u0443\u043C\u0435\u0440\u0430\u043D\u0433|\u0645\u064A\u0632\u0627\u0646\u064A\u0629 \u0639\u0627\u0626\u062F\u0629|Presupuesto bumer\xE1n
+Stereo Sound|\u0421\u0442\u0435\u0440\u0435\u043E\u0437\u0432\u0443\u043A|\u0635\u0648\u062A \u0633\u062A\u064A\u0631\u064A\u0648|Sonido est\xE9reo
+Deja Vu|\u0414\u0435\u0436\u0430\u0432\u044E|\u062F\u064A\u062C\u0627 \u0641\u0648|D\xE9j\xE0 vu
+Parrot|\u041F\u043E\u043F\u0443\u0433\u0430\u0439|\u0628\u0628\u063A\u0627\u0621|Loro
+Kick Drum|\u0411\u043E\u043B\u044C\u0448\u043E\u0439 \u0431\u0430\u0440\u0430\u0431\u0430\u043D|\u0637\u0628\u0644 \u0643\u0628\u064A\u0631|Bombo
+Victory Lap|\u041A\u0440\u0443\u0433 \u043F\u043E\u0447\u0451\u0442\u0430|\u0644\u0641\u0629 \u0627\u0644\u0646\u0635\u0631|Vuelta de honor
+Track Medal|\u041C\u0435\u0434\u0430\u043B\u044C \u0431\u0435\u0433\u0443\u043D\u0430|\u0645\u064A\u062F\u0627\u0644\u064A\u0629 \u0627\u0644\u0645\u0636\u0645\u0627\u0631|Medalla de atletismo
+Bloodrush|\u041F\u0440\u0438\u043B\u0438\u0432 \u043A\u0440\u043E\u0432\u0438|\u0641\u0648\u0631\u0629 \u0627\u0644\u062F\u0645|Subid\xF3n rojo
+Encore Performance|\u0412\u044B\u0441\u0442\u0443\u043F\u043B\u0435\u043D\u0438\u0435 \u043D\u0430 \u0431\u0438\u0441|\u0639\u0631\u0636 \u0625\u0636\u0627\u0641\u064A|Bis final
+Spoils of War|\u0422\u0440\u043E\u0444\u0435\u0438|\u063A\u0646\u0627\u0626\u0645|Bot\xEDn
+Fan Mail|\u041F\u0438\u0441\u044C\u043C\u0430 \u043E\u0442 \u0444\u0430\u043D\u0430\u0442\u043E\u0432|\u0631\u0633\u0627\u0626\u0644 \u0627\u0644\u0645\u0639\u062C\u0628\u064A\u0646|Cartas de fans
+Acid Drops|\u041A\u0438\u0441\u043B\u044B\u0435 \u043B\u0435\u0434\u0435\u043D\u0446\u044B|\u062D\u0644\u0648\u0649 \u062D\u0627\u0645\u0636\u0629|Caramelos \xE1cidos
+Woodpecker|\u0414\u044F\u0442\u0435\u043B|\u0646\u0642\u0627\u0631 \u0627\u0644\u062E\u0634\u0628|P\xE1jaro carpintero
+Tax Collector|\u0421\u0431\u043E\u0440\u0449\u0438\u043A \u043D\u0430\u043B\u043E\u0433\u043E\u0432|\u062C\u0627\u0628\u064A \u0627\u0644\u0636\u0631\u0627\u0626\u0628|Recaudador
+Sunday Roast|\u0412\u043E\u0441\u043A\u0440\u0435\u0441\u043D\u043E\u0435 \u0436\u0430\u0440\u043A\u043E\u0435|\u0634\u0648\u0627\u0621 \u0627\u0644\u0639\u0637\u0644\u0629|Asado del domingo
+Garlic Knots|\u0427\u0435\u0441\u043D\u043E\u0447\u043D\u044B\u0435 \u0443\u0437\u0435\u043B\u043A\u0438|\u0639\u064F\u0642\u062F \u0627\u0644\u062B\u0648\u0645|Nudos de ajo
+Stew Pot|\u041A\u043E\u0442\u0435\u043B\u043E\u043A \u0440\u0430\u0433\u0443|\u0642\u062F\u0631 \u0627\u0644\u064A\u062E\u0646\u0629|Olla de estofado
+Beef Jerky|\u0412\u044F\u043B\u0435\u043D\u0430\u044F \u0433\u043E\u0432\u044F\u0434\u0438\u043D\u0430|\u0644\u062D\u0645 \u0645\u0642\u062F\u062F|Cecina
+Energy Bar|\u042D\u043D\u0435\u0440\u0433\u0435\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u0431\u0430\u0442\u043E\u043D\u0447\u0438\u043A|\u0644\u0648\u062D \u0637\u0627\u0642\u0629|Barrita energ\xE9tica
+Honey Jar|\u0411\u0430\u043D\u043A\u0430 \u043C\u0451\u0434\u0430|\u0645\u0631\u0637\u0628\u0627\u0646 \u0639\u0633\u0644|Tarro de miel
+Fruit Salad|\u0424\u0440\u0443\u043A\u0442\u043E\u0432\u044B\u0439 \u0441\u0430\u043B\u0430\u0442|\u0633\u0644\u0637\u0629 \u0641\u0648\u0627\u0643\u0647|Macedonia
+Chain Mail Socks|\u041A\u043E\u043B\u044C\u0447\u0443\u0436\u043D\u044B\u0435 \u043D\u043E\u0441\u043A\u0438|\u062C\u0648\u0627\u0631\u0628 \u0632\u0631\u062F\u064A\u0629|Calcetines de malla
+Wok Shield|\u0429\u0438\u0442-\u0432\u043E\u043A|\u062F\u0631\u0639 \u0627\u0644\u0645\u0642\u0644\u0627\u0629|Escudo wok
+Hoplite Drill|\u0421\u0442\u0440\u043E\u0439 \u0433\u043E\u043F\u043B\u0438\u0442\u043E\u0432|\u062A\u062F\u0631\u064A\u0628 \u0627\u0644\u0647\u0648\u0628\u0644\u064A\u062A|Instrucci\xF3n hoplita
+Bubble Bath|\u0412\u0430\u043D\u043D\u0430 \u0441 \u043F\u0435\u043D\u043E\u0439|\u062D\u0645\u0627\u0645 \u0641\u0642\u0627\u0639\u0627\u062A|Ba\xF1o de burbujas
+Snow Fort|\u0421\u043D\u0435\u0436\u043D\u0430\u044F \u043A\u0440\u0435\u043F\u043E\u0441\u0442\u044C|\u062D\u0635\u0646 \u0627\u0644\u062B\u0644\u062C|Fuerte de nieve
+Side Shuffle|\u0411\u043E\u043A\u043E\u0432\u043E\u0439 \u0448\u0430\u0433|\u0645\u0646\u0627\u0648\u0631\u0629 \u062C\u0627\u0646\u0628\u064A\u0629|Pasito lateral
+Matador Cape|\u041F\u043B\u0430\u0449 \u043C\u0430\u0442\u0430\u0434\u043E\u0440\u0430|\u0639\u0628\u0627\u0621\u0629 \u0627\u0644\u0645\u0627\u062A\u0627\u062F\u0648\u0631|Capa de matador
+Banana Peel|\u0411\u0430\u043D\u0430\u043D\u043E\u0432\u0430\u044F \u043A\u043E\u0436\u0443\u0440\u0430|\u0642\u0634\u0631\u0629 \u0645\u0648\u0632|Piel de pl\xE1tano
+Barbed Wire|\u041A\u043E\u043B\u044E\u0447\u0430\u044F \u043F\u0440\u043E\u0432\u043E\u043B\u043E\u043A\u0430|\u0633\u0644\u0643 \u0634\u0627\u0626\u0643|Alambre de espino
+Rose Bush|\u0420\u043E\u0437\u043E\u0432\u044B\u0439 \u043A\u0443\u0441\u0442|\u0634\u062C\u064A\u0631\u0629 \u0648\u0631\u062F|Rosal
+Angry Mirror|\u0417\u043B\u043E\u0435 \u0437\u0435\u0440\u043A\u0430\u043B\u043E|\u0645\u0631\u0622\u0629 \u063A\u0627\u0636\u0628\u0629|Espejo enfadado
+Rollerblades|\u0420\u043E\u043B\u0438\u043A\u043E\u0432\u0430\u044F \u0433\u043E\u043D\u043A\u0430|\u0632\u0644\u0627\u062C\u0627\u062A \u0633\u0631\u064A\u0639\u0629|Patines en l\xEDnea
+Windbreaker|\u0412\u0435\u0442\u0440\u043E\u0432\u043A\u0430|\u0633\u062A\u0631\u0629 \u0648\u0627\u0642\u064A\u0629 \u0645\u0646 \u0627\u0644\u0631\u064A\u062D|Cortavientos
+Hop Scotch|\u041A\u043B\u0430\u0441\u0441\u0438\u043A\u0438|\u0644\u0639\u0628\u0629 \u0627\u0644\u062D\u062C\u0644\u0629|Rayuela
+Pole Vault|\u041F\u0440\u044B\u0436\u043E\u043A \u0441 \u0448\u0435\u0441\u0442\u043E\u043C|\u0642\u0641\u0632 \u0628\u0627\u0644\u0632\u0627\u0646\u0629|Salto con p\xE9rtiga
+Moon Landing|\u0412\u044B\u0441\u0430\u0434\u043A\u0430 \u043D\u0430 \u043B\u0443\u043D\u0443|\u0647\u0628\u0648\u0637 \u0639\u0644\u0649 \u0627\u0644\u0642\u0645\u0631|Alunizaje
+Soap Box Racer|\u0421\u0430\u043C\u043E\u0434\u0435\u043B\u044C\u043D\u044B\u0439 \u0431\u043E\u043B\u0438\u0434|\u0633\u064A\u0627\u0631\u0629 \u0627\u0644\u0635\u0646\u0627\u062F\u064A\u0642|Coche de cajones
+Bike Pump|\u0412\u0435\u043B\u043E\u0441\u0438\u043F\u0435\u0434\u043D\u044B\u0439 \u043D\u0430\u0441\u043E\u0441|\u0645\u0646\u0641\u0627\u062E \u062F\u0631\u0627\u062C\u0629|Bomba de bici
+Marching Band|\u041C\u0430\u0440\u0448\u0438\u0440\u0443\u044E\u0449\u0438\u0439 \u043E\u0440\u043A\u0435\u0441\u0442\u0440|\u0641\u0631\u0642\u0629 \u0627\u0633\u062A\u0639\u0631\u0627\u0636\u064A\u0629|Banda de m\xFAsica
+Drive-Thru|\u0417\u0430\u043A\u0430\u0437 \u0438\u0437 \u043C\u0430\u0448\u0438\u043D\u044B|\u0637\u0644\u0628 \u0645\u0646 \u0627\u0644\u0633\u064A\u0627\u0631\u0629|Autoservicio
+Bench Warmer|\u0417\u0430\u043F\u0430\u0441\u043D\u043E\u0439 \u0438\u0433\u0440\u043E\u043A|\u0644\u0627\u0639\u0628 \u0627\u0644\u0627\u062D\u062A\u064A\u0627\u0637|Calientabanquillos
+Garden Gnome|\u0421\u0430\u0434\u043E\u0432\u044B\u0439 \u0433\u043D\u043E\u043C|\u0642\u0632\u0645 \u0627\u0644\u062D\u062F\u064A\u0642\u0629|Gnomo de jard\xEDn
+Cornered Badger|\u0417\u0430\u0433\u043D\u0430\u043D\u043D\u044B\u0439 \u0431\u0430\u0440\u0441\u0443\u043A|\u063A\u0631\u064A\u0631 \u0645\u062D\u0627\u0635\u0631|Tej\xF3n acorralado
+Bee Keeper|\u041F\u0447\u0435\u043B\u043E\u0432\u043E\u0434|\u0645\u0631\u0628\u064A \u0627\u0644\u0646\u062D\u0644|Apicultor
+Lost and Found|\u0411\u044E\u0440\u043E \u043D\u0430\u0445\u043E\u0434\u043E\u043A|\u0627\u0644\u0645\u0641\u0642\u0648\u062F\u0627\u062A|Objetos perdidos
+Homing Pigeon|\u041F\u043E\u0447\u0442\u043E\u0432\u044B\u0439 \u0433\u043E\u043B\u0443\u0431\u044C|\u062D\u0645\u0627\u0645 \u0632\u0627\u062C\u0644|Paloma mensajera
+Gift Wrap|\u041F\u043E\u0434\u0430\u0440\u043E\u0447\u043D\u0430\u044F \u0443\u043F\u0430\u043A\u043E\u0432\u043A\u0430|\u062A\u063A\u0644\u064A\u0641 \u0647\u062F\u0627\u064A\u0627|Papel de regalo
+Soda Shake|\u0412\u0437\u0431\u043E\u043B\u0442\u0430\u043D\u043D\u0430\u044F \u0433\u0430\u0437\u0438\u0440\u043E\u0432\u043A\u0430|\u0631\u062C\u0651 \u0627\u0644\u0635\u0648\u062F\u0627|Refresco agitado
+Baking Soda|\u041F\u0438\u0449\u0435\u0432\u0430\u044F \u0441\u043E\u0434\u0430|\u0635\u0648\u062F\u0627 \u0627\u0644\u062E\u0628\u0632|Bicarbonato
+Whoopee Cushion|\u041F\u043E\u0434\u0443\u0448\u043A\u0430-\u043F\u0443\u043A\u0430\u043B\u043A\u0430|\u0648\u0633\u0627\u062F\u0629 \u0627\u0644\u0645\u0642\u0627\u0644\u0628|Coj\xEDn pedorreta
+Sparkler|\u0411\u0435\u043D\u0433\u0430\u043B\u044C\u0441\u043A\u0438\u0439 \u043E\u0433\u043E\u043D\u044C|\u0634\u0645\u0639\u0629 \u0645\u062A\u0644\u0623\u0644\u0626\u0629|Bengala
+Christmas Lights|\u0413\u0438\u0440\u043B\u044F\u043D\u0434\u0430|\u0623\u0636\u0648\u0627\u0621 \u0627\u0644\u0632\u064A\u0646\u0629|Luces de Navidad
+Loose Wiring|\u041E\u0433\u043E\u043B\u0451\u043D\u043D\u044B\u0435 \u043F\u0440\u043E\u0432\u043E\u0434\u0430|\u0623\u0633\u0644\u0627\u0643 \u0645\u0641\u0643\u0648\u0643\u0629|Cables sueltos
+Doorknob Shock|\u0423\u0434\u0430\u0440 \u043E\u0442 \u0434\u0432\u0435\u0440\u043D\u043E\u0439 \u0440\u0443\u0447\u043A\u0438|\u0635\u062F\u0645\u0629 \u0645\u0642\u0628\u0636 \u0627\u0644\u0628\u0627\u0628|Calambre del pomo
+Balloon Static|\u0421\u0442\u0430\u0442\u0438\u043A\u0430 \u0448\u0430\u0440\u0438\u043A\u0430|\u0643\u0647\u0631\u0628\u0627\u0621 \u0627\u0644\u0628\u0627\u0644\u0648\u0646|Globo est\xE1tico
+Twin Straws|\u0414\u0432\u0435 \u0441\u043E\u043B\u043E\u043C\u0438\u043D\u043A\u0438|\u0642\u0634\u062A\u0627\u0646 \u062A\u0648\u0623\u0645\u0627\u0646|Dos pajitas
+Three for Two|\u0422\u0440\u0438 \u043F\u043E \u0446\u0435\u043D\u0435 \u0434\u0432\u0443\u0445|\u062B\u0644\u0627\u062B\u0629 \u0628\u0633\u0639\u0631 \u0627\u062B\u0646\u064A\u0646|Tres por dos
+Handful|\u0413\u043E\u0440\u0441\u0442\u044C|\u062D\u0641\u0646\u0629|Un pu\xF1ado
+Paper Shredder|\u0428\u0440\u0435\u0434\u0435\u0440|\u0622\u0644\u0629 \u062A\u0645\u0632\u064A\u0642 \u0627\u0644\u0648\u0631\u0642|Trituradora de papel
+Peanut Brittle|\u0410\u0440\u0430\u0445\u0438\u0441\u043E\u0432\u044B\u0439 \u0433\u0440\u0438\u043B\u044C\u044F\u0436|\u062D\u0644\u0648\u0649 \u0627\u0644\u0641\u0648\u0644 \u0627\u0644\u0633\u0648\u062F\u0627\u0646\u064A|Crocante de cacahuete
+Seed Pod|\u0421\u0435\u043C\u0435\u043D\u043D\u0430\u044F \u043A\u043E\u0440\u043E\u0431\u043E\u0447\u043A\u0430|\u0642\u0631\u0646 \u0628\u0630\u0648\u0631|Vaina de semillas
+Corn Popper|\u0410\u043F\u043F\u0430\u0440\u0430\u0442 \u0434\u043B\u044F \u043F\u043E\u043F\u043A\u043E\u0440\u043D\u0430|\u0622\u0644\u0629 \u0627\u0644\u0641\u0634\u0627\u0631|Palomitera
+Peppermill|\u041F\u0435\u0440\u0446\u0435\u043C\u043E\u043B\u043A\u0430|\u0645\u0637\u062D\u0646\u0629 \u0641\u0644\u0641\u0644 \u0635\u063A\u064A\u0631\u0629|Pimentero
+Sewing Kit|\u0428\u0432\u0435\u0439\u043D\u044B\u0439 \u043D\u0430\u0431\u043E\u0440|\u0639\u062F\u0629 \u062E\u064A\u0627\u0637\u0629|Costurero
+Electric Toothbrush|\u042D\u043B\u0435\u043A\u0442\u0440\u043E\u0449\u0451\u0442\u043A\u0430|\u0641\u0631\u0634\u0627\u0629 \u0623\u0633\u0646\u0627\u0646 \u0643\u0647\u0631\u0628\u0627\u0626\u064A\u0629|Cepillo el\xE9ctrico
+Turbo Fan|\u0422\u0443\u0440\u0431\u043E\u0432\u0435\u043D\u0442\u0438\u043B\u044F\u0442\u043E\u0440|\u0645\u0631\u0648\u062D\u0629 \u062A\u0648\u0631\u0628\u064A\u0646\u064A\u0629|Ventilador turbo
+Leaf Spring|\u0420\u0435\u0441\u0441\u043E\u0440\u0430|\u0646\u0627\u0628\u0636 \u0648\u0631\u0642\u064A|Ballesta de coche
+Bowling Shoes|\u041E\u0431\u0443\u0432\u044C \u0434\u043B\u044F \u0431\u043E\u0443\u043B\u0438\u043D\u0433\u0430|\u062D\u0630\u0627\u0621 \u0628\u0648\u0644\u064A\u0646\u063A|Zapatos de bolos
+Frying Pan|\u0421\u043A\u043E\u0432\u043E\u0440\u043E\u0434\u043A\u0430|\u0645\u0642\u0644\u0627\u0629|Sart\xE9n
+Paint Roller|\u041C\u0430\u043B\u044F\u0440\u043D\u044B\u0439 \u0432\u0430\u043B\u0438\u043A|\u0631\u0648\u0644\u0629 \u062F\u0647\u0627\u0646|Rodillo de pintura
+Cinder Block|\u0428\u043B\u0430\u043A\u043E\u0431\u043B\u043E\u043A|\u0637\u0648\u0628\u0629 \u0625\u0633\u0645\u0646\u062A\u064A\u0629|Bloque de hormig\xF3n
+Anvil Rounds|\u041F\u0443\u043B\u0438-\u043D\u0430\u043A\u043E\u0432\u0430\u043B\u044C\u043D\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u0633\u0646\u062F\u0627\u0646|Balas yunque
+Wrench|\u0413\u0430\u0435\u0447\u043D\u044B\u0439 \u043A\u043B\u044E\u0447|\u0645\u0641\u062A\u0627\u062D \u0631\u0628\u0637|Llave inglesa
+Power Drill|\u0414\u0440\u0435\u043B\u044C|\u0645\u062B\u0642\u0627\u0628 \u0643\u0647\u0631\u0628\u0627\u0626\u064A|Taladro
+Sharpening Wheel|\u0422\u043E\u0447\u0438\u043B\u044C\u043D\u044B\u0439 \u043A\u0440\u0443\u0433|\u0639\u062C\u0644\u0629 \u0634\u062D\u0630|Rueda de afilar
+Garage Sale|\u0413\u0430\u0440\u0430\u0436\u043D\u0430\u044F \u0440\u0430\u0441\u043F\u0440\u043E\u0434\u0430\u0436\u0430|\u0628\u064A\u0639 \u0627\u0644\u0645\u0631\u0622\u0628|Venta de garaje
+Slip and Slide|\u0412\u043E\u0434\u043D\u0430\u044F \u0433\u043E\u0440\u043A\u0430|\u0645\u0646\u0632\u0644\u0642 \u0645\u0627\u0626\u064A|Tobog\xE1n de agua
+Kite Tail|\u0425\u0432\u043E\u0441\u0442 \u0432\u043E\u0437\u0434\u0443\u0448\u043D\u043E\u0433\u043E \u0437\u043C\u0435\u044F|\u0630\u064A\u0644 \u0627\u0644\u0637\u0627\u0626\u0631\u0629 \u0627\u0644\u0648\u0631\u0642\u064A\u0629|Cola de cometa de papel
+Magnifying Glass|\u041B\u0443\u043F\u0430|\u0639\u062F\u0633\u0629 \u0645\u0643\u0628\u0631\u0629|Lupa
+Loaded Coin|\u041C\u043E\u043D\u0435\u0442\u043A\u0430 \u0441 \u0441\u0435\u043A\u0440\u0435\u0442\u043E\u043C|\u0639\u0645\u0644\u0629 \u0645\u062D\u0638\u0648\u0638\u0629|Moneda trucada
+Four Aces|\u0427\u0435\u0442\u044B\u0440\u0435 \u0442\u0443\u0437\u0430|\u0623\u0631\u0628\u0639 \u0622\u0633\u0627\u062A|P\xF3ker de ases
+Magic Eight Ball|\u0412\u043E\u043B\u0448\u0435\u0431\u043D\u044B\u0439 \u0448\u0430\u0440 \u043E\u0442\u0432\u0435\u0442\u043E\u0432|\u0643\u0631\u0629 \u0627\u0644\u062B\u0645\u0627\u0646\u064A\u0629 \u0627\u0644\u0633\u062D\u0631\u064A\u0629|Bola ocho m\xE1gica
+Diamond Dust|\u0410\u043B\u043C\u0430\u0437\u043D\u0430\u044F \u043F\u044B\u043B\u044C|\u063A\u0628\u0627\u0631 \u0627\u0644\u0623\u0644\u0645\u0627\u0633|Polvo de diamante
+Papercut Special|\u0424\u0438\u0440\u043C\u0435\u043D\u043D\u044B\u0439 \u043F\u043E\u0440\u0435\u0437|\u062C\u0631\u062D \u0627\u0644\u0648\u0631\u0642 \u0627\u0644\u062E\u0627\u0635|Corte de papel especial
+Apple on a Head|\u042F\u0431\u043B\u043E\u043A\u043E \u043D\u0430 \u0433\u043E\u043B\u043E\u0432\u0435|\u062A\u0641\u0627\u062D\u0629 \u0639\u0644\u0649 \u0627\u0644\u0631\u0623\u0633|Manzana en la cabeza
+Barber Shop|\u041F\u0430\u0440\u0438\u043A\u043C\u0430\u0445\u0435\u0440\u0441\u043A\u0430\u044F|\u0635\u0627\u0644\u0648\u0646 \u062D\u0644\u0627\u0642\u0629|Barber\xEDa
+Hat Trick|\u0425\u0435\u0442-\u0442\u0440\u0438\u043A|\u062B\u0644\u0627\u062B\u064A\u0629|Triplete
+Tiptoe|\u041D\u0430 \u0446\u044B\u043F\u043E\u0447\u043A\u0430\u0445|\u0639\u0644\u0649 \u0623\u0637\u0631\u0627\u0641 \u0627\u0644\u0623\u0635\u0627\u0628\u0639|De puntillas
+Tick Season|\u0421\u0435\u0437\u043E\u043D \u043A\u043B\u0435\u0449\u0435\u0439|\u0645\u0648\u0633\u0645 \u0627\u0644\u0642\u0631\u0627\u062F|Temporada de garrapatas
+Tip Jar|\u0411\u0430\u043D\u043A\u0430 \u0434\u043B\u044F \u0447\u0430\u0435\u0432\u044B\u0445|\u0645\u0631\u0637\u0628\u0627\u0646 \u0627\u0644\u0628\u0642\u0634\u064A\u0634|Bote de propinas
+Bandolier Snacks|\u0421\u043D\u0435\u043A\u0438 \u0432 \u043F\u0430\u0442\u0440\u043E\u043D\u0442\u0430\u0448\u0435|\u0648\u062C\u0628\u0627\u062A \u0627\u0644\u062D\u0632\u0627\u0645|Canana de meriendas
+Clown Pockets|\u041A\u0430\u0440\u043C\u0430\u043D\u044B \u043A\u043B\u043E\u0443\u043D\u0430|\u062C\u064A\u0648\u0628 \u0627\u0644\u0645\u0647\u0631\u062C|Bolsillos de payaso
+Zipper Pouch|\u0421\u0443\u043C\u043E\u0447\u043A\u0430 \u043D\u0430 \u043C\u043E\u043B\u043D\u0438\u0438|\u062C\u0631\u0627\u0628 \u0628\u0633\u062D\u0651\u0627\u0628|Bolsita con cremallera
+Magician's Sleeve|\u0420\u0443\u043A\u0430\u0432 \u0444\u043E\u043A\u0443\u0441\u043D\u0438\u043A\u0430|\u0643\u0645 \u0627\u0644\u0633\u0627\u062D\u0631|Manga de mago
+Second Magazine|\u0412\u0442\u043E\u0440\u043E\u0439 \u043C\u0430\u0433\u0430\u0437\u0438\u043D|\u0645\u062E\u0632\u0646 \u062B\u0627\u0646\u064D|Segundo cargador
+Popcorn Reload|\u041F\u043E\u043F\u043A\u043E\u0440\u043D-\u043F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0430|\u062A\u0644\u0642\u064A\u0645 \u0627\u0644\u0641\u0634\u0627\u0631|Recarga palomitera
+Short Break|\u041F\u0435\u0440\u0435\u0440\u044B\u0432\u0447\u0438\u043A|\u0627\u0633\u062A\u0631\u0627\u062D\u0629 \u0642\u0635\u064A\u0631\u0629|Descansito
+Leftover Mines|\u0417\u0430\u0432\u0430\u043B\u044F\u0432\u0448\u0438\u0435\u0441\u044F \u043C\u0438\u043D\u044B|\u0623\u0644\u063A\u0627\u0645 \u0645\u062A\u0628\u0642\u064A\u0629|Minas sobrantes
+Tin Mines|\u0416\u0435\u0441\u0442\u044F\u043D\u044B\u0435 \u043C\u0438\u043D\u044B|\u0623\u0644\u063A\u0627\u0645 \u0635\u0641\u064A\u062D|Minas de hojalata
+Firefly|\u0421\u0432\u0435\u0442\u043B\u044F\u0447\u043E\u043A|\u064A\u0631\u0627\u0639\u0629|Luci\xE9rnaga
+Pet Rock|\u0420\u0443\u0447\u043D\u043E\u0439 \u043A\u0430\u043C\u0435\u043D\u044C|\u062D\u062C\u0631 \u0623\u0644\u064A\u0641|Piedra mascota
+Ladybug|\u0411\u043E\u0436\u044C\u044F \u043A\u043E\u0440\u043E\u0432\u043A\u0430|\u062F\u0639\u0633\u0648\u0642\u0629|Mariquita
+Trampoline Park|\u0411\u0430\u0442\u0443\u0442\u043D\u044B\u0439 \u043F\u0430\u0440\u043A|\u0645\u062F\u064A\u0646\u0629 \u0627\u0644\u062A\u0631\u0627\u0645\u0628\u0648\u0644\u064A\u0646|Parque de trampolines
+Double Bounce|\u0414\u0432\u043E\u0439\u043D\u043E\u0439 \u043F\u043E\u0434\u0441\u043A\u043E\u043A|\u0627\u0631\u062A\u062F\u0627\u062F \u0645\u0636\u0627\u0639\u0641|Doble rebote
+Curb Stomp|\u0422\u043E\u043F\u043E\u0442 \u043F\u043E \u0431\u043E\u0440\u0434\u044E\u0440\u0443|\u062F\u0639\u0633\u0629 \u0627\u0644\u0631\u0635\u064A\u0641|Pisot\xF3n de bordillo
+Grape Crusher|\u0414\u0430\u0432\u0438\u0442\u0435\u043B\u044C \u0432\u0438\u043D\u043E\u0433\u0440\u0430\u0434\u0430|\u062F\u0627\u0639\u0633 \u0627\u0644\u0639\u0646\u0628|Pisauvas
+Snowplow|\u0421\u043D\u0435\u0433\u043E\u0443\u0431\u043E\u0440\u0449\u0438\u043A|\u0643\u0627\u0633\u062D\u0629 \u062B\u0644\u0648\u062C|Quitanieves
+Paper Rocket|\u0411\u0443\u043C\u0430\u0436\u043D\u0430\u044F \u0440\u0430\u043A\u0435\u0442\u0430|\u0635\u0627\u0631\u0648\u062E \u0648\u0631\u0642\u064A|Cohete de papel
+Wing Suit|\u041A\u043E\u0441\u0442\u044E\u043C-\u043A\u0440\u044B\u043B\u043E|\u0628\u062F\u0644\u0629 \u0627\u0644\u0623\u062C\u0646\u062D\u0629|Traje a\xE9reo
+Umbrella Drop|\u0421\u043F\u0443\u0441\u043A \u043D\u0430 \u0437\u043E\u043D\u0442\u0438\u043A\u0435|\u0647\u0628\u0648\u0637 \u0628\u0627\u0644\u0645\u0638\u0644\u0629|Descenso en paraguas
+Hard Landing|\u0416\u0451\u0441\u0442\u043A\u0430\u044F \u043F\u043E\u0441\u0430\u0434\u043A\u0430|\u0647\u0628\u0648\u0637 \u0642\u0627\u0633\u064D|Aterrizaje forzoso
+Cannonball Splash|\u0412\u0441\u043F\u043B\u0435\u0441\u043A \u0431\u043E\u043C\u0431\u043E\u0447\u043A\u043E\u0439|\u0631\u0634\u0651\u0629 \u0627\u0644\u0642\u0630\u064A\u0641\u0629|Chapuz\xF3n bomba
+Desk Toss|\u0411\u0440\u043E\u0441\u043E\u043A \u043F\u0430\u0440\u0442\u044B|\u0631\u0645\u064A \u0627\u0644\u0645\u0643\u062A\u0628|Lanzamiento de pupitre
+Hot Coals|\u0413\u043E\u0440\u044F\u0447\u0438\u0435 \u0443\u0433\u043B\u0438|\u062C\u0645\u0631 \u0633\u0627\u062E\u0646|Brasas
+Snail Trail|\u0421\u043B\u0435\u0434 \u0443\u043B\u0438\u0442\u043A\u0438|\u0623\u062B\u0631 \u0627\u0644\u062D\u0644\u0632\u0648\u0646|Rastro de caracol
+Cold Feet|\u0425\u043E\u043B\u043E\u0434\u043D\u044B\u0435 \u043D\u043E\u0433\u0438|\u0642\u062F\u0645\u0627\u0646 \u0628\u0627\u0631\u062F\u062A\u0627\u0646|Pies fr\xEDos
+Fifth Element|\u041F\u044F\u0442\u044B\u0439 \u044D\u043B\u0435\u043C\u0435\u043D\u0442|\u0627\u0644\u0639\u0646\u0635\u0631 \u0627\u0644\u062E\u0627\u0645\u0633|Quinto elemento
+Five Alarm|\u041F\u044F\u0442\u044B\u0439 \u0443\u0440\u043E\u0432\u0435\u043D\u044C \u0442\u0440\u0435\u0432\u043E\u0433\u0438|\u0625\u0646\u0630\u0627\u0631 \u062E\u0645\u0627\u0633\u064A|Alarma m\xE1xima
+Snowman Army|\u0410\u0440\u043C\u0438\u044F \u0441\u043D\u0435\u0433\u043E\u0432\u0438\u043A\u043E\u0432|\u062C\u064A\u0634 \u0631\u062C\u0627\u0644 \u0627\u0644\u062B\u0644\u062C|Ej\xE9rcito de mu\xF1ecos de nieve
+Coffee Rush|\u041A\u043E\u0444\u0435\u0439\u043D\u0430\u044F \u0441\u043F\u0435\u0448\u043A\u0430|\u0632\u062D\u0645\u0629 \u0627\u0644\u0642\u0647\u0648\u0629|Prisa cafetera
+Recycle Kill|\u041F\u0435\u0440\u0435\u0440\u0430\u0431\u043E\u0442\u043A\u0430 \u043F\u043E\u0431\u0435\u0434\u044B|\u0625\u0639\u0627\u062F\u0629 \u062A\u062F\u0648\u064A\u0631 \u0627\u0644\u0625\u0642\u0635\u0627\u0621|Victoria reciclada
+Kill Reload Lite|\u041F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0430 \u043F\u043E\u0431\u0435\u0434\u044B \u043B\u0430\u0439\u0442|\u062A\u0644\u0642\u064A\u0645 \u0627\u0644\u0625\u0642\u0635\u0627\u0621 \u0627\u0644\u0645\u062E\u0641\u0641|Recarga triunfal ligera
+Tiny Cape|\u041A\u0440\u043E\u0448\u0435\u0447\u043D\u044B\u0439 \u043F\u043B\u0430\u0449|\u0639\u0628\u0627\u0621\u0629 \u0635\u063A\u064A\u0631\u0629|Capita
+Big Coat|\u0411\u043E\u043B\u044C\u0448\u043E\u0435 \u043F\u0430\u043B\u044C\u0442\u043E|\u0645\u0639\u0637\u0641 \u0643\u0628\u064A\u0631|Abrigo grande
+Drawing Compass|\u0426\u0438\u0440\u043A\u0443\u043B\u044C|\u0641\u0631\u062C\u0627\u0631|Comp\xE1s
+Fillet Knife|\u0424\u0438\u043B\u0435\u0439\u043D\u044B\u0439 \u043D\u043E\u0436|\u0633\u0643\u064A\u0646 \u062A\u0634\u0641\u064A\u0629|Cuchillo de filetear
+Barber Razor|\u0411\u0440\u0438\u0442\u0432\u0430 \u0446\u0438\u0440\u044E\u043B\u044C\u043D\u0438\u043A\u0430|\u0645\u0648\u0633\u0649 \u0627\u0644\u062D\u0644\u0627\u0642|Navaja de barbero
+Sushi Chef|\u0428\u0435\u0444 \u0441\u0443\u0448\u0438|\u0637\u0627\u0647\u064A \u0627\u0644\u0633\u0648\u0634\u064A|Chef de sushi
+Hatchet|\u0422\u043E\u043F\u043E\u0440\u0438\u043A|\u0628\u0644\u0637\u0629 \u0635\u063A\u064A\u0631\u0629|Hachuela
+Paper Crane|\u0411\u0443\u043C\u0430\u0436\u043D\u044B\u0439 \u0436\u0443\u0440\u0430\u0432\u043B\u0438\u043A|\u0637\u0627\u0626\u0631 \u0648\u0631\u0642\u064A|Grulla de papel
+Boat Oar|\u0412\u0435\u0441\u043B\u043E|\u0645\u062C\u062F\u0627\u0641|Remo
+Scalpel|\u0421\u043A\u0430\u043B\u044C\u043F\u0435\u043B\u044C|\u0645\u0634\u0631\u0637|Bistur\xED
+Ice Skate Blade|\u041B\u0435\u0437\u0432\u0438\u0435 \u043A\u043E\u043D\u044C\u043A\u0430|\u0646\u0635\u0644 \u0627\u0644\u0632\u0644\u0627\u062C\u0629|Cuchilla de pat\xEDn
+Torch Blade|\u041A\u043B\u0438\u043D\u043E\u043A-\u0444\u0430\u043A\u0435\u043B|\u0646\u0635\u0644 \u0627\u0644\u0645\u0634\u0639\u0644|Hoja antorcha
+Bodyguard|\u0422\u0435\u043B\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u0435\u043B\u044C|\u062D\u0627\u0631\u0633 \u0634\u062E\u0635\u064A|Guardaespaldas
+Courier|\u041A\u0443\u0440\u044C\u0435\u0440|\u0633\u0627\u0639\u064A \u0627\u0644\u0628\u0631\u064A\u062F|Mensajero
+Quick Fold|\u0411\u044B\u0441\u0442\u0440\u043E\u0435 \u0441\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u043D\u0438\u0435|\u0637\u064A \u0633\u0631\u064A\u0639|Plegado r\xE1pido
+Sickle|\u0421\u0435\u0440\u043F|\u0645\u0646\u062C\u0644|Hoz
+Harvest Moon|\u041B\u0443\u043D\u0430 \u0443\u0440\u043E\u0436\u0430\u044F|\u0642\u0645\u0631 \u0627\u0644\u062D\u0635\u0627\u062F|Luna de cosecha
+Whistle Cut|\u0421\u0432\u0438\u0441\u0442\u044F\u0449\u0438\u0439 \u0432\u0437\u043C\u0430\u0445|\u0636\u0631\u0628\u0629 \u0635\u0627\u0641\u0631\u0629|Corte silbante
+Bone Saw|\u041F\u0438\u043B\u0430|\u0645\u0646\u0634\u0627\u0631 \u064A\u062F\u0648\u064A|Serrucho
+Meat Hook|\u041A\u0440\u044E\u043A|\u062E\u0637\u0627\u0641 \u0627\u0644\u062C\u0632\u0627\u0631|Gancho de carnicero
+Kitchen Nightmare|\u041A\u0443\u0445\u043E\u043D\u043D\u044B\u0439 \u043A\u043E\u0448\u043C\u0430\u0440|\u0643\u0627\u0628\u0648\u0633 \u0627\u0644\u0645\u0637\u0628\u062E|Pesadilla en la cocina
+Spin Class|\u0417\u0430\u043D\u044F\u0442\u0438\u0435 \u043F\u043E \u0432\u0440\u0430\u0449\u0435\u043D\u0438\u044E|\u062D\u0635\u0629 \u0627\u0644\u062F\u0648\u0631\u0627\u0646|Clase de giros
+Triple Threat Kit|\u041D\u0430\u0431\u043E\u0440 \u0442\u0440\u043E\u0439\u043D\u043E\u0439 \u0443\u0433\u0440\u043E\u0437\u044B|\u0639\u062F\u0629 \u0627\u0644\u062A\u0647\u062F\u064A\u062F \u0627\u0644\u062B\u0644\u0627\u062B\u064A|Kit de triple amenaza
+Beat Streak|\u0421\u0435\u0440\u0438\u044F \u0443\u0434\u0430\u0440\u043E\u0432|\u0633\u0644\u0633\u0644\u0629 \u0627\u0644\u0625\u064A\u0642\u0627\u0639|Racha r\xEDtmica
+Tap Tap Boom|\u0422\u0443\u043A-\u0442\u0443\u043A-\u0431\u0443\u043C|\u0646\u0642\u0631 \u0646\u0642\u0631 \u0628\u0648\u0645|Tap, tap, bum
+Rising Tempo|\u0420\u0430\u0441\u0442\u0443\u0449\u0438\u0439 \u0442\u0435\u043C\u043F|\u0625\u064A\u0642\u0627\u0639 \u0645\u062A\u0635\u0627\u0639\u062F|Ritmo creciente
+Tunnel Vision|\u0422\u0443\u043D\u043D\u0435\u043B\u044C\u043D\u043E\u0435 \u0437\u0440\u0435\u043D\u0438\u0435|\u0631\u0624\u064A\u0629 \u0646\u0641\u0642\u064A\u0629|Visi\xF3n de t\xFAnel
+Snooker Champion|\u0427\u0435\u043C\u043F\u0438\u043E\u043D \u043F\u043E \u0441\u043D\u0443\u043A\u0435\u0440\u0443|\u0628\u0637\u0644 \u0627\u0644\u0633\u0646\u0648\u0643\u0631|Campe\xF3n de snooker
+Angle Grinder|\u0411\u043E\u043B\u0433\u0430\u0440\u043A\u0430|\u062C\u0644\u0627\u062E\u0629 \u0632\u0627\u0648\u064A\u0629|Amoladora
+Echo Chamber|\u042D\u0445\u043E-\u043A\u0430\u043C\u0435\u0440\u0430|\u063A\u0631\u0641\u0629 \u0627\u0644\u0635\u062F\u0649|C\xE1mara de eco
+Rubber Bandit|\u0420\u0435\u0437\u0438\u043D\u043E\u0432\u044B\u0439 \u0431\u0430\u043D\u0434\u0438\u0442|\u0627\u0644\u0644\u0635 \u0627\u0644\u0645\u0637\u0627\u0637\u064A|Bandido de goma
+Conga Line|\u0422\u0430\u043D\u0446\u0435\u0432\u0430\u043B\u044C\u043D\u044B\u0439 \u043F\u0430\u0440\u043E\u0432\u043E\u0437\u0438\u043A|\u0631\u0642\u0635\u0629 \u0627\u0644\u0637\u0627\u0628\u0648\u0631|Conga
+Laser Printer|\u041B\u0430\u0437\u0435\u0440\u043D\u044B\u0439 \u043F\u0440\u0438\u043D\u0442\u0435\u0440|\u0637\u0627\u0628\u0639\u0629 \u0644\u064A\u0632\u0631|Impresora l\xE1ser
+Javelin|\u041C\u0435\u0442\u0430\u0442\u0435\u043B\u044C\u043D\u043E\u0435 \u043A\u043E\u043F\u044C\u0451|\u0631\u0645\u062D \u0631\u064A\u0627\u0636\u064A|Jabalina
+Volcano Vent|\u0416\u0435\u0440\u043B\u043E \u0432\u0443\u043B\u043A\u0430\u043D\u0430|\u0641\u0648\u0647\u0629 \u0627\u0644\u0628\u0631\u0643\u0627\u0646|Chimenea volc\xE1nica
+Pyromaniac|\u041B\u044E\u0431\u0438\u0442\u0435\u043B\u044C \u043E\u0433\u043D\u044F|\u0639\u0627\u0634\u0642 \u0627\u0644\u0646\u0627\u0631|Amante del fuego
+Dragon Sneeze|\u0427\u0438\u0445 \u0434\u0440\u0430\u043A\u043E\u043D\u0430|\u0639\u0637\u0633\u0629 \u0627\u0644\u062A\u0646\u064A\u0646|Estornudo de drag\xF3n
+Wildfire Season|\u0421\u0435\u0437\u043E\u043D \u043F\u043E\u0436\u0430\u0440\u043E\u0432|\u0645\u0648\u0633\u0645 \u0627\u0644\u062D\u0631\u0627\u0626\u0642|Temporada de incendios
+Ice Sculptor|\u041B\u0435\u0434\u044F\u043D\u043E\u0439 \u0441\u043A\u0443\u043B\u044C\u043F\u0442\u043E\u0440|\u0646\u062D\u0651\u0627\u062A \u0627\u0644\u062C\u0644\u064A\u062F|Escultor de hielo
+Frost Giant Toe|\u041F\u0430\u043B\u0435\u0446 \u043B\u0435\u0434\u044F\u043D\u043E\u0433\u043E \u0432\u0435\u043B\u0438\u043A\u0430\u043D\u0430|\u0625\u0635\u0628\u0639 \u0639\u0645\u0644\u0627\u0642 \u0627\u0644\u0635\u0642\u064A\u0639|Dedo de gigante helado
+Winter Olympics|\u0417\u0438\u043C\u043D\u044F\u044F \u043E\u043B\u0438\u043C\u043F\u0438\u0430\u0434\u0430|\u0627\u0644\u0623\u0644\u0639\u0627\u0628 \u0627\u0644\u0634\u062A\u0648\u064A\u0629|Juegos de invierno
+Snow Leopard|\u0421\u043D\u0435\u0436\u043D\u044B\u0439 \u0431\u0430\u0440\u0441|\u0646\u0645\u0631 \u0627\u0644\u062B\u0644\u0648\u062C|Leopardo de las nieves
+Bear Hug|\u041C\u0435\u0434\u0432\u0435\u0436\u044C\u0438 \u043E\u0431\u044A\u044F\u0442\u0438\u044F|\u0639\u0646\u0627\u0642 \u0627\u0644\u062F\u0628|Abrazo de oso
+Knuckle Sandwich|\u0411\u0443\u0442\u0435\u0440\u0431\u0440\u043E\u0434 \u0441 \u043A\u0443\u043B\u0430\u043A\u043E\u043C|\u0634\u0637\u064A\u0631\u0629 \u0627\u0644\u0642\u0628\u0636\u0629|Bocadillo de nudillos
+Headbutt|\u0423\u0434\u0430\u0440 \u0433\u043E\u043B\u043E\u0432\u043E\u0439|\u0646\u0637\u062D\u0629|Cabezazo
+Satellite Dish|\u0421\u043F\u0443\u0442\u043D\u0438\u043A\u043E\u0432\u0430\u044F \u0442\u0430\u0440\u0435\u043B\u043A\u0430|\u0637\u0628\u0642 \u0627\u0644\u0623\u0642\u0645\u0627\u0631|Antena parab\xF3lica
+Longitude|\u0414\u043E\u043B\u0433\u043E\u0442\u0430|\u062E\u0637 \u0627\u0644\u0637\u0648\u0644|Longitud
+Message in a Bottle|\u041F\u0438\u0441\u044C\u043C\u043E \u0432 \u0431\u0443\u0442\u044B\u043B\u043A\u0435|\u0631\u0633\u0627\u0644\u0629 \u0641\u064A \u0632\u062C\u0627\u062C\u0629|Mensaje en una botella
+Ambush Predator|\u0425\u0438\u0449\u043D\u0438\u043A \u0438\u0437 \u0437\u0430\u0441\u0430\u0434\u044B|\u0645\u0641\u062A\u0631\u0633 \u0627\u0644\u0643\u0645\u064A\u0646|Depredador al acecho
+First Strike|\u041F\u0435\u0440\u0432\u044B\u0439 \u0443\u0434\u0430\u0440|\u0627\u0644\u0636\u0631\u0628\u0629 \u0627\u0644\u0623\u0648\u0644\u0649|Primer golpe
+Handshake Grenade|\u0412\u0437\u0440\u044B\u0432\u043D\u043E\u0435 \u0440\u0443\u043A\u043E\u043F\u043E\u0436\u0430\u0442\u0438\u0435|\u0645\u0635\u0627\u0641\u062D\u0629 \u0645\u062A\u0641\u062C\u0631\u0629|Apret\xF3n explosivo
+Down to the Wire|\u041D\u0430 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u0439 \u0441\u0435\u043A\u0443\u043D\u0434\u0435|\u062D\u062A\u0649 \u0627\u0644\u0644\u062D\u0638\u0629 \u0627\u0644\u0623\u062E\u064A\u0631\u0629|Hasta el \xFAltimo segundo
+Final Act|\u041F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0439 \u0430\u043A\u0442|\u0627\u0644\u0641\u0635\u0644 \u0627\u0644\u0623\u062E\u064A\u0631|Acto final
+Panic Button|\u0422\u0440\u0435\u0432\u043E\u0436\u043D\u0430\u044F \u043A\u043D\u043E\u043F\u043A\u0430|\u0632\u0631 \u0627\u0644\u0630\u0639\u0631|Bot\xF3n del p\xE1nico
+Weapon Master|\u041C\u0430\u0441\u0442\u0435\u0440 \u043E\u0440\u0443\u0436\u0438\u044F|\u062E\u0628\u064A\u0631 \u0627\u0644\u0633\u0644\u0627\u062D|Maestro armero
+Arsenal Dance|\u0422\u0430\u043D\u0435\u0446 \u0430\u0440\u0441\u0435\u043D\u0430\u043B\u0430|\u0631\u0642\u0635\u0629 \u0627\u0644\u062A\u0631\u0633\u0627\u0646\u0629|Danza del arsenal
+Trick Holster|\u041A\u043E\u0431\u0443\u0440\u0430 \u0441 \u0444\u043E\u043A\u0443\u0441\u043E\u043C|\u0642\u0631\u0627\u0628 \u0627\u0644\u062E\u062F\u0639\u0629|Funda con truco
+Mountain Roots|\u041A\u043E\u0440\u043D\u0438 \u0433\u043E\u0440\u044B|\u062C\u0630\u0648\u0631 \u0627\u0644\u062C\u0628\u0644|Ra\xEDces de monta\xF1a
+Immovable Object|\u041D\u0435\u0434\u0432\u0438\u0436\u0438\u043C\u044B\u0439 \u043E\u0431\u044A\u0435\u043A\u0442|\u062C\u0633\u0645 \u0644\u0627 \u064A\u062A\u062D\u0631\u0643|Objeto inamovible
+Stone Garden|\u0421\u0430\u0434 \u043A\u0430\u043C\u043D\u0435\u0439|\u062D\u062F\u064A\u0642\u0629 \u0627\u0644\u062D\u062C\u0627\u0631\u0629|Jard\xEDn de piedras
+Monk Mode|\u0420\u0435\u0436\u0438\u043C \u043C\u043E\u043D\u0430\u0445\u0430|\u0648\u0636\u0639 \u0627\u0644\u0631\u0627\u0647\u0628|Modo monje
+Inner Peace|\u0412\u043D\u0443\u0442\u0440\u0435\u043D\u043D\u0438\u0439 \u043F\u043E\u043A\u043E\u0439|\u0633\u0644\u0627\u0645 \u062F\u0627\u062E\u0644\u064A|Paz interior
+Hidden Spring|\u0421\u043A\u0440\u044B\u0442\u044B\u0439 \u0440\u043E\u0434\u043D\u0438\u043A|\u0646\u0628\u0639 \u062E\u0641\u064A|Manantial oculto
+Dogfight|\u0412\u043E\u0437\u0434\u0443\u0448\u043D\u044B\u0439 \u0431\u043E\u0439|\u0645\u0639\u0631\u0643\u0629 \u062C\u0648\u064A\u0629|Combate a\xE9reo
+Aerial Ballet|\u0412\u043E\u0437\u0434\u0443\u0448\u043D\u044B\u0439 \u0431\u0430\u043B\u0435\u0442|\u0628\u0627\u0644\u064A\u0647 \u0627\u0644\u0647\u0648\u0627\u0621|Ballet a\xE9reo
+Sky Barrage|\u041D\u0435\u0431\u0435\u0441\u043D\u044B\u0439 \u043E\u0431\u0441\u0442\u0440\u0435\u043B|\u0648\u0627\u0628\u0644 \u0627\u0644\u0633\u0645\u0627\u0621|Andanada celeste
+Coupon Book|\u041A\u043D\u0438\u0436\u043A\u0430 \u043A\u0443\u043F\u043E\u043D\u043E\u0432|\u062F\u0641\u062A\u0631 \u0642\u0633\u0627\u0626\u0645|Talonario de cupones
+Investment Banker|\u0418\u043D\u0432\u0435\u0441\u0442\u043E\u0440|\u0645\u0633\u062A\u062B\u0645\u0631|Inversor
+Loop Pedal|\u041F\u0435\u0434\u0430\u043B\u044C \u043F\u043E\u0432\u0442\u043E\u0440\u0430|\u062F\u0648\u0627\u0633\u0629 \u0627\u0644\u062A\u0643\u0631\u0627\u0631|Pedal de bucle
+Xerox|\u041A\u043E\u043F\u0438\u0440|\u0622\u0644\u0629 \u0646\u0633\u062E|Fotocopiadora
+Doppelganger|\u0414\u0432\u043E\u0439\u043D\u0438\u043A|\u0627\u0644\u0634\u0628\u064A\u0647|Doble id\xE9ntico
+Double Feature|\u0414\u0432\u043E\u0439\u043D\u043E\u0439 \u0441\u0435\u0430\u043D\u0441|\u0639\u0631\u0636 \u0645\u0632\u062F\u0648\u062C|Sesi\xF3n doble
+Afterparty|\u0410\u0444\u0442\u0435\u043F\u0430\u0442\u0438|\u0645\u0627 \u0628\u0639\u062F \u0627\u0644\u062D\u0641\u0644\u0629|Fiesta final
+Predator Sprint|\u0420\u044B\u0432\u043E\u043A \u0445\u0438\u0449\u043D\u0438\u043A\u0430|\u0639\u062F\u0648 \u0627\u0644\u0645\u0641\u062A\u0631\u0633|Carrera depredadora
+Winning Spree|\u041F\u043E\u0431\u0435\u0434\u043D\u0430\u044F \u0441\u0435\u0440\u0438\u044F|\u0633\u0644\u0633\u0644\u0629 \u0627\u0646\u062A\u0635\u0627\u0631\u0627\u062A|Racha triunfal
+Chain Reaction|\u0426\u0435\u043F\u043D\u0430\u044F \u0440\u0435\u0430\u043A\u0446\u0438\u044F|\u062A\u0641\u0627\u0639\u0644 \u0645\u062A\u0633\u0644\u0633\u0644|Reacci\xF3n en cadena
+War Drums|\u0411\u043E\u0435\u0432\u044B\u0435 \u0431\u0430\u0440\u0430\u0431\u0430\u043D\u044B|\u0637\u0628\u0648\u0644 \u0627\u0644\u0645\u0639\u0631\u0643\u0629|Tambores de batalla
+War Bonds|\u0411\u043E\u0435\u0432\u044B\u0435 \u043E\u0431\u043B\u0438\u0433\u0430\u0446\u0438\u0438|\u0633\u0646\u062F\u0627\u062A \u0627\u0644\u0645\u0639\u0631\u0643\u0629|Bonos de batalla
+Bounty Vest|\u0416\u0438\u043B\u0435\u0442 \u043E\u0445\u043E\u0442\u043D\u0438\u043A\u0430|\u0633\u062A\u0631\u0629 \u0635\u0627\u0626\u062F \u0627\u0644\u0645\u0643\u0627\u0641\u0622\u062A|Chaleco de recompensas
+Giant's Bane|\u0413\u0440\u043E\u0437\u0430 \u0432\u0435\u043B\u0438\u043A\u0430\u043D\u043E\u0432|\u0642\u0627\u0647\u0631 \u0627\u0644\u0639\u0645\u0627\u0644\u0642\u0629|Azote de gigantes
+Corrosion|\u0420\u0436\u0430\u0432\u0447\u0438\u043D\u0430|\u062A\u0622\u0643\u0644|Corrosi\xF3n
+Piranha Rounds|\u041F\u0443\u043B\u0438-\u043F\u0438\u0440\u0430\u043D\u044C\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u0628\u064A\u0631\u0627\u0646\u0627|Balas pira\xF1a
+Prime Rib|\u0420\u0451\u0431\u0440\u044B\u0448\u043A\u0438|\u0636\u0644\u0639 \u0645\u0634\u0648\u064A|Costillar
+Mammoth Steak|\u0421\u0442\u0435\u0439\u043A \u0438\u0437 \u043C\u0430\u043C\u043E\u043D\u0442\u0430|\u0633\u062A\u064A\u0643 \u0627\u0644\u0645\u0627\u0645\u0648\u062B|Filete de mamut
+Royal Jelly|\u041C\u0430\u0442\u043E\u0447\u043D\u043E\u0435 \u043C\u043E\u043B\u043E\u0447\u043A\u043E|\u063A\u0630\u0627\u0621 \u0645\u0644\u0643\u0627\u062A \u0627\u0644\u0646\u062D\u0644|Jalea real
+Field Hospital|\u041F\u043E\u043B\u0435\u0432\u043E\u0439 \u0433\u043E\u0441\u043F\u0438\u0442\u0430\u043B\u044C|\u0645\u0633\u062A\u0634\u0641\u0649 \u0645\u064A\u062F\u0627\u0646\u064A|Hospital de campa\xF1a
+Backup Heart|\u0417\u0430\u043F\u0430\u0441\u043D\u043E\u0435 \u0441\u0435\u0440\u0434\u0446\u0435|\u0642\u0644\u0628 \u0627\u062D\u062A\u064A\u0627\u0637\u064A|Coraz\xF3n de reserva
+Tank Treads|\u0422\u0430\u043D\u043A\u043E\u0432\u044B\u0435 \u0433\u0443\u0441\u0435\u043D\u0438\u0446\u044B|\u062C\u0646\u0627\u0632\u064A\u0631 \u062F\u0628\u0627\u0628\u0629|Orugas de tanque
+Dragon Scales|\u0427\u0435\u0448\u0443\u044F \u0434\u0440\u0430\u043A\u043E\u043D\u0430|\u062D\u0631\u0627\u0634\u0641 \u0627\u0644\u062A\u0646\u064A\u0646|Escamas de drag\xF3n
+Knight's Oath|\u041A\u043B\u044F\u0442\u0432\u0430 \u0440\u044B\u0446\u0430\u0440\u044F|\u0642\u0633\u0645 \u0627\u0644\u0641\u0627\u0631\u0633|Juramento de caballero
+Static Shield|\u0421\u0442\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u0449\u0438\u0442|\u062F\u0631\u0639 \u0627\u0644\u0634\u062D\u0646\u0629|Escudo est\xE1tico
+Mirror Bubble|\u0417\u0435\u0440\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u043F\u0443\u0437\u044B\u0440\u044C|\u0641\u0642\u0627\u0639\u0629 \u0627\u0644\u0645\u0631\u0622\u0629|Burbuja espejo
+Shadow Boxing|\u0411\u043E\u0439 \u0441 \u0442\u0435\u043D\u044C\u044E|\u0645\u0644\u0627\u0643\u0645\u0629 \u0627\u0644\u0638\u0644|Boxeo de sombra
+Wobbly Master|\u041D\u0435\u0443\u043A\u043B\u044E\u0436\u0438\u0439 \u043C\u0430\u0441\u0442\u0435\u0440|\u0627\u0644\u0645\u0639\u0644\u0645 \u0627\u0644\u0645\u062A\u0631\u0646\u062D|Maestro tambaleante
+Porcupine Parade|\u041F\u0430\u0440\u0430\u0434 \u0434\u0438\u043A\u043E\u0431\u0440\u0430\u0437\u043E\u0432|\u0645\u0648\u0643\u0628 \u0627\u0644\u0646\u064A\u0635|Desfile de puercoespines
+Iron Maiden|\u0416\u0435\u043B\u0435\u0437\u043D\u044B\u0439 \u0434\u043E\u0441\u043F\u0435\u0445|\u0627\u0644\u062F\u0631\u0639 \u0627\u0644\u062D\u062F\u064A\u062F\u064A \u0627\u0644\u0634\u0627\u0626\u0643|Doncella de hierro
+Karma|\u041A\u0430\u0440\u043C\u0430|\u0643\u0627\u0631\u0645\u0627|Karma
+Hermes Sandals|\u0421\u0430\u043D\u0434\u0430\u043B\u0438\u0438 \u0413\u0435\u0440\u043C\u0435\u0441\u0430|\u0635\u0646\u062F\u0644 \u0647\u064A\u0631\u0645\u064A\u0633|Sandalias de Hermes
+Cheetah Print|\u0423\u0437\u043E\u0440 \u0433\u0435\u043F\u0430\u0440\u0434\u0430|\u0646\u0642\u0634\u0629 \u0627\u0644\u0641\u0647\u062F|Estampado de guepardo
+Bullet Dodger|\u0423\u0432\u043E\u0440\u043E\u0442 \u043E\u0442 \u043F\u0443\u043B\u044C|\u0645\u062A\u0641\u0627\u062F\u064A \u0627\u0644\u0631\u0635\u0627\u0635|Esquivabalas
+Pogo Champion|\u0427\u0435\u043C\u043F\u0438\u043E\u043D \u043F\u0440\u044B\u0433\u0430\u043B\u043A\u0438|\u0628\u0637\u0644 \u0627\u0644\u0642\u0641\u0632|Campe\xF3n de saltos
+Moon Resident|\u0416\u0438\u0442\u0435\u043B\u044C \u043B\u0443\u043D\u044B|\u0633\u0627\u0643\u0646 \u0627\u0644\u0642\u0645\u0631|Vecino de la luna
+Sprint Tackle|\u0417\u0430\u0445\u0432\u0430\u0442 \u043D\u0430 \u0431\u0435\u0433\u0443|\u0639\u0631\u0642\u0644\u0629 \u0633\u0631\u064A\u0639\u0629|Placaje a la carrera
+Running Gun Show|\u0428\u043E\u0443 \u043D\u0430 \u0431\u0435\u0433\u0443|\u0639\u0631\u0636 \u0627\u0644\u0631\u0645\u0627\u064A\u0629 \u0627\u0644\u0631\u0627\u0643\u0636\u0629|Tiroteo andante
+Statue Garden|\u0421\u0430\u0434 \u0441\u0442\u0430\u0442\u0443\u0439|\u062D\u062F\u064A\u0642\u0629 \u0627\u0644\u062A\u0645\u0627\u062B\u064A\u0644|Jard\xEDn de estatuas
+Zen Archer|\u0414\u0437\u0435\u043D-\u043B\u0443\u0447\u043D\u0438\u043A|\u0631\u0627\u0645\u064A \u0627\u0644\u0632\u0646|Arquero zen
+Blood Fury|\u041A\u0440\u0430\u0441\u043D\u0430\u044F \u044F\u0440\u043E\u0441\u0442\u044C|\u0627\u0644\u063A\u0636\u0628 \u0627\u0644\u0623\u062D\u0645\u0631|Ira roja
+Bee Tornado|\u041F\u0447\u0435\u043B\u0438\u043D\u044B\u0439 \u0442\u043E\u0440\u043D\u0430\u0434\u043E|\u0625\u0639\u0635\u0627\u0631 \u0627\u0644\u0646\u062D\u0644|Tornado de abejas
+Radar Lock|\u0417\u0430\u0445\u0432\u0430\u0442 \u0440\u0430\u0434\u0430\u0440\u043E\u043C|\u0642\u0641\u0644 \u0627\u0644\u0631\u0627\u062F\u0627\u0631|Fijado por radar
+Fireflies|\u0421\u0432\u0435\u0442\u043B\u044F\u0447\u043A\u0438|\u064A\u0631\u0627\u0639\u0627\u062A|Luci\xE9rnagas
+Dynamite Lunch|\u0412\u0437\u0440\u044B\u0432\u043D\u043E\u0439 \u043E\u0431\u0435\u0434|\u063A\u062F\u0627\u0621 \u0627\u0644\u062F\u064A\u0646\u0627\u0645\u064A\u062A|Almuerzo dinamita
+Bubblegum Bombs|\u0416\u0432\u0430\u0447\u043D\u044B\u0435 \u0431\u043E\u043C\u0431\u044B|\u0642\u0646\u0627\u0628\u0644 \u0627\u0644\u0639\u0644\u0643\u0629|Bombas de chicle
+Bath Bomb|\u0411\u043E\u043C\u0431\u043E\u0447\u043A\u0430 \u0434\u043B\u044F \u0432\u0430\u043D\u043D\u044B|\u0643\u0631\u0629 \u0641\u0648\u0627\u0631\u0629 \u0644\u0644\u062D\u0645\u0627\u0645|Bomba de ba\xF1o
+Sparky Bombs|\u0418\u0441\u043A\u0440\u0438\u0441\u0442\u044B\u0435 \u0431\u043E\u043C\u0431\u044B|\u0642\u0646\u0627\u0628\u0644 \u0634\u0631\u0627\u0631\u064A\u0629|Bombas chispeantes
+Ball Lightning|\u0428\u0430\u0440\u043E\u0432\u0430\u044F \u043C\u043E\u043B\u043D\u0438\u044F|\u0643\u0631\u0629 \u0627\u0644\u0628\u0631\u0642|Rayo globular
+Power Outage|\u041E\u0442\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u0435 \u0441\u0432\u0435\u0442\u0430|\u0627\u0646\u0642\u0637\u0627\u0639 \u0627\u0644\u0643\u0647\u0631\u0628\u0627\u0621|Apag\xF3n
+Electric Eel|\u042D\u043B\u0435\u043A\u0442\u0440\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u0443\u0433\u043E\u0440\u044C|\u0623\u0646\u0642\u0644\u064A\u0633 \u0643\u0647\u0631\u0628\u0627\u0626\u064A|Anguila el\xE9ctrica
+Lightning Bug|\u0416\u0443\u043A-\u043C\u043E\u043B\u043D\u0438\u044F|\u062D\u0634\u0631\u0629 \u0627\u0644\u0628\u0631\u0642|Bicho rel\xE1mpago
+Trident|\u0422\u0440\u0435\u0437\u0443\u0431\u0435\u0446|\u0631\u0645\u062D \u062B\u0644\u0627\u062B\u064A|Tridente
+Bouquet|\u0411\u0443\u043A\u0435\u0442|\u0628\u0627\u0642\u0629 \u0632\u0647\u0648\u0631|Ramo de flores
+Two-Faced|\u0414\u0432\u0443\u043B\u0438\u043A\u0438\u0439|\u0630\u0648 \u0627\u0644\u0648\u062C\u0647\u064A\u0646|Dos caras
+Octopus Arms|\u0420\u0443\u043A\u0438 \u043E\u0441\u044C\u043C\u0438\u043D\u043E\u0433\u0430|\u0623\u0630\u0631\u0639 \u0627\u0644\u0623\u062E\u0637\u0628\u0648\u0637|Brazos de pulpo
+Fractal Seeds|\u0424\u0440\u0430\u043A\u0442\u0430\u043B\u044C\u043D\u044B\u0435 \u0441\u0435\u043C\u0435\u043D\u0430|\u0628\u0630\u0648\u0631 \u0643\u0633\u064A\u0631\u064A\u0629|Semillas fractales
+Matryoshka|\u041C\u0430\u0442\u0440\u0451\u0448\u043A\u0430|\u0645\u0627\u062A\u0631\u064A\u0648\u0634\u0643\u0627|Matrioska
+Pomegranate|\u0413\u0440\u0430\u043D\u0430\u0442|\u0631\u0645\u0627\u0646\u0629|Granada jugosa
+Woodchipper|\u0429\u0435\u043F\u043E\u0440\u0435\u0437|\u0641\u0631\u0651\u0627\u0645\u0629 \u0623\u062E\u0634\u0627\u0628|Astilladora
+Jet Engine|\u0420\u0435\u0430\u043A\u0442\u0438\u0432\u043D\u044B\u0439 \u0434\u0432\u0438\u0433\u0430\u0442\u0435\u043B\u044C|\u0645\u062D\u0631\u0643 \u0646\u0641\u0627\u062B|Motor a reacci\xF3n
+Knitting Circle|\u041A\u0440\u0443\u0436\u043E\u043A \u0432\u044F\u0437\u0430\u043D\u0438\u044F|\u0646\u0627\u062F\u064A \u0627\u0644\u062D\u064A\u0627\u0643\u0629|Club de punto
+Hydraulic Press|\u0413\u0438\u0434\u0440\u0430\u0432\u043B\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u043F\u0440\u0435\u0441\u0441|\u0645\u0643\u0628\u0633 \u0647\u064A\u062F\u0631\u0648\u0644\u064A\u0643\u064A|Prensa hidr\xE1ulica
+Tungsten Cube|\u0412\u043E\u043B\u044C\u0444\u0440\u0430\u043C\u043E\u0432\u044B\u0439 \u043A\u0443\u0431|\u0645\u0643\u0639\u0628 \u062A\u0646\u063A\u0633\u062A\u0646|Cubo de tungsteno
+Obsidian Core|\u041E\u0431\u0441\u0438\u0434\u0438\u0430\u043D\u043E\u0432\u043E\u0435 \u044F\u0434\u0440\u043E|\u0646\u0648\u0627\u0629 \u0633\u0628\u062C|N\xFAcleo de obsidiana
+Gemstone Rounds|\u041F\u0443\u043B\u0438-\u0441\u0430\u043C\u043E\u0446\u0432\u0435\u0442\u044B|\u0631\u0635\u0627\u0635 \u0627\u0644\u0623\u062D\u062C\u0627\u0631 \u0627\u0644\u0643\u0631\u064A\u0645\u0629|Balas gema
+Bank Vault|\u0411\u0430\u043D\u043A\u043E\u0432\u0441\u043A\u0438\u0439 \u0441\u0435\u0439\u0444|\u062E\u0632\u0646\u0629 \u0627\u0644\u0628\u0646\u0643|C\xE1mara acorazada
+Ammo Fairy|\u041F\u0430\u0442\u0440\u043E\u043D\u043D\u0430\u044F \u0444\u0435\u044F|\u062C\u0646\u064A\u0629 \u0627\u0644\u0630\u062E\u064A\u0631\u0629|Hada de la munici\xF3n
+Speed Rack|\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u043D\u0430\u044F \u0441\u0442\u043E\u0439\u043A\u0430|\u0631\u0641 \u0633\u0631\u064A\u0639|Estante veloz
+Sleight of Hand|\u041B\u043E\u0432\u043A\u043E\u0441\u0442\u044C \u0440\u0443\u043A|\u062E\u0641\u0629 \u064A\u062F|Juego de manos
+Fireworks Reload|\u041F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0430 \u0441 \u0441\u0430\u043B\u044E\u0442\u043E\u043C|\u062A\u0644\u0642\u064A\u0645 \u0627\u0644\u0623\u0644\u0639\u0627\u0628 \u0627\u0644\u0646\u0627\u0631\u064A\u0629|Recarga pirot\xE9cnica
+Reload Minefield|\u041C\u0438\u043D\u044B \u043F\u0440\u0438 \u043F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0435|\u062D\u0642\u0644 \u0623\u0644\u063A\u0627\u0645 \u0627\u0644\u062A\u0644\u0642\u064A\u0645|Recarga minada
+Mine Craftsman|\u041C\u0430\u0441\u0442\u0435\u0440 \u043C\u0438\u043D|\u0635\u0627\u0646\u0639 \u0627\u0644\u0623\u0644\u063A\u0627\u0645|Artesano de minas
+Lucky Streak|\u041F\u043E\u043B\u043E\u0441\u0430 \u0432\u0435\u0437\u0435\u043D\u0438\u044F|\u0633\u0644\u0633\u0644\u0629 \u062D\u0638|Racha de suerte
+Lucky Night|\u041D\u043E\u0447\u044C \u0443\u0434\u0430\u0447\u0438|\u0644\u064A\u0644\u0629 \u0627\u0644\u062D\u0638|Noche de suerte
+Rabbit's Revenge|\u041C\u0435\u0441\u0442\u044C \u043A\u0440\u043E\u043B\u0438\u043A\u0430|\u0627\u0646\u062A\u0642\u0627\u0645 \u0627\u0644\u0623\u0631\u0646\u0628|Venganza del conejo
+Surgeon|\u0425\u0438\u0440\u0443\u0440\u0433|\u062C\u0631\u0651\u0627\u062D|Cirujano
+Heartbreaker|\u0421\u0435\u0440\u0434\u0446\u0435\u0435\u0434|\u0643\u0627\u0633\u0631 \u0627\u0644\u0642\u0644\u0648\u0628|Rompecorazones
+Shattered Diamond|\u0420\u0430\u0441\u043A\u043E\u043B\u043E\u0442\u044B\u0439 \u0430\u043B\u043C\u0430\u0437|\u0623\u0644\u0645\u0627\u0633\u0629 \u0645\u0647\u0634\u0645\u0629|Diamante roto
+Dentist Appointment|\u041F\u0440\u0438\u0451\u043C \u0443 \u0437\u0443\u0431\u043D\u043E\u0433\u043E|\u0645\u0648\u0639\u062F \u0637\u0628\u064A\u0628 \u0627\u0644\u0623\u0633\u0646\u0627\u0646|Cita con el dentista
+Crown Remover|\u0421\u043D\u0438\u043C\u0430\u0442\u0435\u043B\u044C \u043A\u043E\u0440\u043E\u043D|\u0645\u0632\u064A\u0644 \u0627\u0644\u062A\u064A\u062C\u0627\u0646|Quitacoronas
+Mirage|\u041C\u0438\u0440\u0430\u0436|\u0633\u0631\u0627\u0628|Espejismo
+Smoke and Mirrors|\u0414\u044B\u043C \u0438 \u0437\u0435\u0440\u043A\u0430\u043B\u0430|\u062F\u062E\u0627\u0646 \u0648\u0645\u0631\u0627\u064A\u0627|Humo y espejos
+Transfusion|\u041F\u0435\u0440\u0435\u043B\u0438\u0432\u0430\u043D\u0438\u0435|\u0646\u0642\u0644 \u0627\u0644\u062F\u0645|Transfusi\xF3n
+Leech Farm|\u0424\u0435\u0440\u043C\u0430 \u043F\u0438\u044F\u0432\u043E\u043A|\u0645\u0632\u0631\u0639\u0629 \u0627\u0644\u0639\u0644\u0642|Granja de sanguijuelas
+Vending Machine|\u0422\u043E\u0440\u0433\u043E\u0432\u044B\u0439 \u0430\u0432\u0442\u043E\u043C\u0430\u0442|\u0622\u0644\u0629 \u0628\u064A\u0639|M\xE1quina expendedora
+Comet Dash|\u0420\u044B\u0432\u043E\u043A \u043A\u043E\u043C\u0435\u0442\u044B|\u0627\u0646\u062F\u0641\u0627\u0639\u0629 \u0627\u0644\u0645\u0630\u0646\u0628|Embestida cometa
+Bull Rush|\u041D\u0430\u0442\u0438\u0441\u043A \u0431\u044B\u043A\u0430|\u0647\u062C\u0645\u0629 \u0627\u0644\u062B\u0648\u0631|Embestida de toro
+Crater Kick|\u0423\u0434\u0430\u0440-\u043A\u0440\u0430\u0442\u0435\u0440|\u0631\u0643\u0644\u0629 \u0627\u0644\u0641\u0648\u0647\u0629|Patada cr\xE1ter
+Shockwave Hop|\u041F\u0440\u044B\u0436\u043E\u043A \u0441 \u0443\u0434\u0430\u0440\u043D\u043E\u0439 \u0432\u043E\u043B\u043D\u043E\u0439|\u0646\u0637\u0629 \u0627\u0644\u0645\u0648\u062C\u0629 \u0627\u0644\u0635\u0627\u062F\u0645\u0629|Salto de choque
+Bubble Pop Hop|\u041F\u0440\u044B\u0436\u043E\u043A \u043F\u043E \u043F\u0443\u0437\u044B\u0440\u044F\u043C|\u0646\u0637\u0629 \u0627\u0644\u0641\u0642\u0627\u0639\u0627\u062A|Salto de burbuja
+Moon and Star|\u041B\u0443\u043D\u0430 \u0438 \u0437\u0432\u0435\u0437\u0434\u0430|\u0642\u0645\u0631 \u0648\u0646\u062C\u0645\u0629|Luna y estrella
+Hula Hoop|\u0425\u0443\u043B\u0430\u0445\u0443\u043F|\u0637\u0648\u0642 \u0627\u0644\u0647\u0648\u0644\u0627|Aro de hula
+Magma Trail|\u0421\u043B\u0435\u0434 \u043C\u0430\u0433\u043C\u044B|\u0623\u062B\u0631 \u0627\u0644\u0635\u0647\u0627\u0631\u0629|Rastro de magma
+Permafrost Boots|\u0411\u043E\u0442\u0438\u043D\u043A\u0438 \u0432\u0435\u0447\u043D\u043E\u0439 \u043C\u0435\u0440\u0437\u043B\u043E\u0442\u044B|\u062D\u0630\u0627\u0621 \u0627\u0644\u062C\u0644\u064A\u062F \u0627\u0644\u062F\u0627\u0626\u0645|Botas de permafrost
+Walk-In Freezer|\u041C\u043E\u0440\u043E\u0437\u0438\u043B\u044C\u043D\u0430\u044F \u043A\u0430\u043C\u0435\u0440\u0430|\u063A\u0631\u0641\u0629 \u062A\u062C\u0645\u064A\u062F|C\xE1mara frigor\xEDfica
+Drumroll|\u0411\u0430\u0440\u0430\u0431\u0430\u043D\u043D\u0430\u044F \u0434\u0440\u043E\u0431\u044C|\u0642\u0631\u0639 \u0627\u0644\u0637\u0628\u0648\u0644|Redoble
+Fifth Avenue|\u041F\u044F\u0442\u0430\u044F \u0430\u0432\u0435\u043D\u044E|\u0627\u0644\u062C\u0627\u062F\u0629 \u0627\u0644\u062E\u0627\u0645\u0633\u0629|Quinta Avenida
+Snowball Fight|\u0418\u0433\u0440\u0430 \u0432 \u0441\u043D\u0435\u0436\u043A\u0438|\u0645\u0639\u0631\u0643\u0629 \u0643\u0631\u0627\u062A \u0627\u0644\u062B\u0644\u062C|Guerra de bolas de nieve
+Undefeated|\u041D\u0435\u043F\u043E\u0431\u0435\u0436\u0434\u0451\u043D\u043D\u044B\u0439|\u063A\u064A\u0631 \u0645\u0647\u0632\u0648\u0645|Invicto
+Too Much Coffee|\u0421\u043B\u0438\u0448\u043A\u043E\u043C \u043C\u043D\u043E\u0433\u043E \u043A\u043E\u0444\u0435|\u0642\u0647\u0648\u0629 \u0623\u0643\u062B\u0631 \u0645\u0646 \u0627\u0644\u0644\u0627\u0632\u0645|Demasiado caf\xE9
+Zoom Call|\u0421\u043E\u0437\u0432\u043E\u043D|\u0645\u0643\u0627\u0644\u0645\u0629 \u0633\u0631\u064A\u0639\u0629|Videollamada
+Mercy Touch|\u0421\u0436\u0430\u043B\u0438\u0442\u044C\u0441\u044F|\u0644\u0645\u0633\u0629 \u0631\u062D\u0645\u0629|Toque de piedad
+Bouncer's List|\u0421\u043F\u0438\u0441\u043E\u043A \u0432\u044B\u0448\u0438\u0431\u0430\u043B\u044B|\u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u062D\u0627\u0631\u0633|Lista del portero
+Magic Reload|\u0412\u043E\u043B\u0448\u0435\u0431\u043D\u0430\u044F \u043F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0430|\u062A\u0644\u0642\u064A\u0645 \u0633\u062D\u0631\u064A|Recarga m\xE1gica
+Storm Finger|\u041F\u0430\u043B\u0435\u0446 \u0431\u0443\u0440\u0438|\u0625\u0635\u0628\u0639 \u0627\u0644\u0639\u0627\u0635\u0641\u0629|Dedo tormenta
+Weather Report|\u041F\u0440\u043E\u0433\u043D\u043E\u0437 \u043F\u043E\u0433\u043E\u0434\u044B|\u0646\u0634\u0631\u0629 \u0627\u0644\u0637\u0642\u0633|Parte meteorol\xF3gico
+Eject Button|\u041A\u043D\u043E\u043F\u043A\u0430 \u043A\u0430\u0442\u0430\u043F\u0443\u043B\u044C\u0442\u044B|\u0632\u0631 \u0627\u0644\u0642\u0630\u0641|Bot\xF3n de eyecci\xF3n
+Yard Sale|\u0414\u0432\u043E\u0440\u043E\u0432\u0430\u044F \u0440\u0430\u0441\u043F\u0440\u043E\u0434\u0430\u0436\u0430|\u0628\u064A\u0639 \u0627\u0644\u0641\u0646\u0627\u0621|Mercadillo
+Boomerang Throw|\u0411\u0440\u043E\u0441\u043E\u043A \u0431\u0443\u043C\u0435\u0440\u0430\u043D\u0433\u0430|\u0631\u0645\u064A\u0629 \u0627\u0644\u0628\u0648\u0645\u064A\u0631\u0627\u0646\u063A|Lanzamiento bumer\xE1n
+Tiny Titan|\u041C\u0430\u043B\u0435\u043D\u044C\u043A\u0438\u0439 \u0442\u0438\u0442\u0430\u043D|\u062A\u064A\u062A\u0627\u0646 \u0635\u063A\u064A\u0631|Tit\xE1n diminuto
+Big Friendly Giant|\u0414\u043E\u0431\u0440\u044B\u0439 \u0432\u0435\u043B\u0438\u043A\u0430\u043D|\u0627\u0644\u0639\u0645\u0644\u0627\u0642 \u0627\u0644\u0644\u0637\u064A\u0641|Gran gigante bonach\xF3n
+Will-O-Wisp|\u0411\u043B\u0443\u0436\u0434\u0430\u044E\u0449\u0438\u0439 \u043E\u0433\u043E\u043D\u0451\u043A|\u0636\u0648\u0621 \u0627\u0644\u0645\u0633\u062A\u0646\u0642\u0639|Fuego fatuo
+Loose Gravity|\u0421\u043B\u0430\u0431\u0430\u044F \u0433\u0440\u0430\u0432\u0438\u0442\u0430\u0446\u0438\u044F|\u062C\u0627\u0630\u0628\u064A\u0629 \u0631\u062E\u0648\u0629|Gravedad floja
+Growth Mindset|\u041D\u0430\u0441\u0442\u0440\u043E\u0439 \u043D\u0430 \u0440\u043E\u0441\u0442|\u0639\u0642\u0644\u064A\u0629 \u0627\u0644\u0646\u0645\u0648|Mentalidad de crecimiento
+Snowballing|\u0421\u043D\u0435\u0436\u043D\u044B\u0439 \u043A\u043E\u043C|\u062A\u062F\u062D\u0631\u062C \u0645\u062A\u0632\u0627\u064A\u062F|En bola de nieve
+Wind Tunnel|\u0410\u044D\u0440\u043E\u0434\u0438\u043D\u0430\u043C\u0438\u0447\u0435\u0441\u043A\u0430\u044F \u0442\u0440\u0443\u0431\u0430|\u0646\u0641\u0642 \u0647\u0648\u0627\u0626\u064A|T\xFAnel de viento
+Butcher's Apprentice|\u0423\u0447\u0435\u043D\u0438\u043A \u043C\u044F\u0441\u043D\u0438\u043A\u0430|\u062A\u0644\u0645\u064A\u0630 \u0627\u0644\u062C\u0632\u0627\u0631|Aprendiz de carnicero
+Cold Steel|\u0425\u043E\u043B\u043E\u0434\u043D\u0430\u044F \u0441\u0442\u0430\u043B\u044C|\u0641\u0648\u0644\u0627\u0630 \u0628\u0627\u0631\u062F|Acero fr\xEDo
+Flaming Skewer|\u041F\u044B\u043B\u0430\u044E\u0449\u0438\u0439 \u0448\u0430\u043C\u043F\u0443\u0440|\u0633\u064A\u062E \u0645\u0644\u062A\u0647\u0628|Brocheta en llamas
+Assassin's Handbook|\u0423\u0447\u0435\u0431\u043D\u0438\u043A \u043D\u0438\u043D\u0434\u0437\u044F|\u062F\u0644\u064A\u0644 \u0627\u0644\u0645\u062A\u0633\u0644\u0644|Manual sigiloso
+Quick Fingers|\u0428\u0443\u0441\u0442\u0440\u044B\u0435 \u043F\u0430\u043B\u044C\u0446\u044B|\u0623\u0635\u0627\u0628\u0639 \u062E\u0627\u0637\u0641\u0629|Dedos r\xE1pidos
+Bamboo Pole|\u0411\u0430\u043C\u0431\u0443\u043A\u043E\u0432\u044B\u0439 \u0448\u0435\u0441\u0442|\u0639\u0635\u0627 \u062E\u064A\u0632\u0631\u0627\u0646|Ca\xF1a de bamb\xFA
+Dancing Blades|\u0422\u0430\u043D\u0446\u0443\u044E\u0449\u0438\u0435 \u043A\u043B\u0438\u043D\u043A\u0438|\u0646\u0635\u0627\u0644 \u0631\u0627\u0642\u0635\u0629|Hojas danzantes
+Backflip Slash|\u0423\u0434\u0430\u0440 \u0441 \u0441\u0430\u043B\u044C\u0442\u043E|\u0636\u0631\u0628\u0629 \u0627\u0644\u0634\u0642\u0644\u0628\u0629|Tajo con voltereta
+Thief's Blade|\u041A\u043B\u0438\u043D\u043E\u043A \u0432\u043E\u0440\u0430|\u0646\u0635\u0644 \u0627\u0644\u0644\u0635|Hoja del ladr\xF3n
+Barbarian|\u0412\u0430\u0440\u0432\u0430\u0440|\u0627\u0644\u0628\u0631\u0628\u0631\u064A|B\xE1rbaro
+Shield Bearer|\u0429\u0438\u0442\u043E\u043D\u043E\u0441\u0435\u0446|\u062D\u0627\u0645\u0644 \u0627\u0644\u062F\u0631\u0639|Portaescudos
+Vampire's Letter|\u041F\u0438\u0441\u044C\u043C\u043E \u0432\u0430\u043C\u043F\u0438\u0440\u0430|\u0631\u0633\u0627\u0644\u0629 \u0645\u0635\u0627\u0635 \u0627\u0644\u062F\u0645\u0627\u0621|Carta del vampiro
+Quadruple Crescent|\u0427\u0435\u0442\u044B\u0440\u0435 \u043F\u043E\u043B\u0443\u043C\u0435\u0441\u044F\u0446\u0430|\u0647\u0644\u0627\u0644 \u0631\u0628\u0627\u0639\u064A|Cu\xE1druple media luna
+Boomer Wave|\u0413\u0443\u043B\u043A\u0430\u044F \u0432\u043E\u043B\u043D\u0430|\u0645\u0648\u062C\u0629 \u0645\u062F\u0648\u0651\u064A\u0629|Onda retumbante
+Cartwheel|\u041A\u043E\u043B\u0435\u0441\u043E|\u0634\u0642\u0644\u0628\u0629 \u062C\u0627\u0646\u0628\u064A\u0629|Voltereta lateral
+Gravity Slash|\u0413\u0440\u0430\u0432\u0438\u0442\u0430\u0446\u0438\u043E\u043D\u043D\u044B\u0439 \u0443\u0434\u0430\u0440|\u0636\u0631\u0628\u0629 \u0627\u0644\u062C\u0627\u0630\u0628\u064A\u0629|Tajo gravitatorio
+Holster Trick|\u0424\u043E\u043A\u0443\u0441 \u0441 \u043A\u043E\u0431\u0443\u0440\u043E\u0439|\u062E\u062F\u0639\u0629 \u0627\u0644\u0642\u0631\u0627\u0628|Truco de funda
+Triathlon|\u0422\u0440\u0438\u0430\u0442\u043B\u043E\u043D|\u062A\u0631\u064A\u0627\u062A\u0644\u0648\u0646|Triatl\xF3n
+Infinite Combo|\u0411\u0435\u0441\u043A\u043E\u043D\u0435\u0447\u043D\u043E\u0435 \u043A\u043E\u043C\u0431\u043E|\u0643\u0648\u0645\u0628\u0648 \u0644\u0627 \u0646\u0647\u0627\u0626\u064A|Combo infinito
+Fighting Game Boss|\u0411\u043E\u0441\u0441 \u0438\u0437 \u0444\u0430\u0439\u0442\u0438\u043D\u0433\u0430|\u0632\u0639\u064A\u0645 \u0644\u0639\u0628\u0629 \u0627\u0644\u0642\u062A\u0627\u0644|Jefe de juego de lucha
+Crescendo|\u041A\u0440\u0435\u0449\u0435\u043D\u0434\u043E|\u062A\u0635\u0627\u0639\u062F \u0645\u0648\u0633\u064A\u0642\u064A|Crescendo
+Pool Shark|\u041C\u0430\u0441\u0442\u0435\u0440 \u0431\u0438\u043B\u044C\u044F\u0440\u0434\u0430|\u0645\u062D\u062A\u0631\u0641 \u0627\u0644\u0628\u0644\u064A\u0627\u0631\u062F\u0648|Tibur\xF3n del billar
+Impossible Angle|\u041D\u0435\u0432\u043E\u0437\u043C\u043E\u0436\u043D\u044B\u0439 \u0443\u0433\u043E\u043B|\u0632\u0627\u0648\u064A\u0629 \u0645\u0633\u062A\u062D\u064A\u0644\u0629|\xC1ngulo imposible
+Geometry Lord|\u0412\u043B\u0430\u0441\u0442\u0435\u043B\u0438\u043D \u0433\u0435\u043E\u043C\u0435\u0442\u0440\u0438\u0438|\u0633\u064A\u062F \u0627\u0644\u0647\u0646\u062F\u0633\u0629|Se\xF1or de la geometr\xEDa
+Long Skewer|\u0414\u043B\u0438\u043D\u043D\u044B\u0439 \u0448\u0430\u043C\u043F\u0443\u0440|\u0633\u064A\u062E \u0637\u0648\u064A\u0644|Brocheta larga
+Drill Sergeant|\u0421\u0442\u0440\u043E\u0433\u0438\u0439 \u0441\u0435\u0440\u0436\u0430\u043D\u0442|\u0631\u0642\u064A\u0628 \u0627\u0644\u062A\u062F\u0631\u064A\u0628|Sargento instructor
+Forest Fire|\u041B\u0435\u0441\u043D\u043E\u0439 \u043F\u043E\u0436\u0430\u0440|\u062D\u0631\u064A\u0642 \u0627\u0644\u063A\u0627\u0628\u0629|Incendio forestal
+Hell's Kitchen|\u0410\u0434\u0441\u043A\u0430\u044F \u043A\u0443\u0445\u043D\u044F|\u0645\u0637\u0628\u062E \u0627\u0644\u062C\u062D\u064A\u0645|Cocina infernal
+Ash Wednesday|\u0414\u0435\u043D\u044C \u043F\u0435\u043F\u043B\u0430|\u064A\u0648\u0645 \u0627\u0644\u0631\u0645\u0627\u062F|D\xEDa de ceniza
+Glacial Epoch|\u041B\u0435\u0434\u043D\u0438\u043A\u043E\u0432\u0430\u044F \u044D\u043F\u043E\u0445\u0430|\u062D\u0642\u0628\u0629 \u062C\u0644\u064A\u062F\u064A\u0629|\xC9poca glacial
+Shatterpoint|\u0422\u043E\u0447\u043A\u0430 \u0440\u0430\u0441\u043A\u043E\u043B\u0430|\u0646\u0642\u0637\u0629 \u0627\u0644\u062A\u0647\u0634\u0645|Punto de ruptura
+Yeti|\u0419\u0435\u0442\u0438|\u064A\u062A\u064A|Yeti
+Cage Match|\u0411\u043E\u0439 \u0432 \u043A\u043B\u0435\u0442\u043A\u0435|\u0646\u0632\u0627\u0644 \u0627\u0644\u0642\u0641\u0635|Combate en jaula
+Mosh Pit|\u0422\u0430\u043D\u0446\u043F\u043E\u043B|\u0633\u0627\u062D\u0629 \u0627\u0644\u0631\u0642\u0635 \u0627\u0644\u0635\u0627\u062E\u0628|Pogo de concierto
+Telescope Array|\u0421\u0435\u0442\u044C \u0442\u0435\u043B\u0435\u0441\u043A\u043E\u043F\u043E\u0432|\u0634\u0628\u0643\u0629 \u062A\u0644\u0633\u0643\u0648\u0628\u0627\u062A|Red de telescopios
+Intercontinental|\u041C\u0435\u0436\u043A\u043E\u043D\u0442\u0438\u043D\u0435\u043D\u0442\u0430\u043B\u044C\u043D\u044B\u0439|\u0639\u0627\u0628\u0631 \u0644\u0644\u0642\u0627\u0631\u0627\u062A|Intercontinental
+Assassin's Creedless|\u041D\u0438\u043D\u0434\u0437\u044F \u0431\u0435\u0437 \u043F\u0440\u0430\u0432\u0438\u043B|\u0645\u062A\u0633\u0644\u0644 \u0628\u0644\u0627 \u0639\u0647\u062F|Sigilo sin credo
+Grand Slam Opening|\u0418\u0434\u0435\u0430\u043B\u044C\u043D\u043E\u0435 \u043D\u0430\u0447\u0430\u043B\u043E|\u0628\u062F\u0627\u064A\u0629 \u0645\u062B\u0627\u0644\u064A\u0629|Apertura perfecta
+Last Bullet Hero|\u0413\u0435\u0440\u043E\u0439 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u0439 \u043F\u0443\u043B\u0438|\u0628\u0637\u0644 \u0627\u0644\u0631\u0635\u0627\u0635\u0629 \u0627\u0644\u0623\u062E\u064A\u0631\u0629|H\xE9roe de la \xFAltima bala
+Broke but Dangerous|\u041D\u0430 \u043C\u0435\u043B\u0438, \u043D\u043E \u043E\u043F\u0430\u0441\u0435\u043D|\u0645\u0641\u0644\u0633 \u0644\u0643\u0646\u0647 \u062E\u0637\u064A\u0631|Sin blanca, pero peligroso
+Quartermaster|\u0418\u043D\u0442\u0435\u043D\u0434\u0430\u043D\u0442|\u0623\u0645\u064A\u0646 \u0627\u0644\u0645\u0633\u062A\u0648\u062F\u0639|Intendente
+Four Gun Shuffle|\u0427\u0435\u0442\u044B\u0440\u0435 \u043F\u0443\u0448\u043A\u0438 \u043F\u043E \u043A\u0440\u0443\u0433\u0443|\u062A\u0628\u062F\u064A\u0644 \u0623\u0631\u0628\u0639\u0629 \u0623\u0633\u0644\u062D\u0629|Baile de cuatro armas
+Tectonic Plate|\u0422\u0435\u043A\u0442\u043E\u043D\u0438\u0447\u0435\u0441\u043A\u0430\u044F \u043F\u043B\u0438\u0442\u0430|\u0635\u0641\u064A\u062D\u0629 \u062A\u0643\u062A\u0648\u0646\u064A\u0629|Placa tect\xF3nica
+Eye of the Storm|\u0413\u043B\u0430\u0437 \u0431\u0443\u0440\u0438|\u0639\u064A\u0646 \u0627\u0644\u0639\u0627\u0635\u0641\u0629|Ojo de la tormenta
+Sanctuary|\u0423\u0431\u0435\u0436\u0438\u0449\u0435|\u0645\u0644\u0627\u0630 \u0622\u0645\u0646|Santuario
+Attack Helicopter|\u0411\u043E\u0435\u0432\u043E\u0439 \u0432\u0435\u0440\u0442\u043E\u043B\u0451\u0442|\u0645\u0631\u0648\u062D\u064A\u0629 \u0647\u062C\u0648\u0645\u064A\u0629|Helic\xF3ptero de combate
+Angel of Death|\u0422\u0451\u043C\u043D\u044B\u0439 \u0430\u043D\u0433\u0435\u043B|\u0627\u0644\u0645\u0644\u0627\u0643 \u0627\u0644\u0645\u0638\u0644\u0645|\xC1ngel oscuro
+Perpetual Motion|\u0412\u0435\u0447\u043D\u044B\u0439 \u0434\u0432\u0438\u0433\u0430\u0442\u0435\u043B\u044C|\u062D\u0631\u0643\u0629 \u062F\u0627\u0626\u0645\u0629|Movimiento perpetuo
+Money Printer|\u041F\u0435\u0447\u0430\u0442\u043D\u044B\u0439 \u0441\u0442\u0430\u043D\u043E\u043A|\u0637\u0627\u0628\u0639\u0629 \u0627\u0644\u0646\u0642\u0648\u062F|Impresora de dinero
+Hall of Echoes|\u0417\u0430\u043B \u044D\u0445\u0430|\u0642\u0627\u0639\u0629 \u0627\u0644\u0623\u0635\u062F\u0627\u0621|Sala de ecos
+Parallel Universe|\u041F\u0430\u0440\u0430\u043B\u043B\u0435\u043B\u044C\u043D\u0430\u044F \u0432\u0441\u0435\u043B\u0435\u043D\u043D\u0430\u044F|\u0643\u0648\u0646 \u0645\u0648\u0627\u0632\u064D|Universo paralelo
+Time Loop|\u041F\u0435\u0442\u043B\u044F \u0432\u0440\u0435\u043C\u0435\u043D\u0438|\u062D\u0644\u0642\u0629 \u0632\u0645\u0646\u064A\u0629|Bucle temporal
+Unleashed|\u0421\u043E\u0440\u0432\u0430\u043B\u0441\u044F \u0441 \u0446\u0435\u043F\u0438|\u0645\u0646\u0637\u0644\u0642 \u0628\u0644\u0627 \u0642\u064A\u0648\u062F|Desatado
+Serial Winner|\u0421\u0435\u0440\u0438\u0439\u043D\u044B\u0439 \u043F\u043E\u0431\u0435\u0434\u0438\u0442\u0435\u043B\u044C|\u0641\u0627\u0626\u0632 \u0645\u062A\u0633\u0644\u0633\u0644|Ganador en serie
+Feeding Frenzy|\u041F\u0438\u0440 \u0430\u043A\u0443\u043B|\u0648\u0644\u064A\u0645\u0629 \u0627\u0644\u0642\u0631\u0648\u0634|Fest\xEDn de tiburones
+Warlord's Tribute|\u0414\u0430\u043D\u044C \u0432\u043E\u0436\u0434\u044E|\u062C\u0632\u064A\u0629 \u0627\u0644\u0642\u0627\u0626\u062F|Tributo del caudillo
+Conqueror|\u0417\u0430\u0432\u043E\u0435\u0432\u0430\u0442\u0435\u043B\u044C|\u0627\u0644\u0641\u0627\u062A\u062D|Conquistador
+Titan Slayer|\u041F\u043E\u0431\u0435\u0434\u0438\u0442\u0435\u043B\u044C \u0442\u0438\u0442\u0430\u043D\u043E\u0432|\u0642\u0627\u0647\u0631 \u0627\u0644\u062A\u064A\u062A\u0627\u0646|Vencetitanes
+Necrosis|\u0423\u0432\u044F\u0434\u0430\u043D\u0438\u0435|\u0630\u0628\u0648\u0644|Marchitamiento
+World Eater Larva|\u041B\u0438\u0447\u0438\u043D\u043A\u0430 \u043F\u043E\u0436\u0438\u0440\u0430\u0442\u0435\u043B\u044F \u043C\u0438\u0440\u043E\u0432|\u064A\u0631\u0642\u0629 \u0622\u0643\u0644 \u0627\u0644\u0639\u0648\u0627\u0644\u0645|Larva devoramundos
+Mammoth Heart|\u0421\u0435\u0440\u0434\u0446\u0435 \u043C\u0430\u043C\u043E\u043D\u0442\u0430|\u0642\u0644\u0628 \u0627\u0644\u0645\u0627\u0645\u0648\u062B|Coraz\xF3n de mamut
+Hydra Heart|\u0421\u0435\u0440\u0434\u0446\u0435 \u0433\u0438\u0434\u0440\u044B|\u0642\u0644\u0628 \u0627\u0644\u0647\u064A\u062F\u0631\u0627|Coraz\xF3n de hidra
+Tree of Life|\u0414\u0440\u0435\u0432\u043E \u0436\u0438\u0437\u043D\u0438|\u0634\u062C\u0631\u0629 \u0627\u0644\u062D\u064A\u0627\u0629|\xC1rbol de la vida
+Diamond Skin|\u0410\u043B\u043C\u0430\u0437\u043D\u0430\u044F \u043A\u043E\u0436\u0430|\u062C\u0644\u062F \u0627\u0644\u0623\u0644\u0645\u0627\u0633|Piel de diamante
+Living Armor|\u0416\u0438\u0432\u0430\u044F \u0431\u0440\u043E\u043D\u044F|\u062F\u0631\u0639 \u062D\u064A|Armadura viviente
+Overshield Engine|\u0413\u0435\u043D\u0435\u0440\u0430\u0442\u043E\u0440 \u0441\u0432\u0435\u0440\u0445\u0449\u0438\u0442\u0430|\u0645\u0648\u0644\u062F \u0627\u0644\u062F\u0631\u0639 \u0627\u0644\u0641\u0627\u0626\u0642|Motor de superescudo
+Probability Cloud|\u041E\u0431\u043B\u0430\u043A\u043E \u0432\u0435\u0440\u043E\u044F\u0442\u043D\u043E\u0441\u0442\u0438|\u0633\u062D\u0627\u0628\u0629 \u0627\u0644\u0627\u062D\u062A\u0645\u0627\u0644|Nube de probabilidad
+Afterimage|\u041E\u0441\u0442\u0430\u0442\u043E\u0447\u043D\u044B\u0439 \u043E\u0431\u0440\u0430\u0437|\u0635\u0648\u0631\u0629 \u0644\u0627\u062D\u0642\u0629|Imagen residual
+Hedgehog Supreme|\u0412\u0435\u0440\u0445\u043E\u0432\u043D\u044B\u0439 \u0451\u0436|\u0627\u0644\u0642\u0646\u0641\u0630 \u0627\u0644\u0623\u0639\u0644\u0649|Erizo supremo
+Perfect Reflection|\u0418\u0434\u0435\u0430\u043B\u044C\u043D\u043E\u0435 \u043E\u0442\u0440\u0430\u0436\u0435\u043D\u0438\u0435|\u0627\u0646\u0639\u0643\u0627\u0633 \u0645\u062B\u0627\u0644\u064A|Reflejo perfecto
+Rocket Sprinter|\u0420\u0430\u043A\u0435\u0442\u043D\u044B\u0439 \u0441\u043F\u0440\u0438\u043D\u0442\u0435\u0440|\u0639\u062F\u0651\u0627\u0621 \u0635\u0627\u0631\u0648\u062E\u064A|Velocista cohete
+Zero G|\u041D\u0435\u0432\u0435\u0441\u043E\u043C\u043E\u0441\u0442\u044C|\u0627\u0646\u0639\u062F\u0627\u0645 \u0627\u0644\u0648\u0632\u0646|Gravedad cero
+Infinite Staircase|\u0411\u0435\u0441\u043A\u043E\u043D\u0435\u0447\u043D\u0430\u044F \u043B\u0435\u0441\u0442\u043D\u0438\u0446\u0430|\u0633\u0644\u0645 \u0644\u0627 \u0646\u0647\u0627\u0626\u064A|Escalera infinita
+Charge of the Rhino|\u0410\u0442\u0430\u043A\u0430 \u043D\u043E\u0441\u043E\u0440\u043E\u0433\u0430|\u0647\u062C\u0645\u0629 \u0648\u062D\u064A\u062F \u0627\u0644\u0642\u0631\u0646|Carga del rinoceronte
+Sentinel|\u0421\u0442\u0440\u0430\u0436|\u0627\u0644\u062D\u0627\u0631\u0633|Centinela
+Death's Door|\u041D\u0430 \u0432\u043E\u043B\u043E\u0441\u043E\u043A|\u0639\u0644\u0649 \u0627\u0644\u062D\u0627\u0641\u0629|Por los pelos
+Phoenix Rage|\u042F\u0440\u043E\u0441\u0442\u044C \u0444\u0435\u043D\u0438\u043A\u0441\u0430|\u063A\u0636\u0628 \u0627\u0644\u0639\u0646\u0642\u0627\u0621|Furia de f\xE9nix
+Locust Swarm|\u0422\u0443\u0447\u0430 \u0441\u0430\u0440\u0430\u043D\u0447\u0438|\u0633\u0631\u0628 \u062C\u0631\u0627\u062F|Plaga de langostas
+Predator Missiles|\u0420\u0430\u043A\u0435\u0442\u044B-\u0445\u0438\u0449\u043D\u0438\u043A\u0438|\u0635\u0648\u0627\u0631\u064A\u062E \u0645\u0641\u062A\u0631\u0633\u0629|Misiles depredadores
+Mind Control Rounds|\u041F\u0443\u043B\u0438-\u0442\u0435\u043B\u0435\u043F\u0430\u0442\u044B|\u0631\u0635\u0627\u0635 \u0627\u0644\u062A\u062D\u0643\u0645 \u0628\u0627\u0644\u0639\u0642\u0644|Balas de control mental
+Carpet of Fire|\u041E\u0433\u043D\u0435\u043D\u043D\u044B\u0439 \u043A\u043E\u0432\u0451\u0440|\u0628\u0633\u0627\u0637 \u0627\u0644\u0646\u0627\u0631|Alfombra de fuego
+Bunker Buster|\u0420\u0430\u0437\u0440\u0443\u0448\u0438\u0442\u0435\u043B\u044C \u0431\u0443\u043D\u043A\u0435\u0440\u043E\u0432|\u062E\u0627\u0631\u0642 \u0627\u0644\u0645\u062E\u0627\u0628\u0626|Rompeb\xFAnkeres
+Mini Nuke|\u0421\u0432\u0435\u0440\u0445\u0431\u043E\u043C\u0431\u043E\u0447\u043A\u0430|\u0642\u0646\u0628\u0644\u0629 \u0641\u0627\u0626\u0642\u0629 \u0635\u063A\u064A\u0631\u0629|Superbombita
+Superconductor|\u0421\u0432\u0435\u0440\u0445\u043F\u0440\u043E\u0432\u043E\u0434\u043D\u0438\u043A|\u0645\u0648\u0635\u0644 \u0641\u0627\u0626\u0642|Superconductor
+Storm in a Bottle|\u0411\u0443\u0440\u044F \u0432 \u0431\u0443\u0442\u044B\u043B\u043A\u0435|\u0639\u0627\u0635\u0641\u0629 \u0641\u064A \u0632\u062C\u0627\u062C\u0629|Tormenta en una botella
+Machine Gun Nest|\u041F\u0443\u043B\u0435\u043C\u0451\u0442\u043D\u043E\u0435 \u0433\u043D\u0435\u0437\u0434\u043E|\u0639\u0634 \u0627\u0644\u0631\u0634\u0627\u0634|Nido de ametralladora
+Vulcan Cannon|\u041F\u0443\u0448\u043A\u0430 \u0412\u0443\u043B\u043A\u0430\u043D\u0430|\u0645\u062F\u0641\u0639 \u0641\u0648\u0644\u0643\u0627\u0646|Ca\xF1\xF3n Vulcano
+Hydra Volley|\u0417\u0430\u043B\u043F \u0433\u0438\u0434\u0440\u044B|\u0631\u0634\u0642\u0629 \u0627\u0644\u0647\u064A\u062F\u0631\u0627|Andanada hidra
+Pentagram|\u041F\u044F\u0442\u0438\u043A\u043E\u043D\u0435\u0447\u043D\u0430\u044F \u0437\u0432\u0435\u0437\u0434\u0430|\u0627\u0644\u0646\u062C\u0645\u0629 \u0627\u0644\u062E\u0645\u0627\u0633\u064A\u0629|Estrella de cinco puntas
+Janus|\u042F\u043D\u0443\u0441|\u064A\u0627\u0646\u0648\u0633|Jano
+Neutron Star Core|\u042F\u0434\u0440\u043E \u043D\u0435\u0439\u0442\u0440\u043E\u043D\u043D\u043E\u0439 \u0437\u0432\u0435\u0437\u0434\u044B|\u0646\u0648\u0627\u0629 \u0646\u062C\u0645 \u0646\u064A\u0648\u062A\u0631\u0648\u0646\u064A|N\xFAcleo de estrella de neutrones
+Meteorite Rounds|\u041C\u0435\u0442\u0435\u043E\u0440\u0438\u0442\u043D\u044B\u0435 \u043F\u0443\u043B\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u062D\u062C\u0631 \u0627\u0644\u0646\u064A\u0632\u0643\u064A|Balas de meteorito
+Heavyweight Title|\u0422\u0438\u0442\u0443\u043B \u0442\u044F\u0436\u0435\u043B\u043E\u0432\u0435\u0441\u0430|\u0644\u0642\u0628 \u0627\u0644\u0648\u0632\u0646 \u0627\u0644\u062B\u0642\u064A\u0644|T\xEDtulo de peso pesado
+Russian Doll Rounds|\u041F\u0443\u043B\u0438-\u043C\u0430\u0442\u0440\u0451\u0448\u043A\u0438|\u0631\u0635\u0627\u0635 \u0627\u0644\u062F\u0645\u0649 \u0627\u0644\u0645\u062A\u062F\u0627\u062E\u0644\u0629|Balas matrioska
+Supernova Seeds|\u0421\u0435\u043C\u0435\u043D\u0430 \u0441\u0432\u0435\u0440\u0445\u043D\u043E\u0432\u043E\u0439|\u0628\u0630\u0648\u0631 \u0627\u0644\u0645\u0633\u062A\u0639\u0631 \u0627\u0644\u0623\u0639\u0638\u0645|Semillas de supernova
+Ammo Dump|\u0421\u043A\u043B\u0430\u0434 \u043F\u0430\u0442\u0440\u043E\u043D\u043E\u0432|\u0645\u0633\u062A\u0648\u062F\u0639 \u0630\u062E\u064A\u0631\u0629|Polvor\xEDn
+Weapons Depot|\u041E\u0440\u0443\u0436\u0435\u0439\u043D\u044B\u0439 \u0441\u043A\u043B\u0430\u0434|\u0645\u0633\u062A\u0648\u062F\u0639 \u0623\u0633\u0644\u062D\u0629|Dep\xF3sito de armas
+Hyperspeed Reload|\u0413\u0438\u043F\u0435\u0440\u043F\u0435\u0440\u0435\u0437\u0430\u0440\u044F\u0434\u043A\u0430|\u062A\u0644\u0642\u064A\u0645 \u0641\u0627\u0626\u0642 \u0627\u0644\u0633\u0631\u0639\u0629|Recarga hiperveloz
+Dragon's Hoard|\u0421\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0430 \u0434\u0440\u0430\u043A\u043E\u043D\u0430|\u0643\u0646\u0632 \u0627\u0644\u062A\u0646\u064A\u0646|Tesoro del drag\xF3n
+Luck Always Wins|\u0423\u0434\u0430\u0447\u0430 \u043D\u0430 \u043C\u043E\u0435\u0439 \u0441\u0442\u043E\u0440\u043E\u043D\u0435|\u0627\u0644\u062D\u0638 \u062F\u0627\u0626\u0645\u064B\u0627 \u0645\u0639\u064A|La suerte manda
+Guaranteed Pain|\u0413\u0430\u0440\u0430\u043D\u0442\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u044B\u0439 \u0443\u0434\u0430\u0440|\u0636\u0631\u0628\u0629 \u0645\u0636\u0645\u0648\u0646\u0629|Golpe garantizado
+Obliterate|\u0421\u0442\u0435\u0440\u0435\u0442\u044C \u0432 \u043F\u044B\u043B\u044C|\u0633\u062D\u0642 \u062A\u0627\u0645|Aniquilaci\xF3n
+Brain Surgeon|\u041D\u0435\u0439\u0440\u043E\u0445\u0438\u0440\u0443\u0440\u0433|\u062C\u0631\u0627\u062D \u0623\u0639\u0635\u0627\u0628|Neurocirujano
+Puppet Master|\u041A\u0443\u043A\u043B\u043E\u0432\u043E\u0434|\u0645\u062D\u0631\u0643 \u0627\u0644\u062F\u0645\u0649|Titiritero
+Vanish|\u0418\u0441\u0447\u0435\u0437\u043D\u043E\u0432\u0435\u043D\u0438\u0435|\u0627\u062E\u062A\u0641\u0627\u0621|Desvanecerse
+Phase Shift|\u0421\u0434\u0432\u0438\u0433 \u0444\u0430\u0437\u044B|\u062A\u062D\u0648\u0644 \u0627\u0644\u0637\u0648\u0631|Cambio de fase
+Crimson Tide|\u0411\u0430\u0433\u0440\u043E\u0432\u044B\u0439 \u043F\u0440\u0438\u043B\u0438\u0432|\u0627\u0644\u0645\u062F \u0627\u0644\u0642\u0631\u0645\u0632\u064A|Marea carmes\xED
+Bottomless Appetite|\u0411\u0435\u0437\u0434\u043E\u043D\u043D\u044B\u0439 \u0430\u043F\u043F\u0435\u0442\u0438\u0442|\u0634\u0647\u064A\u0629 \u0628\u0644\u0627 \u0642\u0627\u0639|Apetito sin fondo
+Warp Drive|\u0412\u0430\u0440\u043F-\u0434\u0432\u0438\u0433\u0430\u0442\u0435\u043B\u044C|\u0645\u062D\u0631\u0643 \u0627\u0644\u0627\u0644\u062A\u0648\u0627\u0621|Motor de curvatura
+Tsar Mines|\u0426\u0430\u0440\u044C-\u043C\u0438\u043D\u044B|\u0623\u0644\u063A\u0627\u0645 \u0627\u0644\u0642\u064A\u0635\u0631|Minas del zar
+Extinction Hop|\u041F\u0440\u044B\u0436\u043E\u043A \u0434\u0438\u043D\u043E\u0437\u0430\u0432\u0440\u0430|\u0642\u0641\u0632\u0629 \u0627\u0644\u062F\u064A\u0646\u0627\u0635\u0648\u0631|Salto jur\xE1sico
+Dinosaur Stomp|\u0422\u043E\u043F\u043E\u0442 \u0434\u0438\u043D\u043E\u0437\u0430\u0432\u0440\u0430|\u062F\u0639\u0633\u0629 \u0627\u0644\u062F\u064A\u0646\u0627\u0635\u0648\u0631|Pisot\xF3n de dinosaurio
+Ring of Fire|\u041A\u043E\u043B\u044C\u0446\u043E \u043E\u0433\u043D\u044F|\u0637\u0648\u0642 \u0627\u0644\u0646\u0627\u0631|C\xEDrculo de fuego
+Scorched Earth|\u0412\u044B\u0436\u0436\u0435\u043D\u043D\u0430\u044F \u0437\u0435\u043C\u043B\u044F|\u0623\u0631\u0636 \u0645\u062D\u0631\u0648\u0642\u0629|Tierra quemada
+Arctic Aura|\u0410\u0440\u043A\u0442\u0438\u0447\u0435\u0441\u043A\u0430\u044F \u0430\u0443\u0440\u0430|\u0647\u0627\u0644\u0629 \u0642\u0637\u0628\u064A\u0629|Aura \xE1rtica
+Fifth Symphony|\u041F\u044F\u0442\u0430\u044F \u0441\u0438\u043C\u0444\u043E\u043D\u0438\u044F|\u0627\u0644\u0633\u064A\u0645\u0641\u0648\u0646\u064A\u0629 \u0627\u0644\u062E\u0627\u0645\u0633\u0629|Quinta sinfon\xEDa
+Avalanche of Wins|\u041B\u0430\u0432\u0438\u043D\u0430 \u043F\u043E\u0431\u0435\u0434|\u0633\u064A\u0644 \u0627\u0646\u062A\u0635\u0627\u0631\u0627\u062A|Avalancha de victorias
+Final Mercy|\u041F\u043E\u0441\u043B\u0435\u0434\u043D\u044F\u044F \u043C\u0438\u043B\u043E\u0441\u0442\u044C|\u0627\u0644\u0631\u062D\u0645\u0629 \u0627\u0644\u0623\u062E\u064A\u0631\u0629|\xDAltima piedad
+Heavenly Wrath|\u0413\u043D\u0435\u0432 \u043D\u0435\u0431\u0435\u0441|\u063A\u0636\u0628 \u0627\u0644\u0633\u0645\u0627\u0621|Ira celestial
+Laser Pointer of Doom|\u041B\u0430\u0437\u0435\u0440\u043D\u0430\u044F \u0443\u043A\u0430\u0437\u043A\u0430 \u0441\u0443\u0434\u044C\u0431\u044B|\u0645\u0624\u0634\u0631 \u0644\u064A\u0632\u0631 \u0627\u0644\u0647\u0644\u0627\u0643|Puntero l\xE1ser fatal
+Hoverboard|\u0425\u043E\u0432\u0435\u0440\u0431\u043E\u0440\u0434|\u0644\u0648\u062D \u0637\u0627\u0626\u0631|Aeropat\xEDn
+Gun Rain|\u0414\u043E\u0436\u0434\u044C \u0438\u0437 \u043F\u0443\u0448\u0435\u043A|\u0645\u0637\u0631 \u0627\u0644\u0623\u0633\u0644\u062D\u0629|Lluvia de armas
+Whirlpool Gun|\u041F\u0443\u0448\u043A\u0430-\u0432\u043E\u0434\u043E\u0432\u043E\u0440\u043E\u0442|\u0633\u0644\u0627\u062D \u0627\u0644\u062F\u0648\u0627\u0645\u0629|Arma remolino
+Ogre Mode|\u0420\u0435\u0436\u0438\u043C \u043E\u0433\u0440\u0430|\u0648\u0636\u0639 \u0627\u0644\u063A\u0648\u0644|Modo ogro
+Fairy Mode|\u0420\u0435\u0436\u0438\u043C \u0444\u0435\u0438|\u0648\u0636\u0639 \u0627\u0644\u062C\u0646\u064A\u0629|Modo hada
+Kraken Knife|\u041D\u043E\u0436 \u043A\u0440\u0430\u043A\u0435\u043D\u0430|\u0633\u0643\u064A\u0646 \u0627\u0644\u0643\u0631\u0627\u0643\u0646|Cuchillo kraken
+Blender|\u0411\u043B\u0435\u043D\u0434\u0435\u0440|\u062E\u0644\u0627\u0637|Batidora
+Cutlass Captain|\u041A\u0430\u043F\u0438\u0442\u0430\u043D \u0441 \u0441\u0430\u0431\u043B\u0435\u0439|\u0642\u0628\u0637\u0627\u0646 \u0627\u0644\u0633\u064A\u0641|Capit\xE1n del alfanje
+Shadow Assassin|\u0422\u0435\u043D\u0435\u0432\u043E\u0439 \u043D\u0438\u043D\u0434\u0437\u044F|\u0646\u064A\u0646\u062C\u0627 \u0627\u0644\u0638\u0644|Ninja de las sombras
+Blood Knight|\u0410\u043B\u044B\u0439 \u0440\u044B\u0446\u0430\u0440\u044C|\u0627\u0644\u0641\u0627\u0631\u0633 \u0627\u0644\u0623\u062D\u0645\u0631|Caballero rojo
+Glacier Splitter|\u0420\u0430\u0441\u043A\u0430\u043B\u044B\u0432\u0430\u0442\u0435\u043B\u044C \u043B\u0435\u0434\u043D\u0438\u043A\u043E\u0432|\u0634\u0627\u0642\u0651 \u0627\u0644\u062C\u0644\u064A\u062F|Parteglaciares
+Forge Master|\u041C\u0430\u0441\u0442\u0435\u0440 \u043A\u0443\u0437\u043D\u0438|\u0633\u064A\u062F \u0627\u0644\u062D\u062F\u0627\u062F\u0629|Maestro de la forja
+Hurricane Blade|\u0423\u0440\u0430\u0433\u0430\u043D\u043D\u044B\u0439 \u043A\u043B\u0438\u043D\u043E\u043A|\u0646\u0635\u0644 \u0627\u0644\u0625\u0639\u0635\u0627\u0631|Hoja hurac\xE1n
+Titan Cleaver|\u0422\u0435\u0441\u0430\u043A \u0442\u0438\u0442\u0430\u043D\u0430|\u0633\u0627\u0637\u0648\u0631 \u0627\u0644\u062A\u064A\u062A\u0627\u0646|Cuchilla de tit\xE1n
+Ambidextrous|\u041E\u0431\u0435 \u0440\u0443\u043A\u0438 \u0432\u0435\u0434\u0443\u0449\u0438\u0435|\u0628\u0643\u0644\u062A\u0627 \u0627\u0644\u064A\u062F\u064A\u0646|Ambidiestro
+Endless Combo|\u041D\u0435\u0441\u043A\u043E\u043D\u0447\u0430\u0435\u043C\u043E\u0435 \u043A\u043E\u043C\u0431\u043E|\u0643\u0648\u0645\u0628\u0648 \u0628\u0644\u0627 \u0646\u0647\u0627\u064A\u0629|Combo sin fin
+Symphony of Destruction|\u0421\u0438\u043C\u0444\u043E\u043D\u0438\u044F \u0440\u0430\u0437\u0440\u0443\u0448\u0435\u043D\u0438\u044F|\u0633\u064A\u0645\u0641\u0648\u0646\u064A\u0629 \u0627\u0644\u062F\u0645\u0627\u0631|Sinfon\xEDa de destrucci\xF3n
+Omnidirectional|\u0412\u043E \u0432\u0441\u0435 \u0441\u0442\u043E\u0440\u043E\u043D\u044B|\u0641\u064A \u0643\u0644 \u0627\u0644\u0627\u062A\u062C\u0627\u0647\u0627\u062A|Omnidireccional
+Quantum Billiards|\u041A\u0432\u0430\u043D\u0442\u043E\u0432\u044B\u0439 \u0431\u0438\u043B\u044C\u044F\u0440\u0434|\u0628\u0644\u064A\u0627\u0631\u062F\u0648 \u0643\u0645\u0648\u0645\u064A|Billar cu\xE1ntico
+Spear of Destiny|\u041A\u043E\u043F\u044C\u0451 \u0441\u0443\u0434\u044C\u0431\u044B|\u0631\u0645\u062D \u0627\u0644\u0642\u062F\u0631|Lanza del destino
+Inferno Emperor|\u0418\u043C\u043F\u0435\u0440\u0430\u0442\u043E\u0440 \u043F\u043B\u0430\u043C\u0435\u043D\u0438|\u0625\u0645\u0628\u0631\u0627\u0637\u0648\u0631 \u0627\u0644\u0644\u0647\u0628|Emperador infernal
+Surface of the Sun|\u041F\u043E\u0432\u0435\u0440\u0445\u043D\u043E\u0441\u0442\u044C \u0441\u043E\u043B\u043D\u0446\u0430|\u0633\u0637\u062D \u0627\u0644\u0634\u0645\u0633|Superficie del sol
+Eternal Winter|\u0412\u0435\u0447\u043D\u0430\u044F \u0437\u0438\u043C\u0430|\u0634\u062A\u0627\u0621 \u0623\u0628\u062F\u064A|Invierno eterno
+Frozen Throne|\u041B\u0435\u0434\u044F\u043D\u043E\u0439 \u0442\u0440\u043E\u043D|\u0639\u0631\u0634 \u0645\u062A\u062C\u0645\u062F|Trono helado
+Gladiator King|\u041A\u043E\u0440\u043E\u043B\u044C \u0433\u043B\u0430\u0434\u0438\u0430\u0442\u043E\u0440\u043E\u0432|\u0645\u0644\u0643 \u0627\u0644\u0645\u0635\u0627\u0631\u0639\u064A\u0646|Rey gladiador
+God's Telescope|\u0422\u0435\u043B\u0435\u0441\u043A\u043E\u043F \u0432\u0435\u043B\u0438\u043A\u0430\u043D\u0430|\u062A\u0644\u0633\u0643\u0648\u0628 \u0627\u0644\u0639\u0645\u0644\u0627\u0642|Telescopio supremo
+One Punch|\u041E\u0434\u0438\u043D \u0443\u0434\u0430\u0440|\u0644\u0643\u0645\u0629 \u0648\u0627\u062D\u062F\u0629|Un solo pu\xF1etazo
+Ambush of the Century|\u0417\u0430\u0441\u0430\u0434\u0430 \u0432\u0435\u043A\u0430|\u0643\u0645\u064A\u0646 \u0627\u0644\u0642\u0631\u0646|Emboscada del siglo
+All In|\u0412\u0430-\u0431\u0430\u043D\u043A|\u0643\u0644 \u0634\u064A\u0621 \u0623\u0648 \u0644\u0627 \u0634\u064A\u0621|A por todas
+Master of Arms|\u0417\u043D\u0430\u0442\u043E\u043A \u043E\u0440\u0443\u0436\u0438\u044F|\u0623\u0633\u062A\u0627\u0630 \u0627\u0644\u0633\u0644\u0627\u062D|Maestro de armas
+World Tree|\u041C\u0438\u0440\u043E\u0432\u043E\u0435 \u0434\u0440\u0435\u0432\u043E|\u0634\u062C\u0631\u0629 \u0627\u0644\u0639\u0627\u0644\u0645|\xC1rbol del mundo
+Nirvana|\u041D\u0438\u0440\u0432\u0430\u043D\u0430|\u0646\u064A\u0631\u0641\u0627\u0646\u0627|Nirvana
+Valkyrie|\u0412\u0430\u043B\u044C\u043A\u0438\u0440\u0438\u044F|\u0641\u0627\u0644\u0643\u064A\u0631\u064A|Valquiria
+Infinite Money|\u0411\u0435\u0441\u043A\u043E\u043D\u0435\u0447\u043D\u044B\u0435 \u0434\u0435\u043D\u044C\u0433\u0438|\u0645\u0627\u0644 \u0644\u0627 \u0646\u0647\u0627\u0626\u064A|Dinero infinito
+Ouroboros|\u0423\u0440\u043E\u0431\u043E\u0440\u043E\u0441|\u0623\u0648\u0631\u0648\u0628\u0648\u0631\u0648\u0633|Ur\xF3boros
+Broken Record|\u0417\u0430\u0435\u0432\u0448\u0430\u044F \u043F\u043B\u0430\u0441\u0442\u0438\u043D\u043A\u0430|\u0623\u0633\u0637\u0648\u0627\u0646\u0629 \u0645\u0634\u0631\u0648\u062E\u0629|Disco rayado
+Multiverse|\u041C\u0443\u043B\u044C\u0442\u0438\u0432\u0441\u0435\u043B\u0435\u043D\u043D\u0430\u044F|\u0627\u0644\u0623\u0643\u0648\u0627\u0646 \u0627\u0644\u0645\u062A\u0639\u062F\u062F\u0629|Multiverso
+Bloodlust|\u0411\u043E\u0435\u0432\u043E\u0439 \u0430\u0437\u0430\u0440\u0442|\u0634\u063A\u0641 \u0627\u0644\u0645\u0639\u0631\u0643\u0629|Sed de batalla
+Emperor's Guard|\u0413\u0432\u0430\u0440\u0434\u0438\u044F \u0438\u043C\u043F\u0435\u0440\u0430\u0442\u043E\u0440\u0430|\u062D\u0631\u0633 \u0627\u0644\u0625\u0645\u0628\u0631\u0627\u0637\u0648\u0631|Guardia del emperador
+Kingslayer|\u0413\u0440\u043E\u0437\u0430 \u043A\u043E\u0440\u043E\u043B\u0435\u0439|\u0642\u0627\u0647\u0631 \u0627\u0644\u0645\u0644\u0648\u0643|Destronarreyes
+Plague Bearer|\u041D\u043E\u0441\u0438\u0442\u0435\u043B\u044C \u043D\u0430\u043F\u0430\u0441\u0442\u0438|\u062D\u0627\u0645\u0644 \u0627\u0644\u0628\u0644\u0627\u0621|Portador de la plaga
+Leviathan Heart|\u0421\u0435\u0440\u0434\u0446\u0435 \u043B\u0435\u0432\u0438\u0430\u0444\u0430\u043D\u0430|\u0642\u0644\u0628 \u0627\u0644\u0644\u0648\u064A\u0627\u062B\u0627\u0646|Coraz\xF3n de leviat\xE1n
+Fountain of Youth|\u0418\u0441\u0442\u043E\u0447\u043D\u0438\u043A \u043C\u043E\u043B\u043E\u0434\u043E\u0441\u0442\u0438|\u0646\u0628\u0639 \u0627\u0644\u0634\u0628\u0627\u0628|Fuente de la juventud
+Celestial Barrier|\u041D\u0435\u0431\u0435\u0441\u043D\u044B\u0439 \u0431\u0430\u0440\u044C\u0435\u0440|\u062D\u0627\u062C\u0632 \u0633\u0645\u0627\u0648\u064A|Barrera celestial
+Bullet Time|\u0412\u0440\u0435\u043C\u044F \u043F\u0443\u043B\u044C|\u0632\u0645\u0646 \u0627\u0644\u0631\u0635\u0627\u0635\u0629|Tiempo bala
+Vengeance Incarnate|\u0412\u043E\u043F\u043B\u043E\u0449\u0435\u043D\u0438\u0435 \u043C\u0435\u0441\u0442\u0438|\u062A\u062C\u0633\u064A\u062F \u0627\u0644\u0627\u0646\u062A\u0642\u0627\u0645|Venganza encarnada
+Mach Five|\u041F\u044F\u0442\u044C \u043C\u0430\u0445\u043E\u0432|\u0645\u0627\u062E \u062E\u0645\u0633\u0629|Mach cinco
+Escape Velocity|\u041A\u043E\u0441\u043C\u0438\u0447\u0435\u0441\u043A\u0430\u044F \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u044C|\u0633\u0631\u0639\u0629 \u0627\u0644\u0625\u0641\u0644\u0627\u062A|Velocidad de escape
+Living Statue|\u0416\u0438\u0432\u0430\u044F \u0441\u0442\u0430\u0442\u0443\u044F|\u062A\u0645\u062B\u0627\u0644 \u062D\u064A|Estatua viviente
+Undying Rage|\u041D\u0435\u0443\u0433\u0430\u0441\u0438\u043C\u0430\u044F \u044F\u0440\u043E\u0441\u0442\u044C|\u063A\u0636\u0628 \u0644\u0627 \u064A\u062E\u0645\u062F|Furia inextinguible
+Hornet Queen|\u041A\u043E\u0440\u043E\u043B\u0435\u0432\u0430 \u0448\u0435\u0440\u0448\u043D\u0435\u0439|\u0645\u0644\u0643\u0629 \u0627\u0644\u062F\u0628\u0627\u0628\u064A\u0631|Reina avisp\xF3n
+Cruise Missiles|\u041A\u0440\u044B\u043B\u0430\u0442\u044B\u0435 \u0440\u0430\u043A\u0435\u0442\u044B|\u0635\u0648\u0627\u0631\u064A\u062E \u062C\u0648\u0627\u0644\u0629|Misiles de crucero
+World War Won|\u0411\u043E\u043B\u044C\u0448\u0430\u044F \u043F\u043E\u0431\u0435\u0434\u0430|\u0627\u0644\u0646\u0635\u0631 \u0627\u0644\u0643\u0628\u064A\u0631|Guerra ganada
+Chain of Command|\u0426\u0435\u043F\u043E\u0447\u043A\u0430 \u043A\u043E\u043C\u0430\u043D\u0434\u043E\u0432\u0430\u043D\u0438\u044F|\u0633\u0644\u0633\u0644\u0629 \u0627\u0644\u0642\u064A\u0627\u062F\u0629|Cadena de mando
+Lightning Emperor|\u0418\u043C\u043F\u0435\u0440\u0430\u0442\u043E\u0440 \u043C\u043E\u043B\u043D\u0438\u0439|\u0625\u0645\u0628\u0631\u0627\u0637\u0648\u0631 \u0627\u0644\u0628\u0631\u0642|Emperador del rayo
+Bullet Printer 3000|\u041F\u0443\u043B\u0435\u043F\u0440\u0438\u043D\u0442\u0435\u0440 3000|\u0637\u0627\u0628\u0639\u0629 \u0627\u0644\u0631\u0635\u0627\u0635 3000|Imprimebalas 3000
+Collapsed Star|\u0421\u0445\u043B\u043E\u043F\u043D\u0443\u0432\u0448\u0430\u044F\u0441\u044F \u0437\u0432\u0435\u0437\u0434\u0430|\u0646\u062C\u0645 \u0645\u0646\u0647\u0627\u0631|Estrella colapsada
+Sledge of Creation|\u041C\u043E\u043B\u043E\u0442 \u0442\u0432\u043E\u0440\u0435\u043D\u0438\u044F|\u0645\u0637\u0631\u0642\u0629 \u0627\u0644\u0628\u062F\u0627\u064A\u0627\u062A|Mazo de la creaci\xF3n
+Thousand Needles|\u0422\u044B\u0441\u044F\u0447\u0430 \u0438\u0433\u043B|\u0623\u0644\u0641 \u0625\u0628\u0631\u0629|Mil agujas
+Cambrian Explosion|\u041A\u0435\u043C\u0431\u0440\u0438\u0439\u0441\u043A\u0438\u0439 \u0432\u0437\u0440\u044B\u0432|\u0627\u0644\u0627\u0646\u0641\u062C\u0627\u0631 \u0627\u0644\u0643\u0627\u0645\u0628\u0631\u064A|Explosi\xF3n c\xE1mbrica
+Ammo Dimension|\u0418\u0437\u043C\u0435\u0440\u0435\u043D\u0438\u0435 \u043F\u0430\u0442\u0440\u043E\u043D\u043E\u0432|\u0628\u064F\u0639\u062F \u0627\u0644\u0630\u062E\u064A\u0631\u0629|Dimensi\xF3n de munici\xF3n
+Loaded Universe|\u0417\u0430\u0440\u044F\u0436\u0435\u043D\u043D\u0430\u044F \u0432\u0441\u0435\u043B\u0435\u043D\u043D\u0430\u044F|\u0643\u0648\u0646 \u0645\u062D\u0634\u0648|Universo cargado
+Certain Death|\u0411\u0435\u0437 \u043F\u0440\u043E\u043C\u0430\u0445\u0430|\u0628\u0644\u0627 \u0623\u064A \u062E\u0637\u0623|Sin fallo
+Terror of Helmets|\u0413\u0440\u043E\u0437\u0430 \u0433\u043E\u043B\u043E\u0432|\u0645\u064F\u0631\u0639\u0628 \u0627\u0644\u0631\u0624\u0648\u0633|Terror de cabezas
+Nosferatu's Heir|\u041D\u0430\u0441\u043B\u0435\u0434\u043D\u0438\u043A \u041D\u043E\u0441\u0444\u0435\u0440\u0430\u0442\u0443|\u0648\u0631\u064A\u062B \u0646\u0648\u0633\u0641\u064A\u0631\u0627\u062A\u0648|Heredero de Nosferatu
+Ghost Protocol|\u041F\u0440\u043E\u0442\u043E\u043A\u043E\u043B \xAB\u041F\u0440\u0438\u0437\u0440\u0430\u043A\xBB|\u0628\u0631\u0648\u062A\u0648\u0643\u0648\u0644 \u0627\u0644\u0634\u0628\u062D|Protocolo fantasma
+Ninth Planet|\u0414\u0435\u0432\u044F\u0442\u0430\u044F \u043F\u043B\u0430\u043D\u0435\u0442\u0430|\u0627\u0644\u0643\u0648\u0643\u0628 \u0627\u0644\u062A\u0627\u0633\u0639|Noveno planeta
+Fifth Horseman|\u041F\u044F\u0442\u044B\u0439 \u0432\u0441\u0430\u0434\u043D\u0438\u043A|\u0627\u0644\u0641\u0627\u0631\u0633 \u0627\u0644\u062E\u0627\u0645\u0633|Quinto jinete
+Snowball Avalanche|\u041B\u0430\u0432\u0438\u043D\u0430 \u0441\u043D\u0435\u0436\u043A\u043E\u0432|\u0627\u0646\u0647\u064A\u0627\u0631 \u0643\u0631\u0627\u062A \u0627\u0644\u062B\u0644\u062C|Alud de bolas de nieve
+Merciless|\u0411\u0435\u0437\u0436\u0430\u043B\u043E\u0441\u0442\u043D\u044B\u0439|\u0628\u0644\u0627 \u0647\u0648\u0627\u062F\u0629|Sin piedad
+Big Laser in the Sky|\u0411\u043E\u043B\u044C\u0448\u043E\u0439 \u043B\u0430\u0437\u0435\u0440 \u0432 \u043D\u0435\u0431\u0435|\u0644\u064A\u0632\u0631 \u0643\u0628\u064A\u0631 \u0641\u064A \u0627\u0644\u0633\u0645\u0627\u0621|Gran l\xE1ser en el cielo
+Black Friday|\u0427\u0451\u0440\u043D\u0430\u044F \u043F\u044F\u0442\u043D\u0438\u0446\u0430|\u064A\u0648\u0645 \u0627\u0644\u062A\u062E\u0641\u064A\u0636\u0627\u062A \u0627\u0644\u0643\u0628\u0631\u0649|Viernes negro
+Minefield Mogul|\u041C\u0438\u043D\u043D\u044B\u0439 \u043C\u0430\u0433\u043D\u0430\u0442|\u0642\u0637\u0628 \u0627\u0644\u0623\u0644\u063A\u0627\u0645|Magnate de las minas
+Legend of the Blade|\u041B\u0435\u0433\u0435\u043D\u0434\u0430 \u043A\u043B\u0438\u043D\u043A\u0430|\u0623\u0633\u0637\u0648\u0631\u0629 \u0627\u0644\u0646\u0635\u0644|Leyenda de la hoja
+Tsunami Edge|\u041B\u0435\u0437\u0432\u0438\u0435 \u0446\u0443\u043D\u0430\u043C\u0438|\u062D\u0627\u0641\u0629 \u0627\u0644\u062A\u0633\u0648\u0646\u0627\u0645\u064A|Filo tsunami
+Heartless|\u0411\u0435\u0441\u0441\u0435\u0440\u0434\u0435\u0447\u043D\u044B\u0439|\u0628\u0644\u0627 \u0642\u0644\u0628|Sin coraz\xF3n
+Midnight Duel|\u041F\u043E\u043B\u0443\u043D\u043E\u0447\u043D\u0430\u044F \u0434\u0443\u044D\u043B\u044C|\u0645\u0628\u0627\u0631\u0632\u0629 \u0645\u0646\u062A\u0635\u0641 \u0627\u0644\u0644\u064A\u0644|Duelo a medianoche
+Complete Arsenal|\u041F\u043E\u043B\u043D\u044B\u0439 \u0430\u0440\u0441\u0435\u043D\u0430\u043B|\u062A\u0631\u0633\u0627\u0646\u0629 \u0643\u0627\u0645\u0644\u0629|Arsenal completo
+Perfect Run|\u0418\u0434\u0435\u0430\u043B\u044C\u043D\u044B\u0439 \u0437\u0430\u0431\u0435\u0433|\u062C\u0648\u0644\u0629 \u0645\u062B\u0627\u0644\u064A\u0629|Partida perfecta
+Ricochet Singularity|\u0421\u0438\u043D\u0433\u0443\u043B\u044F\u0440\u043D\u043E\u0441\u0442\u044C \u0440\u0438\u043A\u043E\u0448\u0435\u0442\u0430|\u062A\u0641\u0631\u062F \u0627\u0644\u0627\u0631\u062A\u062F\u0627\u062F|Singularidad de rebote
+Heat Death|\u0423\u0433\u0430\u0441\u0430\u043D\u0438\u0435 \u0437\u0432\u0451\u0437\u0434|\u0627\u0646\u0637\u0641\u0627\u0621 \u0627\u0644\u0646\u062C\u0648\u0645|Muerte t\xE9rmica
+Entropy|\u042D\u043D\u0442\u0440\u043E\u043F\u0438\u044F|\u0625\u0646\u062A\u0631\u0648\u0628\u064A\u0627|Entrop\xEDa
+Beyond the Horizon|\u0417\u0430 \u0433\u043E\u0440\u0438\u0437\u043E\u043D\u0442\u043E\u043C|\u0645\u0627 \u0648\u0631\u0627\u0621 \u0627\u0644\u0623\u0641\u0642|M\xE1s all\xE1 del horizonte
+Fists of the Titan|\u041A\u0443\u043B\u0430\u043A\u0438 \u0442\u0438\u0442\u0430\u043D\u0430|\u0642\u0628\u0636\u062A\u0627 \u0627\u0644\u062A\u064A\u062A\u0627\u0646|Pu\xF1os del tit\xE1n
+The First Shot|\u041F\u0435\u0440\u0432\u044B\u0439 \u0432\u044B\u0441\u0442\u0440\u0435\u043B|\u0627\u0644\u0637\u0644\u0642\u0629 \u0627\u0644\u0623\u0648\u0644\u0649|El primer disparo
+Master of All Weapons|\u041C\u0430\u0441\u0442\u0435\u0440 \u043B\u044E\u0431\u043E\u0433\u043E \u043E\u0440\u0443\u0436\u0438\u044F|\u0633\u064A\u062F \u0643\u0644 \u0627\u0644\u0623\u0633\u0644\u062D\u0629|Maestro de todas las armas
+Eternal Magazine|\u0412\u0435\u0447\u043D\u044B\u0439 \u043C\u0430\u0433\u0430\u0437\u0438\u043D|\u0645\u062E\u0632\u0646 \u0623\u0628\u062F\u064A|Cargador eterno
+Endless Echo|\u0411\u0435\u0441\u043A\u043E\u043D\u0435\u0447\u043D\u043E\u0435 \u044D\u0445\u043E|\u0635\u062F\u0649 \u0644\u0627 \u064A\u0646\u062A\u0647\u064A|Eco infinito
+Warbringer|\u0412\u0435\u0441\u0442\u043D\u0438\u043A \u0431\u0438\u0442\u0432\u044B|\u0646\u0630\u064A\u0631 \u0627\u0644\u0645\u0639\u0631\u0643\u0629|Heraldo de batalla
+God Eater|\u041F\u043E\u0436\u0438\u0440\u0430\u0442\u0435\u043B\u044C \u043B\u0435\u0433\u0435\u043D\u0434|\u0645\u0644\u062A\u0647\u0645 \u0627\u0644\u0623\u0633\u0627\u0637\u064A\u0631|Devoraleyendas
+Soul Fortress|\u041A\u0440\u0435\u043F\u043E\u0441\u0442\u044C \u0434\u0443\u0448\u0438|\u062D\u0635\u0646 \u0627\u0644\u0631\u0648\u062D|Fortaleza del alma
+Heart of the Mountain|\u0421\u0435\u0440\u0434\u0446\u0435 \u0433\u043E\u0440\u044B|\u0642\u0644\u0628 \u0627\u0644\u062C\u0628\u0644|Coraz\xF3n de la monta\xF1a
+Invisible King|\u041D\u0435\u0432\u0438\u0434\u0438\u043C\u044B\u0439 \u043A\u043E\u0440\u043E\u043B\u044C|\u0627\u0644\u0645\u0644\u0643 \u0627\u0644\u062E\u0641\u064A|Rey invisible
+Seraph|\u0421\u0435\u0440\u0430\u0444\u0438\u043C|\u0627\u0644\u062C\u0646\u0627\u062D \u0627\u0644\u0645\u0636\u064A\u0621|Seraf\xEDn
+Trillion Volts|\u0422\u0440\u0438\u043B\u043B\u0438\u043E\u043D \u0432\u043E\u043B\u044C\u0442|\u062A\u0631\u064A\u0644\u064A\u0648\u0646 \u0641\u0648\u0644\u062A|Un bill\xF3n de voltios
+Weight of the World|\u0422\u044F\u0436\u0435\u0441\u0442\u044C \u043C\u0438\u0440\u0430|\u062B\u0642\u0644 \u0627\u0644\u0639\u0627\u0644\u0645|El peso del mundo
+Milky Way|\u041C\u043B\u0435\u0447\u043D\u044B\u0439 \u041F\u0443\u0442\u044C|\u062F\u0631\u0628 \u0627\u0644\u062A\u0628\u0627\u0646\u0629|V\xEDa L\xE1ctea
+Rain From Heaven|\u0414\u043E\u0436\u0434\u044C \u0441 \u043D\u0435\u0431\u0435\u0441|\u0645\u0637\u0631 \u0645\u0646 \u0627\u0644\u0633\u0645\u0627\u0621|Lluvia del cielo
+Total Collapse|\u041F\u043E\u043B\u043D\u044B\u0439 \u043A\u043E\u043B\u043B\u0430\u043F\u0441|\u0627\u0646\u0647\u064A\u0627\u0631 \u062A\u0627\u0645|Colapso total
+Big Crunch|\u0411\u043E\u043B\u044C\u0448\u043E\u0435 \u0441\u0436\u0430\u0442\u0438\u0435|\u0627\u0644\u0627\u0646\u0633\u062D\u0627\u0642 \u0627\u0644\u0639\u0638\u064A\u0645|Gran colapso
+Army of One|\u0410\u0440\u043C\u0438\u044F \u0438\u0437 \u043E\u0434\u043D\u043E\u0433\u043E|\u062C\u064A\u0634 \u0645\u0646 \u0634\u062E\u0635 \u0648\u0627\u062D\u062F|Ej\xE9rcito de uno
+Unbroken|\u041D\u0435\u0441\u043B\u043E\u043C\u043B\u0435\u043D\u043D\u044B\u0439|\u063A\u064A\u0631 \u0645\u0646\u0643\u0633\u0631|Inquebrantado
+Blade of Infinity|\u041A\u043B\u0438\u043D\u043E\u043A \u0431\u0435\u0441\u043A\u043E\u043D\u0435\u0447\u043D\u043E\u0441\u0442\u0438|\u0646\u0635\u0644 \u0627\u0644\u0644\u0627\u0646\u0647\u0627\u064A\u0629|Hoja del infinito
+Baseball Cap|\u0411\u0435\u0439\u0441\u0431\u043E\u043B\u043A\u0430|\u0642\u0628\u0639\u0629 \u0628\u064A\u0633\u0628\u0648\u0644|Gorra de b\xE9isbol
+Top Hat|\u0426\u0438\u043B\u0438\u043D\u0434\u0440|\u0642\u0628\u0639\u0629 \u0639\u0627\u0644\u064A\u0629|Sombrero de copa
+Beanie|\u0412\u044F\u0437\u0430\u043D\u0430\u044F \u0448\u0430\u043F\u043A\u0430|\u0642\u0628\u0639\u0629 \u0635\u0648\u0641\u064A\u0629|Gorro de lana
+Cowboy Hat|\u041A\u043E\u0432\u0431\u043E\u0439\u0441\u043A\u0430\u044F \u0448\u043B\u044F\u043F\u0430|\u0642\u0628\u0639\u0629 \u0631\u0627\u0639\u064A \u0627\u0644\u0628\u0642\u0631|Sombrero vaquero
+Party Hat|\u041F\u0440\u0430\u0437\u0434\u043D\u0438\u0447\u043D\u044B\u0439 \u043A\u043E\u043B\u043F\u0430\u043A|\u0642\u0628\u0639\u0629 \u0627\u0644\u062D\u0641\u0644\u0629|Gorro de fiesta
+Wizard Hat|\u0428\u043B\u044F\u043F\u0430 \u0432\u043E\u043B\u0448\u0435\u0431\u043D\u0438\u043A\u0430|\u0642\u0628\u0639\u0629 \u0627\u0644\u0633\u0627\u062D\u0631|Sombrero de mago
+Chef Hat|\u041F\u043E\u0432\u0430\u0440\u0441\u043A\u043E\u0439 \u043A\u043E\u043B\u043F\u0430\u043A|\u0642\u0628\u0639\u0629 \u0627\u0644\u0637\u0627\u0647\u064A|Gorro de chef
+Viking Helmet|\u0428\u043B\u0435\u043C \u0432\u0438\u043A\u0438\u043D\u0433\u0430|\u062E\u0648\u0630\u0629 \u0627\u0644\u0641\u0627\u064A\u0643\u0646\u063A|Casco vikingo
+Propeller Cap|\u041A\u0435\u043F\u043A\u0430 \u0441 \u043F\u0440\u043E\u043F\u0435\u043B\u043B\u0435\u0440\u043E\u043C|\u0642\u0628\u0639\u0629 \u0628\u0645\u0631\u0648\u062D\u0629|Gorra con h\xE9lice
+Bunny Ears|\u0417\u0430\u044F\u0447\u044C\u0438 \u0443\u0448\u0438|\u0623\u0630\u0646\u0627 \u0623\u0631\u0646\u0628|Orejas de conejo
+Pirate Hat|\u041F\u0438\u0440\u0430\u0442\u0441\u043A\u0430\u044F \u0448\u043B\u044F\u043F\u0430|\u0642\u0628\u0639\u0629 \u0627\u0644\u0642\u0631\u0635\u0627\u0646|Sombrero pirata
+Santa Hat|\u041D\u043E\u0432\u043E\u0433\u043E\u0434\u043D\u0438\u0439 \u043A\u043E\u043B\u043F\u0430\u043A|\u0642\u0628\u0639\u0629 \u0633\u0627\u0646\u062A\u0627|Gorro navide\xF1o
+Crown of Thorns|\u0422\u0435\u0440\u043D\u043E\u0432\u044B\u0439 \u0432\u0435\u043D\u0435\u0446|\u062A\u0627\u062C \u0627\u0644\u0623\u0634\u0648\u0627\u0643|Corona de espinas
+White Tee|\u0411\u0435\u043B\u0430\u044F \u0444\u0443\u0442\u0431\u043E\u043B\u043A\u0430|\u0642\u0645\u064A\u0635 \u0623\u0628\u064A\u0636|Camiseta blanca
+Hoodie|\u0425\u0443\u0434\u0438|\u0633\u062A\u0631\u0629 \u0628\u0642\u0644\u0646\u0633\u0648\u0629|Sudadera
+Tuxedo|\u0421\u043C\u043E\u043A\u0438\u043D\u0433|\u0628\u062F\u0644\u0629 \u0631\u0633\u0645\u064A\u0629|Esmoquin
+Hawaiian|\u0413\u0430\u0432\u0430\u0439\u0441\u043A\u0430\u044F \u0440\u0443\u0431\u0430\u0448\u043A\u0430|\u0642\u0645\u064A\u0635 \u0647\u0627\u0648\u0627\u064A|Camisa hawaiana
+Striped Shirt|\u041F\u043E\u043B\u043E\u0441\u0430\u0442\u0430\u044F \u0440\u0443\u0431\u0430\u0448\u043A\u0430|\u0642\u0645\u064A\u0635 \u0645\u062E\u0637\u0637|Camisa a rayas
+Hazard Vest|\u0421\u0438\u0433\u043D\u0430\u043B\u044C\u043D\u044B\u0439 \u0436\u0438\u043B\u0435\u0442|\u0633\u062A\u0631\u0629 \u0639\u0627\u0643\u0633\u0629|Chaleco reflectante
+Jersey #10|\u041C\u0430\u0439\u043A\u0430 \u211610|\u0642\u0645\u064A\u0635 \u0631\u0642\u0645 10|Camiseta n.\xBA 10
+Camo|\u041A\u0430\u043C\u0443\u0444\u043B\u044F\u0436|\u0642\u0645\u064A\u0635 \u0645\u0645\u0648\u0651\u0647|Camuflaje
+Lab Coat|\u041B\u0430\u0431\u043E\u0440\u0430\u0442\u043E\u0440\u043D\u044B\u0439 \u0445\u0430\u043B\u0430\u0442|\u0645\u0639\u0637\u0641 \u0645\u062E\u062A\u0628\u0631|Bata de laboratorio
+Gold Suit|\u0417\u043E\u043B\u043E\u0442\u043E\u0439 \u043A\u043E\u0441\u0442\u044E\u043C|\u0628\u062F\u0644\u0629 \u0630\u0647\u0628\u064A\u0629|Traje dorado
+Flannel|\u041A\u043B\u0435\u0442\u0447\u0430\u0442\u0430\u044F \u0440\u0443\u0431\u0430\u0448\u043A\u0430|\u0642\u0645\u064A\u0635 \u0643\u0627\u0631\u0648\u0647\u0627\u062A|Camisa de cuadros
+Space Suit|\u0421\u043A\u0430\u0444\u0430\u043D\u0434\u0440|\u0628\u062F\u0644\u0629 \u0641\u0636\u0627\u0621|Traje espacial
+Superhero|\u0421\u0443\u043F\u0435\u0440\u0433\u0435\u0440\u043E\u0439|\u0628\u0637\u0644 \u062E\u0627\u0631\u0642|Superh\xE9roe
+Sneakers|\u041A\u0435\u0434\u044B|\u062D\u0630\u0627\u0621 \u0631\u064A\u0627\u0636\u064A|Zapatillas
+Boots|\u0411\u043E\u0442\u0438\u043D\u043A\u0438|\u062C\u0632\u0645\u0629|Botas
+Flippers|\u041B\u0430\u0441\u0442\u044B|\u0632\u0639\u0627\u0646\u0641|Aletas
+Bunny Slippers|\u0422\u0430\u043F\u043E\u0447\u043A\u0438-\u0437\u0430\u0439\u0447\u0438\u043A\u0438|\u062E\u0641 \u0627\u0644\u0623\u0631\u0646\u0628|Zapatillas de conejito
+Gold Kicks|\u0417\u043E\u043B\u043E\u0442\u044B\u0435 \u043A\u0440\u043E\u0441\u0441\u043E\u0432\u043A\u0438|\u062D\u0630\u0627\u0621 \u0630\u0647\u0628\u064A|Zapatillas doradas
+Clown Shoes|\u041A\u043B\u043E\u0443\u043D\u0441\u043A\u0438\u0435 \u0431\u043E\u0442\u0438\u043D\u043A\u0438|\u062D\u0630\u0627\u0621 \u0627\u0644\u0645\u0647\u0631\u062C|Zapatos de payaso
+Cowboy Boots|\u041A\u043E\u0432\u0431\u043E\u0439\u0441\u043A\u0438\u0435 \u0441\u0430\u043F\u043E\u0433\u0438|\u062C\u0632\u0645\u0629 \u0631\u0627\u0639\u064A \u0627\u0644\u0628\u0642\u0631|Botas vaqueras
+High-Tops|\u0412\u044B\u0441\u043E\u043A\u0438\u0435 \u043A\u0435\u0434\u044B|\u062D\u0630\u0627\u0621 \u0628\u0633\u0627\u0642 \u0639\u0627\u0644\u064A\u0629|Zapatillas altas
+Neon Runners|\u041D\u0435\u043E\u043D\u043E\u0432\u044B\u0435 \u043A\u0440\u043E\u0441\u0441\u043E\u0432\u043A\u0438|\u062D\u0630\u0627\u0621 \u0646\u064A\u0648\u0646|Zapatillas de ne\xF3n
+Boxing Gloves|\u0411\u043E\u043A\u0441\u0451\u0440\u0441\u043A\u0438\u0435 \u043F\u0435\u0440\u0447\u0430\u0442\u043A\u0438|\u0642\u0641\u0627\u0632\u0627\u062A \u0645\u0644\u0627\u0643\u0645\u0629|Guantes de boxeo
+Work Gloves|\u0420\u0430\u0431\u043E\u0447\u0438\u0435 \u043F\u0435\u0440\u0447\u0430\u0442\u043A\u0438|\u0642\u0641\u0627\u0632\u0627\u062A \u0639\u0645\u0644|Guantes de trabajo
+Rubber Gloves|\u0420\u0435\u0437\u0438\u043D\u043E\u0432\u044B\u0435 \u043F\u0435\u0440\u0447\u0430\u0442\u043A\u0438|\u0642\u0641\u0627\u0632\u0627\u062A \u0645\u0637\u0627\u0637\u064A\u0629|Guantes de goma
+Cartoon Gloves|\u041C\u0443\u043B\u044C\u0442\u044F\u0448\u043D\u044B\u0435 \u043F\u0435\u0440\u0447\u0430\u0442\u043A\u0438|\u0642\u0641\u0627\u0632\u0627\u062A \u0643\u0631\u062A\u0648\u0646\u064A\u0629|Guantes de dibujos
+Gold Gauntlets|\u0417\u043E\u043B\u043E\u0442\u044B\u0435 \u0440\u0443\u043A\u0430\u0432\u0438\u0446\u044B|\u0642\u0641\u0627\u0632\u0627\u062A \u0630\u0647\u0628\u064A\u0629|Guanteletes dorados
+Spiked Gloves|\u041F\u0435\u0440\u0447\u0430\u0442\u043A\u0438 \u0441 \u0448\u0438\u043F\u0430\u043C\u0438|\u0642\u0641\u0627\u0632\u0627\u062A \u0634\u0627\u0626\u0643\u0629|Guantes con pinchos
+Winter Mittens|\u0417\u0438\u043C\u043D\u0438\u0435 \u0432\u0430\u0440\u0435\u0436\u043A\u0438|\u0642\u0641\u0627\u0632\u0627\u062A \u0634\u062A\u0648\u064A\u0629|Manoplas de invierno
+Robot Hands|\u0420\u0443\u043A\u0438 \u0440\u043E\u0431\u043E\u0442\u0430|\u064A\u062F\u0627 \u0631\u0648\u0628\u0648\u062A|Manos de robot
+Lava Gloves|\u041B\u0430\u0432\u043E\u0432\u044B\u0435 \u043F\u0435\u0440\u0447\u0430\u0442\u043A\u0438|\u0642\u0641\u0627\u0632\u0627\u062A \u0627\u0644\u062D\u0645\u0645|Guantes de lava
+Slime Gloves|\u041F\u0435\u0440\u0447\u0430\u0442\u043A\u0438 \u0438\u0437 \u0441\u043B\u0438\u0437\u0438|\u0642\u0641\u0627\u0632\u0627\u062A \u0633\u0644\u0627\u064A\u0645|Guantes de slime
+Sunglasses|\u0421\u043E\u043B\u043D\u0435\u0447\u043D\u044B\u0435 \u043E\u0447\u043A\u0438|\u0646\u0638\u0627\u0631\u0629 \u0634\u0645\u0633\u064A\u0629|Gafas de sol
+Mustache|\u0423\u0441\u044B|\u0634\u0627\u0631\u0628|Bigote
+Scarf|\u0428\u0430\u0440\u0444|\u0648\u0634\u0627\u062D|Bufanda
+Headphones|\u041D\u0430\u0443\u0448\u043D\u0438\u043A\u0438|\u0633\u0645\u0627\u0639\u0627\u062A|Auriculares
+Bow Tie|\u0411\u0430\u0431\u043E\u0447\u043A\u0430|\u0631\u0628\u0637\u0629 \u0641\u0631\u0627\u0634\u0629|Pajarita
+Gold Chain|\u0417\u043E\u043B\u043E\u0442\u0430\u044F \u0446\u0435\u043F\u044C|\u0633\u0644\u0633\u0644\u0629 \u0630\u0647\u0628\u064A\u0629|Cadena de oro
+Clown Nose|\u041A\u043B\u043E\u0443\u043D\u0441\u043A\u0438\u0439 \u043D\u043E\u0441|\u0623\u0646\u0641 \u0627\u0644\u0645\u0647\u0631\u062C|Nariz de payaso
+Eye Patch|\u041F\u043E\u0432\u044F\u0437\u043A\u0430 \u043D\u0430 \u0433\u043B\u0430\u0437|\u0639\u0635\u0627\u0628\u0629 \u0639\u064A\u0646|Parche en el ojo
+Bandana Mask|\u041C\u0430\u0441\u043A\u0430-\u0431\u0430\u043D\u0434\u0430\u043D\u0430|\u0642\u0646\u0627\u0639 \u0628\u0627\u0646\u062F\u0627\u0646\u0627|Pa\xF1uelo m\xE1scara
+Balloon|\u0412\u043E\u0437\u0434\u0443\u0448\u043D\u044B\u0439 \u0448\u0430\u0440\u0438\u043A|\u0628\u0627\u0644\u0648\u0646|Globo
+Monocle|\u041C\u043E\u043D\u043E\u043A\u043B\u044C|\u0646\u0638\u0627\u0631\u0629 \u0628\u0639\u062F\u0633\u0629 \u0648\u0627\u062D\u062F\u0629|Mon\xF3culo
+Flower|\u0426\u0432\u0435\u0442\u043E\u043A|\u0632\u0647\u0631\u0629|Flor
+Backpack Antenna|\u0410\u043D\u0442\u0435\u043D\u043D\u0430 \u043D\u0430 \u0440\u044E\u043A\u0437\u0430\u043A\u0435|\u0647\u0648\u0627\u0626\u064A \u0627\u0644\u062D\u0642\u064A\u0628\u0629|Antena de mochila
+Hats|\u0428\u043B\u044F\u043F\u044B|\u0627\u0644\u0642\u0628\u0639\u0627\u062A|Sombreros
+Shirts|\u041E\u0434\u0435\u0436\u0434\u0430|\u0627\u0644\u0645\u0644\u0627\u0628\u0633|Ropa
+Shoes|\u041E\u0431\u0443\u0432\u044C|\u0627\u0644\u0623\u062D\u0630\u064A\u0629|Calzado
+Gloves|\u041F\u0435\u0440\u0447\u0430\u0442\u043A\u0438|\u0627\u0644\u0642\u0641\u0627\u0632\u0627\u062A|Guantes
+Accessories|\u0410\u043A\u0441\u0435\u0441\u0441\u0443\u0430\u0440\u044B|\u0627\u0644\u0625\u0643\u0633\u0633\u0648\u0627\u0631\u0627\u062A|Accesorios
+Wave|\u041F\u043E\u043C\u0430\u0445\u0430\u0442\u044C|\u062A\u0644\u0648\u064A\u062D|Saludar
+Salute|\u041E\u0442\u0434\u0430\u0442\u044C \u0447\u0435\u0441\u0442\u044C|\u062A\u062D\u064A\u0629|Saludo militar
+Point|\u0423\u043A\u0430\u0437\u0430\u0442\u044C|\u0625\u0634\u0627\u0631\u0629|Se\xF1alar
+Clap|\u0425\u043B\u043E\u043F\u0430\u0442\u044C|\u062A\u0635\u0641\u064A\u0642|Aplaudir
+Cheer|\u0423\u0440\u0430!|\u062A\u0634\u062C\u064A\u0639|Celebrar
+Shrug|\u041F\u043E\u0436\u0430\u0442\u044C \u043F\u043B\u0435\u0447\u0430\u043C\u0438|\u0647\u0632 \u0627\u0644\u0643\u062A\u0641\u064A\u0646|Encogerse
+Facepalm|\u0420\u0443\u043A\u0430-\u043B\u0438\u0446\u043E|\u0643\u0641 \u0639\u0644\u0649 \u0627\u0644\u0648\u062C\u0647|Facepalm
+Laugh|\u0421\u043C\u0435\u0445|\u0636\u062D\u0643|Re\xEDr
+Disco|\u0414\u0438\u0441\u043A\u043E|\u062F\u064A\u0633\u0643\u0648|Disco
+Robot|\u0420\u043E\u0431\u043E\u0442|\u0631\u0648\u0628\u0648\u062A|Robot
+Chicken|\u0426\u044B\u043F\u043B\u0451\u043D\u043E\u043A|\u062F\u062C\u0627\u062C\u0629|Pollito
+Twirl|\u041A\u0440\u0443\u0436\u0438\u0442\u044C\u0441\u044F|\u062F\u0648\u0631\u0627\u0646|Girar
+Cleaver|\u0422\u0435\u0441\u0430\u043A|\u0633\u0627\u0637\u0648\u0631|Cuchilla
+Chainsaw|\u0411\u0435\u043D\u0437\u043E\u043F\u0438\u043B\u0430|\u0645\u0646\u0634\u0627\u0631 \u0622\u0644\u064A|Motosierra
+Rifle|\u0412\u0438\u043D\u0442\u043E\u0432\u043A\u0430|\u0628\u0646\u062F\u0642\u064A\u0629|Rifle
+Pump Shotgun|\u041F\u043E\u043C\u043F\u043E\u0432\u044B\u0439 \u0434\u0440\u043E\u0431\u043E\u0432\u0438\u043A|\u062E\u0631\u0637\u0648\u0634 \u0628\u0645\u0636\u062E\u0629|Escopeta de corredera
+Hunting Rifle|\u041E\u0445\u043E\u0442\u043D\u0438\u0447\u044C\u044F \u0432\u0438\u043D\u0442\u043E\u0432\u043A\u0430|\u0628\u0646\u062F\u0642\u064A\u0629 \u0635\u064A\u062F|Rifle de caza
+`;
+  var NAMES = new Map(LIST.trim().split("\n").map((l) => {
+    const [en, ru, ar, es] = l.split("|");
+    return [en, { en, ru, ar, es }];
+  }));
+
+  // js/i18n.js
+  var Lang = window.Lang;
+  var LOCALE = { en: "en-US", ru: "ru-RU", ar: "ar-u-nu-latn", es: "es-ES" };
+  var FORMS = { en: ["one", "other"], ru: ["one", "few", "many"], ar: ["one", "two", "few", "many", "other"], es: ["one", "other"] };
+  var tools = {};
+  for (const l of LANGS) {
+    const L = LOCALE[l];
+    tools[l] = {
+      plural: new Intl.PluralRules(L),
+      num: new Intl.NumberFormat(L, { maximumFractionDigits: 1 }),
+      signed: new Intl.NumberFormat(L, { maximumFractionDigits: 1, signDisplay: "always" }),
+      pct: new Intl.NumberFormat(L, { style: "percent", maximumFractionDigits: 1 }),
+      signedPct: new Intl.NumberFormat(L, { style: "percent", maximumFractionDigits: 1, signDisplay: "always" })
+    };
+  }
+  var num = (v) => tools[Lang.code].num.format(v);
+  var tight = (s) => Lang.code === "ru" ? s.replace(/\s(?=%)/, "") : s;
+  var pct = (v) => tight(tools[Lang.code].pct.format(Math.abs(v)));
+  var signedPct = (v) => tight(tools[Lang.code].signedPct.format(v));
+  var signed = (v) => tools[Lang.code].signed.format(v);
+  var upper = (s) => s.toLocaleUpperCase(LOCALE[Lang.code]);
+  var isRTL = (s) => /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/.test(s);
+  var esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  var LRI = "\u2066";
+  var FSI = "\u2068";
+  var PDI = "\u2069";
+  function isolate(v) {
+    if (typeof v === "number") {
+      v = num(v);
+      return Lang.code === "ar" ? LRI + v + PDI : v;
+    }
+    v = String(v);
+    if (Lang.code === "ar") return (/^[+\-−×]?[\d.,\s%]+$/.test(v) || /^[\u200e\u200f\u061c+\-−\d.,\s%٪]+$/.test(v) ? LRI : FSI) + v + PDI;
+    return isRTL(v) ? FSI + v + PDI : v;
+  }
+  function form(forms, n) {
+    const l = Lang.code, list = forms.split("/");
+    let i = FORMS[l].indexOf(tools[l].plural.select(n));
+    if (i < 0) i = list.length - 1;
+    if (l === "ru" && !Number.isInteger(n)) i = 1;
+    return list[i].replace("#", num(n));
+  }
+  function fill(key, params, value, text = (s) => s) {
+    const s = DICT[Lang.code][key];
+    if (s === void 0) throw new Error("no text for " + key);
+    let out = "", at = 0;
+    for (const m of s.matchAll(/([+×]?)\{(\w+)(?::([^}]*))?\}/g)) {
+      out += text(s.slice(at, m.index));
+      at = m.index + m[0].length;
+      const v = params[m[2]];
+      if (m[3] !== void 0) out += text(m[1] + form(m[3], v));
+      else {
+        const p = value(v);
+        out += Lang.code === "ar" && m[1] && p[0] === LRI ? LRI + m[1] + p.slice(1) : m[1] + p;
+      }
+    }
+    return out + text(s.slice(at));
+  }
+  var t = (key, params = {}) => fill(key, params, isolate);
+  var th = (key, params = {}) => fill(key, params, (v) => v && v.html !== void 0 ? v.html : esc(isolate(v)), esc);
+  var keyCaps = (s) => esc(s).replace(/\[([^\]]+)\]/g, "<kbd>$1</kbd>");
+  var tn = (name) => {
+    const n = NAMES.get(name);
+    return n ? n[Lang.code] : name;
+  };
+  var joinList = (list) => list.join(Lang.code === "ar" ? "\u060C " : ", ");
+  var P = (op, v) => ({ p: op === "*" ? signedPct(v - 1) : signedPct(v) });
+  var mul = (key) => (op, v) => [key, P(op, v)];
+  var add = (key) => (op, v) => [key, { p: op === "*" ? signedPct(v - 1) : signed(v) }];
+  var val = (key) => (op, v) => [key, { v }];
+  var cnt = (key) => (op, v) => [key, { n: v }];
+  var amt = (key) => (op, v) => [key, { a: pct(v) }];
+  var off = (key) => (op, v) => [key, { a: pct(1 - v) }];
+  var flag = (key) => () => [key, {}];
+  var two = (less, more) => (op, v) => [v < 1 ? less : more, { a: pct(1 - v) }];
+  var level = (key, steps) => (op, v) => {
+    let i = 1;
+    steps.forEach((s, k) => {
+      if (v >= s) i = k + 2;
+    });
+    return [key + "." + i, {}];
+  };
+  var RULES = {
+    spread: (op, v) => op === "*" ? ["st.spread", P(op, v)] : ["st.spread.add", {}],
+    pellets: cnt,
+    mag: add,
+    reload: two("st.reload.fast", "st.reload.slow"),
+    kb: (op, v) => v < 0 ? ["st.kb.pull", {}] : ["st.kb", P(op, v)],
+    bounce: cnt,
+    pierce: cnt,
+    homing: level("st.homing", [1.2, 2, 3.5, 6]),
+    explode: level("st.explode", [2, 3, 5, 8]),
+    split: cnt,
+    cluster: cnt,
+    chain: cnt,
+    burn: val,
+    freeze: amt,
+    lifesteal: amt,
+    bgrav: (op, v) => [v > 0 ? "st.bgrav.down" : "st.bgrav.up", {}],
+    wave: flag,
+    accel: flag,
+    grow: flag,
+    boomerang: flag,
+    hole: level("st.hole", [0.7, 1.2]),
+    recoil: flag,
+    sticky: flag,
+    nova: (op, v) => ["st.nova", { n: 12 * v }],
+    killHeal: val,
+    deathBomb: flag,
+    jumps: cnt,
+    maxHp: add,
+    regen: val,
+    stam: add,
+    sprintCost: two("st.sprintCost.less", "st.sprintCost.more"),
+    grav: two("st.grav.low", "st.grav.high"),
+    dash: (op, v) => [v === 1 ? "st.dash" : "st.dash.fast", {}],
+    throwN: cnt,
+    throwCd: off,
+    armor: (op, v) => [v < 0 ? "st.armor.more" : "st.armor.less", { a: pct(v) }],
+    thorns: amt,
+    reflect: amt,
+    scale: two("st.scale.small", "st.scale.big"),
+    orbit: cnt,
+    luck: amt,
+    rainbow: flag,
+    confetti: flag,
+    ghost: flag,
+    back: cnt,
+    fan: flag,
+    glide: flag,
+    slam: (op, v) => [v > 1 ? "st.slam.strong" : "st.slam", {}],
+    stamOnHit: val,
+    hpOnHit: val,
+    reloadNova: cnt,
+    mine: cnt,
+    shield: val,
+    dodge: amt,
+    adrenaline: amt,
+    stomp: val,
+    jumpBoom: val,
+    dashHit: val,
+    coldAura: amt,
+    fireTrail: val,
+    execute: amt,
+    thunder: val,
+    cloak: (op, v) => [v >= 1 ? "st.cloak.fast" : "st.cloak", {}],
+    killReload: flag,
+    killHole: flag,
+    strike: val,
+    extraLife: cnt,
+    expireBoom: flag,
+    knife: val,
+    knifeKb: (op, v) => v < 0 ? ["st.knifeKb.pull", {}] : ["st.knifeKb", P(op, v)],
+    knifeCd: two("st.knifeCd.fast", "st.knifeCd.slow"),
+    knifeSwap: off,
+    knifeWave: cnt,
+    wavePierce: flag,
+    knifeLeech: amt,
+    knifeArmor: amt,
+    shotgun: val,
+    sgReload: two("st.sgReload.fast", "st.sgReload.slow"),
+    sgMag: add,
+    sgPellets: cnt,
+    sgSpread: two("st.sgSpread.tight", "st.sgSpread.wide"),
+    sgArmor: amt,
+    sgLeech: amt,
+    sniper: val,
+    snReload: off,
+    snMag: cnt,
+    snPierce: cnt,
+    snLeech: amt,
+    snSteady: off,
+    hpDmg: amt,
+    killShield: val,
+    echo: amt,
+    refund: amt,
+    kbRes: (op, v) => [v < 0 ? "st.kbRes.more" : "st.kbRes.less", { a: pct(v) }],
+    calmFast: val
+  };
+  function statText(k, op, v) {
+    let r = RULES[k] || mul;
+    if (r === cnt || r === val || r === amt || r === off || r === flag || r === add || r === mul) r = r("st." + k);
+    const [key, params] = r(op, v);
+    return t(key, params);
+  }
+  var noteKey = (name) => "note." + name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  function upText(u) {
+    if (Lang.code === "en" && u.desc) return u.desc;
+    const s = joinList(u.mods.map(([k, op, v]) => statText(k, op, v)));
+    const note = noteKey(u.name);
+    return upper(s[0]) + s.slice(1) + (note in DICT.en ? ". " + t(note) : "");
+  }
+  function applyDom(root = document) {
+    for (const el of root.querySelectorAll("[data-iu-i18n]")) {
+      if (el.tagName === "CANVAS" || el.dataset.i18nOwn !== void 0) continue;
+      const s = t(el.dataset.iuI18n);
+      if (el.dataset.caps !== void 0) el.innerHTML = keyCaps(s);
+      else el.textContent = s;
+    }
+    for (const el of root.querySelectorAll("[data-i18n-ph]")) el.placeholder = t(el.dataset.i18nPh);
+    document.title = t("page.title");
+  }
+  var font = (px, big = true) => Lang.code === "ar" ? `${big ? 800 : 600} ${px}px Rubik, Arial, sans-serif` : big ? `${px}px "Russo One", Rubik, Arial, sans-serif` : `600 ${px}px Rubik, Arial, sans-serif`;
+  function setDir(g, text) {
+    g.direction = isRTL(text) ? "rtl" : "ltr";
+  }
+  function fitFont(g, text, px, maxW, big = true) {
+    do {
+      g.font = font(px, big);
+    } while (g.measureText(text).width > maxW && (px -= 2) > 10);
+  }
+  function loadFonts() {
+    if (!document.fonts || !document.fonts.load) return Promise.resolve();
+    const s = { en: "Aa", ru: "Aa \u0416\u0436", ar: "Aa \u0633\u0644\u0627\u0645", es: "Aa \xF1\xA1" }[Lang.code];
+    return Promise.race([
+      Promise.all(['400 40px "Russo One"', "600 40px Rubik", "800 40px Rubik"].map((f) => document.fonts.load(f, s))).catch(() => {
+      }),
+      new Promise((r) => setTimeout(r, 4e3))
+    ]);
+  }
+  var onLang = (fn) => Lang.on(fn);
+
   // js/world.js
   function mulberry32(a2) {
     return function() {
       a2 |= 0;
       a2 = a2 + 1831565813 | 0;
-      let t = Math.imul(a2 ^ a2 >>> 15, 1 | a2);
-      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
-      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+      let t2 = Math.imul(a2 ^ a2 >>> 15, 1 | a2);
+      t2 = t2 + Math.imul(t2 ^ t2 >>> 7, 61 | t2) ^ t2;
+      return ((t2 ^ t2 >>> 14) >>> 0) / 4294967296;
     };
   }
   function makeCanvas(w, h) {
@@ -22665,11 +25728,11 @@
     return c;
   }
   function tex(c, srgb = true) {
-    const t = new CanvasTexture(c);
-    if (srgb) t.colorSpace = SRGBColorSpace;
-    t.wrapS = t.wrapT = RepeatWrapping;
-    t.anisotropy = 8;
-    return t;
+    const t2 = new CanvasTexture(c);
+    if (srgb) t2.colorSpace = SRGBColorSpace;
+    t2.wrapS = t2.wrapT = RepeatWrapping;
+    t2.anisotropy = 8;
+    return t2;
   }
   var STYLES = [
     { base: "#8a95a6", slab: "#59616e", glassA: "#b4d6f5", glassB: "#2f5b8f", lit: 0.12, lights: ["#ffe7b0", "#fff4d6"], pad: 5, padTop: 6 },
@@ -22679,7 +25742,7 @@
   ];
   function makeNoise(seed, n) {
     const r = mulberry32(seed), grid = new Float32Array(n * n).map(() => r());
-    const sm = (t) => t * t * (3 - 2 * t);
+    const sm = (t2) => t2 * t2 * (3 - 2 * t2);
     return (u, v) => {
       const gx = u * n, gy = v * n, x0 = Math.floor(gx), y0 = Math.floor(gy), tx = sm(gx - x0), ty = sm(gy - y0);
       const at = (i, j) => grid[(i % n + n) % n + (j % n + n) % n * n];
@@ -22687,12 +25750,12 @@
       return a2 + (b - a2) * tx + (c + (d - c) * tx - a2 - (b - a2) * tx) * ty;
     };
   }
-  function normalTex(h, S3, strength) {
-    const c = makeCanvas(S3, S3), g = c.getContext("2d"), img = g.createImageData(S3, S3), d = img.data;
-    for (let y = 0; y < S3; y++) {
-      const yu = (y - 1 + S3) % S3 * S3, yd = (y + 1) % S3 * S3, yc = y * S3;
-      for (let x = 0; x < S3; x++) {
-        const xl = (x - 1 + S3) % S3, xr = (x + 1) % S3;
+  function normalTex(h, S2, strength) {
+    const c = makeCanvas(S2, S2), g = c.getContext("2d"), img = g.createImageData(S2, S2), d = img.data;
+    for (let y = 0; y < S2; y++) {
+      const yu = (y - 1 + S2) % S2 * S2, yd = (y + 1) % S2 * S2, yc = y * S2;
+      for (let x = 0; x < S2; x++) {
+        const xl = (x - 1 + S2) % S2, xr = (x + 1) % S2;
         const dx = (h[yc + xr] - h[yc + xl]) * strength, dy = (h[yd + x] - h[yu + x]) * strength;
         const l = 1 / Math.sqrt(dx * dx + dy * dy + 1), i = (yc + x) * 4;
         d[i] = (-dx * l * 0.5 + 0.5) * 255;
@@ -22704,43 +25767,43 @@
     g.putImageData(img, 0, 0);
     return tex(c, false);
   }
-  function hRect(h, S3, x, y, w, hh, v) {
-    const x0 = Math.max(0, Math.round(x)), y0 = Math.max(0, Math.round(y)), x1 = Math.min(S3, Math.round(x + w)), y1 = Math.min(S3, Math.round(y + hh));
-    for (let j = y0; j < y1; j++) h.fill(v, j * S3 + x0, j * S3 + x1);
+  function hRect(h, S2, x, y, w, hh, v) {
+    const x0 = Math.max(0, Math.round(x)), y0 = Math.max(0, Math.round(y)), x1 = Math.min(S2, Math.round(x + w)), y1 = Math.min(S2, Math.round(y + hh));
+    for (let j = y0; j < y1; j++) h.fill(v, j * S2 + x0, j * S2 + x1);
   }
-  function facadeTextures(seed, st, S3 = 1024) {
+  function facadeTextures(seed, st, S2 = 1024) {
     const r = mulberry32(seed);
-    const C = 16, cell = S3 / C, k = S3 / 512;
+    const C = 16, cell = S2 / C, k = S2 / 512;
     const pad = st.pad * k, padTop = st.padTop * k, bot = 6 * k, fr = 1.5 * k;
-    const mc4 = makeCanvas(S3, S3), ec = makeCanvas(S3, S3), oc = makeCanvas(S3, S3);
+    const mc4 = makeCanvas(S2, S2), ec = makeCanvas(S2, S2), oc = makeCanvas(S2, S2);
     const g = mc4.getContext("2d"), e = ec.getContext("2d"), o = oc.getContext("2d");
-    const h = new Float32Array(S3 * S3).fill(0.6);
+    const h = new Float32Array(S2 * S2).fill(0.6);
     o.fillStyle = "rgb(255,215,15)";
-    o.fillRect(0, 0, S3, S3);
+    o.fillRect(0, 0, S2, S2);
     g.fillStyle = st.base;
-    g.fillRect(0, 0, S3, S3);
+    g.fillRect(0, 0, S2, S2);
     const nz = makeNoise(seed * 7 + 1, 16), nf = makeNoise(seed * 7 + 2, 128);
     {
-      const img = g.getImageData(0, 0, S3, S3), d = img.data;
-      for (let y = 0; y < S3; y++) for (let x = 0; x < S3; x++) {
-        const u = x / S3, v = y / S3, n = nz(u, v) * 0.7 + nf(u, v) * 0.3, f = 0.86 + n * 0.24 + (Math.random() - 0.5) * 0.05;
-        const i = (y * S3 + x) * 4;
+      const img = g.getImageData(0, 0, S2, S2), d = img.data;
+      for (let y = 0; y < S2; y++) for (let x = 0; x < S2; x++) {
+        const u = x / S2, v = y / S2, n = nz(u, v) * 0.7 + nf(u, v) * 0.3, f = 0.86 + n * 0.24 + (Math.random() - 0.5) * 0.05;
+        const i = (y * S2 + x) * 4;
         d[i] *= f;
         d[i + 1] *= f;
         d[i + 2] *= f;
-        h[y * S3 + x] = 0.58 + nf(u, v) * 0.04;
+        h[y * S2 + x] = 0.58 + nf(u, v) * 0.04;
       }
       g.putImageData(img, 0, 0);
     }
     e.fillStyle = "#000";
-    e.fillRect(0, 0, S3, S3);
+    e.fillRect(0, 0, S2, S2);
     for (let y = 0; y < C; y++) {
       const rowLit = r() < 0.15 ? 0.85 : st.lit;
       for (let x = 0; x < C; x++) {
         const wx = x * cell + pad, wy = y * cell + padTop, ww = cell - pad * 2, wh = cell - padTop - bot;
         g.fillStyle = st.slab;
         g.fillRect(wx - fr, wy - fr, ww + fr * 2, wh + fr * 2);
-        hRect(h, S3, wx - fr, wy - fr, ww + fr * 2, wh + fr * 2, 0.75);
+        hRect(h, S2, wx - fr, wy - fr, ww + fr * 2, wh + fr * 2, 0.75);
         const see = r() < 0.32;
         if (see) {
           g.fillStyle = "#20252b";
@@ -22777,7 +25840,7 @@
         {
           const ax = (r() - 0.5) * 4e-3, ay = (r() - 0.5) * 4e-3;
           const x0 = Math.round(wx), y0 = Math.round(wy), x1 = Math.round(wx + ww), y1 = Math.round(wy + wh);
-          for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) h[j * S3 + i] = 0.15 + (i - x0) * ax + (j - y0) * ay;
+          for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) h[j * S2 + i] = 0.15 + (i - x0) * ax + (j - y0) * ay;
         }
         {
           const gg = g.createLinearGradient(0, wy + wh * 0.7, 0, wy + wh);
@@ -22788,8 +25851,8 @@
         }
         g.fillStyle = st.slab;
         g.fillRect(wx + ww / 2 - k, wy, 2 * k, wh);
-        hRect(h, S3, wx + ww / 2 - k, wy, 2 * k, wh, 0.7);
-        hRect(h, S3, wx - fr * 2, wy + wh + fr, ww + fr * 4, 2 * k, 0.85);
+        hRect(h, S2, wx + ww / 2 - k, wy, 2 * k, wh, 0.7);
+        hRect(h, S2, wx - fr * 2, wy + wh + fr, ww + fr * 4, 2 * k, 0.85);
         g.fillStyle = "rgba(255,255,255,0.12)";
         g.fillRect(wx - fr * 2, wy + wh + fr, ww + fr * 4, k);
         o.fillStyle = see ? `rgb(255,${8 + r() * 14 | 0},${70 + r() * 40 | 0})` : `rgb(255,${6 + r() * 26 | 0},${185 + r() * 50 | 0})`;
@@ -22836,38 +25899,38 @@
         }
       }
       g.fillStyle = st.slab;
-      g.fillRect(0, y * cell + cell - 5 * k, S3, 5 * k);
+      g.fillRect(0, y * cell + cell - 5 * k, S2, 5 * k);
       g.fillStyle = "rgba(255,255,255,0.1)";
-      g.fillRect(0, y * cell + cell - 5 * k, S3, k);
-      hRect(h, S3, 0, y * cell + cell - 5 * k, S3, 5 * k, 0.9);
+      g.fillRect(0, y * cell + cell - 5 * k, S2, k);
+      hRect(h, S2, 0, y * cell + cell - 5 * k, S2, 5 * k, 0.9);
     }
     g.fillStyle = st.slab;
     for (let x = 0; x < C; x += 4) {
-      g.fillRect(x * cell, 0, 3 * k, S3);
-      hRect(h, S3, x * cell, 0, 3 * k, S3, 0.95);
+      g.fillRect(x * cell, 0, 3 * k, S2);
+      hRect(h, S2, x * cell, 0, 3 * k, S2, 0.95);
     }
-    return { map: tex(mc4), emissive: tex(ec), orm: tex(oc, false), normal: normalTex(h, S3, S3 / 64) };
+    return { map: tex(mc4), emissive: tex(ec), orm: tex(oc, false), normal: normalTex(h, S2, S2 / 64) };
   }
-  function roofTexture(S3 = 1024) {
-    const c = makeCanvas(S3, S3), g = c.getContext("2d"), img = g.createImageData(S3, S3), d = img.data;
-    const h = new Float32Array(S3 * S3);
+  function roofTexture(S2 = 1024) {
+    const c = makeCanvas(S2, S2), g = c.getContext("2d"), img = g.createImageData(S2, S2), d = img.data;
+    const h = new Float32Array(S2 * S2);
     const n1 = makeNoise(77, 6), n2 = makeNoise(78, 48), n3 = makeNoise(79, 256);
-    for (let y = 0; y < S3; y++) for (let x = 0; x < S3; x++) {
-      const u = x / S3, v = y / S3;
+    for (let y = 0; y < S2; y++) for (let x = 0; x < S2; x++) {
+      const u = x / S2, v = y / S2;
       const big = n1(u, v), mid = n2(u, v), fine = n3(u, v), grit = Math.random();
       const stone = grit > 0.86 ? (grit - 0.86) * 4 : 0;
-      let val = 92 + (big - 0.5) * 34 + (mid - 0.5) * 22 + (fine - 0.5) * 26 + stone * 60 - (grit < 0.08 ? 18 : 0);
-      const i = (y * S3 + x) * 4;
-      d[i] = val * 0.98;
-      d[i + 1] = val * 0.98;
-      d[i + 2] = val * 1.04;
+      let val2 = 92 + (big - 0.5) * 34 + (mid - 0.5) * 22 + (fine - 0.5) * 26 + stone * 60 - (grit < 0.08 ? 18 : 0);
+      const i = (y * S2 + x) * 4;
+      d[i] = val2 * 0.98;
+      d[i + 1] = val2 * 0.98;
+      d[i + 2] = val2 * 1.04;
       d[i + 3] = 255;
-      h[y * S3 + x] = fine * 0.5 + mid * 0.3 + stone * 0.6;
+      h[y * S2 + x] = fine * 0.5 + mid * 0.3 + stone * 0.6;
     }
     g.putImageData(img, 0, 0);
     const r = mulberry32(77);
     for (let i = 0; i < 10; i++) {
-      const x = r() * S3, y = r() * S3, rad = S3 * (0.04 + r() * 0.14);
+      const x = r() * S2, y = r() * S2, rad = S2 * (0.04 + r() * 0.14);
       const gr = g.createRadialGradient(x, y, 0, x, y, rad);
       gr.addColorStop(0, "rgba(25,25,30,.32)");
       gr.addColorStop(0.7, "rgba(25,25,30,.12)");
@@ -22875,80 +25938,81 @@
       g.fillStyle = gr;
       g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
     }
-    const step = S3 / 4, sw = Math.max(2, S3 / 256);
+    const step = S2 / 4, sw = Math.max(2, S2 / 256);
     g.fillStyle = "rgba(30,30,36,.55)";
-    for (let i = 0; i < S3; i += step) {
-      g.fillRect(i, 0, sw, S3);
-      g.fillRect(0, i, S3, sw);
-      for (let j = 0; j < S3; j++) for (let t = -sw; t < sw * 2; t++) {
-        const a2 = (i + t + S3) % S3, fall = 0.35 * (1 - Math.abs(t - sw / 2) / (sw * 1.5));
-        h[j * S3 + a2] += fall;
-        h[a2 * S3 + j] += fall;
+    for (let i = 0; i < S2; i += step) {
+      g.fillRect(i, 0, sw, S2);
+      g.fillRect(0, i, S2, sw);
+      for (let j = 0; j < S2; j++) for (let t2 = -sw; t2 < sw * 2; t2++) {
+        const a2 = (i + t2 + S2) % S2, fall = 0.35 * (1 - Math.abs(t2 - sw / 2) / (sw * 1.5));
+        h[j * S2 + a2] += fall;
+        h[a2 * S2 + j] += fall;
       }
     }
-    return { map: tex(c), normal: normalTex(h, S3, S3 / 160) };
+    return { map: tex(c), normal: normalTex(h, S2, S2 / 160) };
   }
-  function crateTexture(S3 = 256) {
-    const c = makeCanvas(S3, S3), g = c.getContext("2d"), h = new Float32Array(S3 * S3).fill(0.5), r = mulberry32(5);
+  function crateTexture(S2 = 256) {
+    const c = makeCanvas(S2, S2), g = c.getContext("2d"), h = new Float32Array(S2 * S2).fill(0.5), r = mulberry32(5);
     const nz = makeNoise(6, 64);
-    const img = g.createImageData(S3, S3), d = img.data;
-    for (let y = 0; y < S3; y++) for (let x = 0; x < S3; x++) {
-      const grain = nz(x / S3 * 0.25, y / S3 * 4) * 0.6 + nz(x / S3, y / S3) * 0.4, f = 0.8 + grain * 0.35;
-      const i = (y * S3 + x) * 4;
+    const img = g.createImageData(S2, S2), d = img.data;
+    for (let y = 0; y < S2; y++) for (let x = 0; x < S2; x++) {
+      const grain = nz(x / S2 * 0.25, y / S2 * 4) * 0.6 + nz(x / S2, y / S2) * 0.4, f = 0.8 + grain * 0.35;
+      const i = (y * S2 + x) * 4;
       d[i] = 168 * f;
       d[i + 1] = 116 * f;
       d[i + 2] = 63 * f;
       d[i + 3] = 255;
-      h[y * S3 + x] = 0.5 + grain * 0.1;
+      h[y * S2 + x] = 0.5 + grain * 0.1;
     }
     g.putImageData(img, 0, 0);
-    const pl = S3 / 5;
+    const pl = S2 / 5;
     for (let i = 1; i < 5; i++) {
       g.fillStyle = "rgba(40,22,10,.6)";
-      g.fillRect(0, i * pl - 1, S3, 3);
-      hRect(h, S3, 0, i * pl - 1, S3, 3, 0.2);
+      g.fillRect(0, i * pl - 1, S2, 3);
+      hRect(h, S2, 0, i * pl - 1, S2, 3, 0.2);
     }
-    const b = S3 * 0.09;
+    const b = S2 * 0.09;
     g.fillStyle = "rgba(120,78,40,1)";
-    for (const [x, y, w, hh] of [[0, 0, S3, b], [0, S3 - b, S3, b], [0, 0, b, S3], [S3 - b, 0, b, S3]]) {
+    for (const [x, y, w, hh] of [[0, 0, S2, b], [0, S2 - b, S2, b], [0, 0, b, S2], [S2 - b, 0, b, S2]]) {
       g.fillRect(x, y, w, hh);
-      hRect(h, S3, x, y, w, hh, 0.9);
+      hRect(h, S2, x, y, w, hh, 0.9);
     }
     g.strokeStyle = "rgba(40,22,10,.6)";
     g.lineWidth = 3;
-    g.strokeRect(b, b, S3 - b * 2, S3 - b * 2);
+    g.strokeRect(b, b, S2 - b * 2, S2 - b * 2);
     g.fillStyle = "#3a3a3a";
-    for (const [x, y] of [[b / 2, b / 2], [S3 - b / 2, b / 2], [b / 2, S3 - b / 2], [S3 - b / 2, S3 - b / 2]]) {
+    for (const [x, y] of [[b / 2, b / 2], [S2 - b / 2, b / 2], [b / 2, S2 - b / 2], [S2 - b / 2, S2 - b / 2]]) {
       g.beginPath();
       g.arc(x, y, 3, 0, 7);
       g.fill();
     }
     void r;
-    return { map: tex(c), normal: normalTex(h, S3, 6) };
+    return { map: tex(c), normal: normalTex(h, S2, 6) };
   }
-  function metalTexture(S3 = 256) {
-    const c = makeCanvas(S3, S3), g = c.getContext("2d"), h = new Float32Array(S3 * S3), img = g.createImageData(S3, S3), d = img.data;
+  function metalTexture(S2 = 256) {
+    const c = makeCanvas(S2, S2), g = c.getContext("2d"), h = new Float32Array(S2 * S2), img = g.createImageData(S2, S2), d = img.data;
     const nz = makeNoise(11, 32);
-    for (let y = 0; y < S3; y++) for (let x = 0; x < S3; x++) {
-      const brush = nz(x / S3 * 8, y / S3 * 0.25), f = 0.88 + brush * 0.2 + (Math.random() - 0.5) * 0.06;
-      const i = (y * S3 + x) * 4;
+    for (let y = 0; y < S2; y++) for (let x = 0; x < S2; x++) {
+      const brush = nz(x / S2 * 8, y / S2 * 0.25), f = 0.88 + brush * 0.2 + (Math.random() - 0.5) * 0.06;
+      const i = (y * S2 + x) * 4;
       d[i] = d[i + 1] = d[i + 2] = 235 * f;
       d[i + 3] = 255;
-      h[y * S3 + x] = brush * 0.15;
+      h[y * S2 + x] = brush * 0.15;
     }
     g.putImageData(img, 0, 0);
-    for (let y = S3 * 0.2; y < S3 * 0.8; y += S3 / 16) {
+    for (let y = S2 * 0.2; y < S2 * 0.8; y += S2 / 16) {
       g.fillStyle = "rgba(20,22,26,.6)";
-      g.fillRect(S3 * 0.15, y, S3 * 0.7, S3 / 40);
-      hRect(h, S3, S3 * 0.15, y, S3 * 0.7, S3 / 40, -0.4);
+      g.fillRect(S2 * 0.15, y, S2 * 0.7, S2 / 40);
+      hRect(h, S2, S2 * 0.15, y, S2 * 0.7, S2 / 40, -0.4);
     }
     g.strokeStyle = "rgba(30,30,36,.5)";
     g.lineWidth = 3;
-    g.strokeRect(2, 2, S3 - 4, S3 - 4);
-    return { map: tex(c), normal: normalTex(h, S3, 4) };
+    g.strokeRect(2, 2, S2 - 4, S2 - 4);
+    return { map: tex(c), normal: normalTex(h, S2, 4) };
   }
-  function billboardTexture(text, sub, hue) {
-    const c = makeCanvas(512, 224), g = c.getContext("2d");
+  function drawBillboard(c, text, sub, hue) {
+    const g = c.getContext("2d");
+    setDir(g, text + sub);
     if (!NIGHT) {
       const gr2 = g.createLinearGradient(0, 0, 0, 224);
       gr2.addColorStop(0, `hsl(${hue},42%,46%)`);
@@ -22962,15 +26026,15 @@
       g.strokeRect(5, 5, 502, 214);
       g.textAlign = "center";
       g.textBaseline = "middle";
-      g.font = 'bold 76px "Russo One", Impact, sans-serif';
+      fitFont(g, text, 76, 470);
       g.fillStyle = "rgba(0,0,0,0.3)";
       g.fillText(text, 259, 99);
       g.fillStyle = "#f7f4ec";
       g.fillText(text, 256, 96);
-      g.font = 'bold 32px "Rubik", Arial, sans-serif';
+      fitFont(g, sub, 32, 470, false);
       g.fillStyle = `hsl(${hue + 30},35%,88%)`;
       g.fillText(sub, 256, 168);
-      return tex(c);
+      return;
     }
     const gr = g.createLinearGradient(0, 0, 512, 224);
     gr.addColorStop(0, `hsl(${hue},90%,18%)`);
@@ -22981,25 +26045,25 @@
     for (let i = 0; i < 12; i++) {
       g.fillStyle = `hsl(${hue + i * 20},100%,60%)`;
       g.beginPath();
-      g.arc(Math.random() * 512, Math.random() * 224, 10 + Math.random() * 60, 0, 7);
+      g.arc((i * 193 + hue * 7) % 512, (i * 97 + hue * 3) % 224, 10 + i * 37 % 60, 0, 7);
       g.fill();
     }
     g.globalAlpha = 1;
     g.strokeStyle = `hsl(${hue},100%,65%)`;
     g.lineWidth = 8;
     g.strokeRect(10, 10, 492, 204);
-    g.font = 'bold 76px "Russo One", Impact, sans-serif';
+    fitFont(g, text, 76, 460);
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.shadowColor = `hsl(${hue},100%,60%)`;
     g.shadowBlur = 24;
     g.fillStyle = "#fff";
     g.fillText(text, 256, 96);
-    g.font = 'bold 32px "Rubik", Arial, sans-serif';
+    fitFont(g, sub, 32, 460, false);
     g.shadowBlur = 10;
     g.fillStyle = `hsl(${hue + 40},100%,80%)`;
     g.fillText(sub, 256, 168);
-    return tex(c);
+    g.shadowBlur = 0;
   }
   function helipadTexture() {
     const c = makeCanvas(256, 256), g = c.getContext("2d");
@@ -23017,19 +26081,19 @@
     return tex(c);
   }
   function cloudTexture() {
-    const S3 = 256, c = makeCanvas(S3, S3), g = c.getContext("2d");
-    const img = g.createImageData(S3, S3);
+    const S2 = 256, c = makeCanvas(S2, S2), g = c.getContext("2d");
+    const img = g.createImageData(S2, S2);
     const r = mulberry32(9);
     const N = 32, grid = new Float32Array(N * N).map(() => r());
-    const smooth2 = (t) => t * t * (3 - 2 * t);
+    const smooth2 = (t2) => t2 * t2 * (3 - 2 * t2);
     const noise = (x, y, f) => {
       const gx = x * f, gy = y * f, x0 = Math.floor(gx), y0 = Math.floor(gy), tx = smooth2(gx - x0), ty = smooth2(gy - y0);
       const at = (i, j) => grid[(i % N + N) % N + (j % N + N) % N * N];
       const a2 = at(x0, y0), b = at(x0 + 1, y0), cc = at(x0, y0 + 1), d = at(x0 + 1, y0 + 1);
       return a2 + (b - a2) * tx + (cc + (d - cc) * tx - (a2 + (b - a2) * tx)) * ty;
     };
-    for (let y = 0; y < S3; y++) for (let x = 0; x < S3; x++) {
-      const u = x / S3, v = y / S3;
+    for (let y = 0; y < S2; y++) for (let x = 0; x < S2; x++) {
+      const u = x / S2, v = y / S2;
       let n = 0, amp = 0.55, f = 4;
       for (let o = 0; o < 4; o++) {
         n += noise(u, v, f) * amp;
@@ -23037,7 +26101,7 @@
         f *= 2;
       }
       n = Math.max(0, (n - 0.42) * 2.4);
-      const i = (y * S3 + x) * 4;
+      const i = (y * S2 + x) * 4;
       img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
       img.data[i + 3] = Math.min(255, n * 255);
     }
@@ -23083,7 +26147,19 @@
       this.towers = [];
       this.killY = 92;
       this.time = 0;
+      this.billboards = [];
       this.build();
+      this.drawTexts();
+    }
+    // the billboards in the current language
+    drawTexts() {
+      for (const { k, hue, bt } of this.billboards) {
+        drawBillboard(bt.image, t(`bb.${k}.a`), t(`bb.${k}.b`), hue);
+        bt.needsUpdate = true;
+      }
+    }
+    texts() {
+      return [...new Set(this.billboards.map((b) => b.k))].sort().map((k) => t(`bb.${k}.a`) + " " + t(`bb.${k}.b`));
     }
     // ---------- collision ----------
     addCollider(x0, y0, z0, x1, y1, z1) {
@@ -23253,7 +26329,7 @@
         mats["neon" + i] = NIGHT ? new MeshBasicMaterial({ color: new Color(c).multiplyScalar(1.9), toneMapped: false }) : new MeshStandardMaterial({ color: new Color(c).lerp(new Color(6251371), 0.85), roughness: 0.6, metalness: 0.4 });
       });
       const geos = {};
-      const add = (key, geo, x, y, z, ry = 0, rx = 0) => {
+      const add2 = (key, geo, x, y, z, ry = 0, rx = 0) => {
         const m = new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromEuler(new Euler(rx, ry, 0)), new Vector3(1, 1, 1));
         const g = geo.clone().applyMatrix4(m);
         if (g.index) {
@@ -23294,40 +26370,40 @@
           this.addCollider(cx - w / 2, BOTTOM, cz - d / 2, cx + w / 2, top, cz + d / 2);
           if (r() < 0.45) {
             const len = 26 + r() * 20;
-            for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add("neon" + neon, box3(0.18, len, 0.18), cx + sx * (w / 2 + 0.05), top - len / 2 - 0.6, cz + sz * (d / 2 + 0.05));
+            for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add2("neon" + neon, box3(0.18, len, 0.18), cx + sx * (w / 2 + 0.05), top - len / 2 - 0.6, cz + sz * (d / 2 + 0.05));
           }
           if (r() < 0.35) {
             const y = top - 6 - r() * 15;
-            add("neon" + (neon + 2) % NEON.length, box3(w + 0.3, 0.25, d + 0.3), cx, y, cz);
+            add2("neon" + (neon + 2) % NEON.length, box3(w + 0.3, 0.25, d + 0.3), cx, y, cz);
           }
           if (tall) {
             this.towers.push({ x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2, y: top });
-            add("dark", box3(w * 0.7, 3, d * 0.7), cx, top + 1.5, cz);
-            add("neon" + neon, box3(w * 0.7 + 0.2, 0.3, d * 0.7 + 0.2), cx, top + 3, cz);
-            add("metal", cyl3(0.25, 0.6, 18), cx, top + 12, cz);
-            add("red", new SphereGeometry(0.5, 10, 8), cx, top + 21.5, cz);
+            add2("dark", box3(w * 0.7, 3, d * 0.7), cx, top + 1.5, cz);
+            add2("neon" + neon, box3(w * 0.7 + 0.2, 0.3, d * 0.7 + 0.2), cx, top + 3, cz);
+            add2("metal", cyl3(0.25, 0.6, 18), cx, top + 12, cz);
+            add2("red", new SphereGeometry(0.5, 10, 8), cx, top + 21.5, cz);
             this.addCollider(cx - w * 0.35, top, cz - d * 0.35, cx + w * 0.35, top + 3, cz + d * 0.35);
             continue;
           }
           const R = { x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2, y: top, neon };
           this.roofs.push(R);
           const ph = 0.55, pt = 0.4;
-          add("concrete", box3(w, ph, pt), cx, top + ph / 2, cz - d / 2 + pt / 2);
-          add("concrete", box3(w, ph, pt), cx, top + ph / 2, cz + d / 2 - pt / 2);
-          add("concrete", box3(pt, ph, d), cx - w / 2 + pt / 2, top + ph / 2, cz);
-          add("concrete", box3(pt, ph, d), cx + w / 2 - pt / 2, top + ph / 2, cz);
+          add2("concrete", box3(w, ph, pt), cx, top + ph / 2, cz - d / 2 + pt / 2);
+          add2("concrete", box3(w, ph, pt), cx, top + ph / 2, cz + d / 2 - pt / 2);
+          add2("concrete", box3(pt, ph, d), cx - w / 2 + pt / 2, top + ph / 2, cz);
+          add2("concrete", box3(pt, ph, d), cx + w / 2 - pt / 2, top + ph / 2, cz);
           this.addCollider(cx - w / 2, top, cz - d / 2, cx + w / 2, top + ph, cz - d / 2 + pt);
           this.addCollider(cx - w / 2, top, cz + d / 2 - pt, cx + w / 2, top + ph, cz + d / 2);
           this.addCollider(cx - w / 2, top, cz - d / 2, cx - w / 2 + pt, top + ph, cz + d / 2);
           this.addCollider(cx + w / 2 - pt, top, cz - d / 2, cx + w / 2, top + ph, cz + d / 2);
           const nk = "neon" + neon;
-          add(nk, box3(w + 0.1, 0.1, 0.1), cx, top + ph, cz - d / 2 - 0.02);
-          add(nk, box3(w + 0.1, 0.1, 0.1), cx, top + ph, cz + d / 2 + 0.02);
-          add(nk, box3(0.1, 0.1, d + 0.1), cx - w / 2 - 0.02, top + ph, cz);
-          add(nk, box3(0.1, 0.1, d + 0.1), cx + w / 2 + 0.02, top + ph, cz);
+          add2(nk, box3(w + 0.1, 0.1, 0.1), cx, top + ph, cz - d / 2 - 0.02);
+          add2(nk, box3(w + 0.1, 0.1, 0.1), cx, top + ph, cz + d / 2 + 0.02);
+          add2(nk, box3(0.1, 0.1, d + 0.1), cx - w / 2 - 0.02, top + ph, cz);
+          add2(nk, box3(0.1, 0.1, d + 0.1), cx + w / 2 + 0.02, top + ph, cz);
           const placed = [];
           const place = (pw, pd, margin = 1.2) => {
-            for (let t = 0; t < 14; t++) {
+            for (let t2 = 0; t2 < 14; t2++) {
               const x = cx - w / 2 + 2 + pw / 2 + r() * (w - 4 - pw), z = cz - d / 2 + 2 + pd / 2 + r() * (d - 4 - pd);
               let ok = true;
               for (const p of placed) if (Math.abs(p.x - x) < (p.w + pw) / 2 + margin && Math.abs(p.z - z) < (p.d + pd) / 2 + margin) {
@@ -23342,21 +26418,21 @@
             return null;
           };
           if (r() < 0.3) {
-            const tw = w * (0.32 + r() * 0.12), td = d * (0.32 + r() * 0.12), th = 4;
+            const tw = w * (0.32 + r() * 0.12), td = d * (0.32 + r() * 0.12), th2 = 4;
             const p = place(tw + 3, td + 3, 0.5);
             if (p) {
-              const tgeo = new BoxGeometry(tw, th, td);
-              boxUV(tgeo, tw, th, td, 48, 8, r(), r());
-              splitBox(tgeo, p.x, top + th / 2, p.z, sideGeos[style], roofGeos);
-              this.addCollider(p.x - tw / 2, top, p.z - td / 2, p.x + tw / 2, top + th, p.z + td / 2);
-              add(nk, box3(tw + 0.1, 0.12, td + 0.1), p.x, top + th, p.z);
+              const tgeo = new BoxGeometry(tw, th2, td);
+              boxUV(tgeo, tw, th2, td, 48, 8, r(), r());
+              splitBox(tgeo, p.x, top + th2 / 2, p.z, sideGeos[style], roofGeos);
+              this.addCollider(p.x - tw / 2, top, p.z - td / 2, p.x + tw / 2, top + th2, p.z + td / 2);
+              add2(nk, box3(tw + 0.1, 0.12, td + 0.1), p.x, top + th2, p.z);
               const side = r() < 0.5 ? 1 : -1;
               const sx = p.x + side * (tw / 2 + 0.9), sz = p.z + (r() - 0.5) * (td - 2);
-              add("crate", box3(1.8, 2, 1.8), sx, top + 1, sz);
+              add2("crate", box3(1.8, 2, 1.8), sx, top + 1, sz);
               this.addCollider(sx - 0.9, top, sz - 0.9, sx + 0.9, top + 2, sz + 0.9);
               if (r() < 0.6) {
-                add("metal", box3(2, 1.2, 1.4), p.x, top + th + 0.6, p.z);
-                this.addCollider(p.x - 1, top + th, p.z - 0.7, p.x + 1, top + th + 1.2, p.z + 0.7);
+                add2("metal", box3(2, 1.2, 1.4), p.x, top + th2 + 0.6, p.z);
+                this.addCollider(p.x - 1, top + th2, p.z - 0.7, p.x + 1, top + th2 + 1.2, p.z + 0.7);
               }
             }
           }
@@ -23366,16 +26442,16 @@
             const aw = rot ? 1.8 : 2.4, ad = rot ? 2.4 : 1.8;
             const p = place(aw, ad);
             if (!p) continue;
-            add("metal", box3(aw, 1.4, ad), p.x, top + 0.7, p.z);
-            add("dark", cyl3(0.6, 0.6, 0.1, 16), p.x, top + 1.42, p.z);
+            add2("metal", box3(aw, 1.4, ad), p.x, top + 0.7, p.z);
+            add2("dark", cyl3(0.6, 0.6, 0.1, 16), p.x, top + 1.42, p.z);
             this.addCollider(p.x - aw / 2, top, p.z - ad / 2, p.x + aw / 2, top + 1.4, p.z + ad / 2);
           }
           if (r() < 0.28) {
             const p = place(3.6, 3.6);
             if (p) {
-              for (const [lx, lz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add("dark", box3(0.2, 2.4, 0.2), p.x + lx * 1.2, top + 1.2, p.z + lz * 1.2);
-              add("wood", cyl3(1.7, 1.7, 3.2, 16), p.x, top + 4, p.z);
-              add("dark", new ConeGeometry(1.9, 1.2, 16), p.x, top + 6.2, p.z);
+              for (const [lx, lz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add2("dark", box3(0.2, 2.4, 0.2), p.x + lx * 1.2, top + 1.2, p.z + lz * 1.2);
+              add2("wood", cyl3(1.7, 1.7, 3.2, 16), p.x, top + 4, p.z);
+              add2("dark", new ConeGeometry(1.9, 1.2, 16), p.x, top + 6.2, p.z);
               this.addCollider(p.x - 1.7, top + 2.4, p.z - 1.7, p.x + 1.7, top + 5.6, p.z + 1.7);
             }
           }
@@ -23385,15 +26461,15 @@
               const p = place(1.5, 1.5, 0.3);
               if (!p) continue;
               const stack = r() < 0.4 ? 2 : 1;
-              for (let s = 0; s < stack; s++) add("crate", box3(1.5, 1.5, 1.5), p.x, top + 0.75 + s * 1.5, p.z, r() * 0.3);
+              for (let s = 0; s < stack; s++) add2("crate", box3(1.5, 1.5, 1.5), p.x, top + 0.75 + s * 1.5, p.z, r() * 0.3);
               this.addCollider(p.x - 0.75, top, p.z - 0.75, p.x + 0.75, top + 1.5 * stack, p.z + 0.75);
             }
           }
           if (r() < 0.3) {
             const p = place(5, 3);
             if (p) {
-              add("solar", box3(5, 0.12, 2.6), p.x, top + 0.8, p.z, 0, -0.35);
-              add("dark", box3(4.8, 0.6, 0.15), p.x, top + 0.3, p.z + 0.9);
+              add2("solar", box3(5, 0.12, 2.6), p.x, top + 0.8, p.z, 0, -0.35);
+              add2("dark", box3(4.8, 0.6, 0.15), p.x, top + 0.3, p.z + 0.9);
               this.addCollider(p.x - 2.5, top, p.z - 1.3, p.x + 2.5, top + 0.9, p.z + 1.3);
             }
           }
@@ -23401,8 +26477,8 @@
             const p = place(0.6, 0.6, 0.5);
             if (p) {
               const ah = 5 + r() * 5;
-              add("metal", cyl3(0.06, 0.12, ah, 6), p.x, top + ah / 2, p.z);
-              add("red", new SphereGeometry(0.18, 8, 6), p.x, top + ah, p.z);
+              add2("metal", cyl3(0.06, 0.12, ah, 6), p.x, top + ah / 2, p.z);
+              add2("red", new SphereGeometry(0.18, 8, 6), p.x, top + ah, p.z);
             }
           }
           if (r() < 0.16 && w > 22 && d > 22) {
@@ -23414,10 +26490,10 @@
             scene2.add(hp);
           }
           if (r() < 0.25) {
-            const texts = [["BULLET", "CHANGE"], ["NO", "FALLING PLEASE"], ["UPGRADE", "OR DIE TRYING"], ["JUMP!", "mind the gap"], ["ROOFTOP", "FREE FOR ALL"], ["PEW PEW", "certified fun"]];
-            const [t1, t2] = texts[r() * texts.length | 0];
+            const k = r() * 6 | 0;
             const hue = r() * 360 | 0;
-            const bt = billboardTexture(t1, t2, hue);
+            const bt = tex(makeCanvas(512, 224));
+            this.billboards.push({ k, hue, bt });
             const along = r() < 0.5;
             const bw = 8, bh = 3.5;
             const bx = along ? cx + (r() - 0.5) * (w - bw - 4) : cx + (r() < 0.5 ? -1 : 1) * (w / 2 - 1.2);
@@ -23427,8 +26503,8 @@
             bm2.position.set(bx, top + 3.6, bz);
             bm2.rotation.y = ry;
             scene2.add(bm2);
-            add("dark", box3(along ? bw + 0.4 : 0.25, bh + 0.4, along ? 0.25 : bw + 0.4), bx + (along ? 0 : bx > cx ? 0.14 : -0.14), top + 3.6, bz + (along ? bz > cz ? 0.14 : -0.14 : 0));
-            for (const o of [-bw / 2 + 0.6, bw / 2 - 0.6]) add("dark", box3(0.2, 1.8, 0.2), bx + (along ? o : 0), top + 0.9, bz + (along ? 0 : o));
+            add2("dark", box3(along ? bw + 0.4 : 0.25, bh + 0.4, along ? 0.25 : bw + 0.4), bx + (along ? 0 : bx > cx ? 0.14 : -0.14), top + 3.6, bz + (along ? bz > cz ? 0.14 : -0.14 : 0));
+            for (const o of [-bw / 2 + 0.6, bw / 2 - 0.6]) add2("dark", box3(0.2, 1.8, 0.2), bx + (along ? o : 0), top + 0.9, bz + (along ? 0 : o));
             if (along) this.addCollider(bx - bw / 2, top + 1.85, bz - 0.25, bx + bw / 2, top + 5.4, bz + 0.25);
             else this.addCollider(bx - 0.25, top + 1.85, bz - bw / 2, bx + 0.25, top + 5.4, bz + bw / 2);
           }
@@ -23449,22 +26525,22 @@
               const zlo = Math.max(A2.cz - A2.d / 2, B2.cz - B2.d / 2) + 2, zhi = Math.min(A2.cz + A2.d / 2, B2.cz + B2.d / 2) - 2;
               if (zhi - zlo < bw) continue;
               const z = zlo + r() * (zhi - zlo - bw) + bw / 2, len = x1 - x0 + 0.8;
-              add("dark", box3(len, 0.3, bw), (x0 + x1) / 2, A2.top - 0.15, z);
-              add("neon" + (A2.neon ?? 0), box3(len, 0.08, 0.08), (x0 + x1) / 2, A2.top - 0.32, z - bw / 2);
-              add("neon" + (A2.neon ?? 0), box3(len, 0.08, 0.08), (x0 + x1) / 2, A2.top - 0.32, z + bw / 2);
-              add("metal", box3(len, 0.08, 0.08), (x0 + x1) / 2, A2.top + 1, z - bw / 2);
-              add("metal", box3(len, 0.08, 0.08), (x0 + x1) / 2, A2.top + 1, z + bw / 2);
+              add2("dark", box3(len, 0.3, bw), (x0 + x1) / 2, A2.top - 0.15, z);
+              add2("neon" + (A2.neon ?? 0), box3(len, 0.08, 0.08), (x0 + x1) / 2, A2.top - 0.32, z - bw / 2);
+              add2("neon" + (A2.neon ?? 0), box3(len, 0.08, 0.08), (x0 + x1) / 2, A2.top - 0.32, z + bw / 2);
+              add2("metal", box3(len, 0.08, 0.08), (x0 + x1) / 2, A2.top + 1, z - bw / 2);
+              add2("metal", box3(len, 0.08, 0.08), (x0 + x1) / 2, A2.top + 1, z + bw / 2);
               this.addCollider(x0 - 0.4, A2.top - 0.3, z - bw / 2, x1 + 0.4, A2.top, z + bw / 2);
             } else {
               const z0 = A2.cz + A2.d / 2, z1 = B2.cz - B2.d / 2;
               const xlo = Math.max(A2.cx - A2.w / 2, B2.cx - B2.w / 2) + 2, xhi = Math.min(A2.cx + A2.w / 2, B2.cx + B2.w / 2) - 2;
               if (xhi - xlo < bw) continue;
               const x = xlo + r() * (xhi - xlo - bw) + bw / 2, len = z1 - z0 + 0.8;
-              add("dark", box3(bw, 0.3, len), x, A2.top - 0.15, (z0 + z1) / 2);
-              add("neon" + (A2.neon ?? 0), box3(0.08, 0.08, len), x - bw / 2, A2.top - 0.32, (z0 + z1) / 2);
-              add("neon" + (A2.neon ?? 0), box3(0.08, 0.08, len), x + bw / 2, A2.top - 0.32, (z0 + z1) / 2);
-              add("metal", box3(0.08, 0.08, len), x - bw / 2, A2.top + 1, (z0 + z1) / 2);
-              add("metal", box3(0.08, 0.08, len), x + bw / 2, A2.top + 1, (z0 + z1) / 2);
+              add2("dark", box3(bw, 0.3, len), x, A2.top - 0.15, (z0 + z1) / 2);
+              add2("neon" + (A2.neon ?? 0), box3(0.08, 0.08, len), x - bw / 2, A2.top - 0.32, (z0 + z1) / 2);
+              add2("neon" + (A2.neon ?? 0), box3(0.08, 0.08, len), x + bw / 2, A2.top - 0.32, (z0 + z1) / 2);
+              add2("metal", box3(0.08, 0.08, len), x - bw / 2, A2.top + 1, (z0 + z1) / 2);
+              add2("metal", box3(0.08, 0.08, len), x + bw / 2, A2.top + 1, (z0 + z1) / 2);
               this.addCollider(x - bw / 2, A2.top - 0.3, z0 - 0.4, x + bw / 2, A2.top, z1 + 0.4);
             }
           } else if (Math.abs(dh) > 3) {
@@ -23488,7 +26564,7 @@
             }
             if (steps.some((p) => this.overlap(p.x - 0.9, L.top + 0.1, p.z - 0.9, p.x + 0.9, L.top + p.h, p.z + 0.9))) continue;
             for (const p of steps) {
-              for (let c = 0; c < p.h / 2; c++) add("crate", box3(1.8, 2, 1.8), p.x, L.top + 1 + c * 2, p.z, c % 2 ? 0.12 : 0);
+              for (let c = 0; c < p.h / 2; c++) add2("crate", box3(1.8, 2, 1.8), p.x, L.top + 1 + c * 2, p.z, c % 2 ? 0.12 : 0);
               this.addCollider(p.x - 0.9, L.top, p.z - 0.9, p.x + 0.9, L.top + p.h, p.z + 0.9);
             }
           }
@@ -23535,10 +26611,10 @@
       this.clouds = [];
       const layers = [[104, 0.6, "#ffffff"], [94, 0.8, "#f1f5fb"], [80, 0.95, "#dde7f3"], [62, 1, "#c6d5e8"]];
       for (const [y, op, col] of layers) {
-        const t = ct.clone();
-        t.needsUpdate = true;
-        t.repeat.set(5, 5);
-        const m = new Mesh(new PlaneGeometry(2400, 2400), new MeshBasicMaterial({ map: t, color: col, transparent: true, opacity: op, depthWrite: false, fog: true }));
+        const t2 = ct.clone();
+        t2.needsUpdate = true;
+        t2.repeat.set(5, 5);
+        const m = new Mesh(new PlaneGeometry(2400, 2400), new MeshBasicMaterial({ map: t2, color: col, transparent: true, opacity: op, depthWrite: false, fog: true }));
         m.rotation.x = -Math.PI / 2;
         m.position.y = y;
         m.renderOrder = -1;
@@ -23683,9 +26759,9 @@ void main(){
         this.pos[i3] += this.vel[i3] * dt;
         this.pos[i3 + 1] += this.vel[i3 + 1] * dt;
         this.pos[i3 + 2] += this.vel[i3 + 2] * dt;
-        const t = 1 - this.life[i] / this.maxLife[i];
-        this.sz[i] = this.s0[i] + (this.s1[i] - this.s0[i]) * t;
-        this.al[i] = this.a0[i] * (1 - t * t);
+        const t2 = 1 - this.life[i] / this.maxLife[i];
+        this.sz[i] = this.s0[i] + (this.s1[i] - this.s0[i]) * t2;
+        this.al[i] = this.a0[i] * (1 - t2 * t2);
       }
       this.points.geometry.setDrawRange(0, this.n);
       for (const a2 of this.attrs) {
@@ -23712,10 +26788,10 @@ void main(){
     if (crescents[key]) return crescents[key];
     const N = 40, pos = [], col = [], idx = [];
     for (let i = 0; i <= N; i++) {
-      const t = i / N, a2 = Math.PI / 2 - span / 2 + span * t;
-      const w = width * Math.sin(Math.PI * Math.pow(t, 0.75)), ri = 1 - w;
+      const t2 = i / N, a2 = Math.PI / 2 - span / 2 + span * t2;
+      const w = width * Math.sin(Math.PI * Math.pow(t2, 0.75)), ri = 1 - w;
       pos.push(Math.cos(a2), Math.sin(a2), 0, Math.cos(a2) * ri, Math.sin(a2) * ri, 0);
-      const b = 0.15 + 0.85 * Math.pow(t, 1.4);
+      const b = 0.15 + 0.85 * Math.pow(t2, 1.4);
       col.push(b, b, b, 0, 0, 0);
       if (i < N) {
         const k = i * 2;
@@ -23729,9 +26805,9 @@ void main(){
     return crescents[key] = g;
   }
   var TRAIL_MAX = 72;
-  function crom(a2, b, c, d, t, arr, o) {
-    const t2 = t * t, t3 = t2 * t;
-    const f = (p0, p1, p2, p3) => 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+  function crom(a2, b, c, d, t2, arr, o) {
+    const t22 = t2 * t2, t3 = t22 * t2;
+    const f = (p0, p1, p2, p3) => 0.5 * (2 * p1 + (-p0 + p2) * t2 + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t22 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
     arr[o] = f(a2.x, b.x, c.x, d.x);
     arr[o + 1] = f(a2.y, b.y, c.y, d.y);
     arr[o + 2] = f(a2.z, b.z, c.z, d.z);
@@ -23828,7 +26904,7 @@ void main(){
       best.t = best.dur = dur;
       best.l.intensity = intensity;
     }
-    ring(pos, color, r0, r12, dur, normal) {
+    ring(pos, color, r0, r1, dur, normal) {
       const R = this.rings.find((x) => x.t <= 0) || this.rings[0];
       R.m.position.copy(pos);
       if (normal) R.m.lookAt(pos.x + normal.x, pos.y + normal.y, pos.z + normal.z);
@@ -23836,16 +26912,16 @@ void main(){
       R.m.material.color.set(color).multiplyScalar(3);
       R.t = R.dur = dur;
       R.r0 = r0;
-      R.r1 = r12;
+      R.r1 = r1;
       R.m.visible = true;
     }
-    flash(pos, color, r0, r12, dur) {
+    flash(pos, color, r0, r1, dur) {
       const F = this.flashes.find((x) => x.t <= 0) || this.flashes[0];
       F.m.position.copy(pos);
       F.m.material.color.set(color).multiplyScalar(2.5);
       F.t = F.dur = dur;
       F.r0 = r0;
-      F.r1 = r12;
+      F.r1 = r1;
       F.m.visible = true;
     }
     burst(pos, color, n, speed, size, life, grav = 0, drag = 2) {
@@ -24005,8 +27081,8 @@ void main(){
         const a2 = points[i], b = points[i + 1];
         const segs = 8;
         for (let s = 0; s <= segs; s++) {
-          const t = s / segs, j = s === 0 || s === segs ? 0 : 0.6;
-          pts.push(new Vector3(a2.x + (b.x - a2.x) * t + rnd(-j, j), a2.y + (b.y - a2.y) * t + rnd(-j, j), a2.z + (b.z - a2.z) * t + rnd(-j, j)));
+          const t2 = s / segs, j = s === 0 || s === segs ? 0 : 0.6;
+          pts.push(new Vector3(a2.x + (b.x - a2.x) * t2 + rnd(-j, j), a2.y + (b.y - a2.y) * t2 + rnd(-j, j), a2.z + (b.z - a2.z) * t2 + rnd(-j, j)));
         }
         this.sparks(new Vector3(b.x, b.y, b.z), null, color, 8);
       }
@@ -24044,7 +27120,7 @@ void main(){
       _c.set(color);
       const n = Math.ceil(26 * this.q);
       for (let i = 0; i < n; i++) {
-        const t = Math.random(), a2 = Math.PI / 2 - span / 2 + span * t;
+        const t2 = Math.random(), a2 = Math.PI / 2 - span / 2 + span * t2;
         const ca = Math.cos(a2) * dir, sa = Math.sin(a2), rr2 = radius * rnd(0.75, 1.02);
         _bx.set(ca * rr2, sa * rr2, 0).applyQuaternion(A2.q0);
         _by.set(-sa * dir, Math.cos(a2), 0).applyQuaternion(A2.q0).multiplyScalar(rnd(3, 9));
@@ -24060,7 +27136,7 @@ void main(){
           _c.g * k,
           _c.b * k,
           rnd(0.07, 0.2),
-          rnd(0.2, 0.45) * (0.4 + t),
+          rnd(0.2, 0.45) * (0.4 + t2),
           6,
           2.5,
           0
@@ -24134,7 +27210,7 @@ void main(){
           this.trails.delete(id);
           continue;
         }
-        const P3 = T.pts, n = P3.length;
+        const P4 = T.pts, n = P4.length;
         if (n < 2) {
           T.m.visible = false;
           continue;
@@ -24144,7 +27220,7 @@ void main(){
         const SUB = Math.max(1, Math.min(6, Math.floor((TRAIL_MAX - 1) / (n - 1))));
         let v = 0;
         for (let i = 0; i < n - 1 && v < TRAIL_MAX; i++) {
-          const p0 = P3[Math.max(0, i - 1)], p1 = P3[i], p2 = P3[i + 1], p3 = P3[Math.min(n - 1, i + 2)];
+          const p0 = P4[Math.max(0, i - 1)], p1 = P4[i], p2 = P4[i + 1], p3 = P4[Math.min(n - 1, i + 2)];
           for (let j = 0; j < SUB && v < TRAIL_MAX; j++) {
             const u = j / SUB;
             crom(p0.b, p1.b, p2.b, p3.b, u, pos, v * 6);
@@ -24161,7 +27237,7 @@ void main(){
           }
         }
         if (v < TRAIL_MAX) {
-          const p = P3[n - 1];
+          const p = P4[n - 1];
           pos.set([p.b.x, p.b.y, p.b.z, p.t.x, p.t.y, p.t.z], v * 6);
           col.set([0, 0, 0, T.col.r * 1.5 + 0.7, T.col.g * 1.5 + 0.7, T.col.b * 1.5 + 0.7], v * 6);
           v++;
@@ -24250,16 +27326,16 @@ void main(){
       }
       this._updateTrails(dt);
       for (let i = this.streaks.length - 1; i >= 0; i--) {
-        const S4 = this.streaks[i];
-        S4.t -= dt;
-        const k = Math.max(0, S4.t / S4.dur);
-        S4.g.children.forEach((c, j) => {
+        const S3 = this.streaks[i];
+        S3.t -= dt;
+        const k = Math.max(0, S3.t / S3.dur);
+        S3.g.children.forEach((c, j) => {
           c.material.opacity = j ? k * 0.6 : k;
-          c.scale.x = c.scale.y = S4.w * (j ? 1 : 0.35) * (0.4 + 0.6 * k);
+          c.scale.x = c.scale.y = S3.w * (j ? 1 : 0.35) * (0.4 + 0.6 * k);
         });
-        if (S4.t <= 0) {
-          this.scene.remove(S4.g);
-          S4.g.children.forEach((c) => c.material.dispose());
+        if (S3.t <= 0) {
+          this.scene.remove(S3.g);
+          S3.g.children.forEach((c) => c.material.dispose());
           this.streaks.splice(i, 1);
         }
       }
@@ -24302,7 +27378,7 @@ void main(){
           this.holes.splice(i, 1);
         }
       }
-      const M4 = new Matrix4(), Q = new Quaternion(), S3 = new Vector3();
+      const M4 = new Matrix4(), Q = new Quaternion(), S2 = new Vector3();
       let n = 0;
       for (let i = this.dl.length - 1; i >= 0; i--) {
         const d = this.dl[i];
@@ -24328,7 +27404,7 @@ void main(){
         d.r.y += d.w.y * dt;
         d.r.z += d.w.z * dt;
         const sc2 = d.s * Math.min(1, d.t * 2);
-        M4.compose(d.p, Q.setFromEuler(d.r), S3.set(sc2, sc2, sc2));
+        M4.compose(d.p, Q.setFromEuler(d.r), S2.set(sc2, sc2, sc2));
         this.debris.setMatrixAt(n, M4);
         this.debris.setColorAt(n, d.c);
         n++;
@@ -24340,32 +27416,32 @@ void main(){
   };
 
   // js/upgrades2.js
-  var LIST = `
-Sawed-Off|r|shotgun|shotgun+30|Huge damage up close, 2 shells, quick reload.
-Over-Under|r|shotgun|shotgun+40|Two quick blasts, the kick throws you backwards.
-Street Sweeper|r|shotgun|shotgun+50|Fully automatic with a drum of 14 shells.
-Slug Cannon|r|shotgun|shotgun+45|One huge slug, accurate at long range.
-Frostbiter|e|shotgun|shotgun+55|Freezing pellets slow enemies.
-Dragon's Roar|e|shotgun|shotgun+60|A cone of fire that keeps burning.
-Pinball Blaster|e|shotgun|shotgun+65|Pellets bounce 3 times.
-Stormbreaker|e|shotgun|shotgun+70|Every blast chains lightning to 3 more enemies.
-Flak Cannon|l|shotgun|shotgun+80|Shells explode on impact and at the end of their range.
-Void Mauler|l|shotgun|shotgun+90|Homing pellets that drag enemies toward you.
-Judgement Day|m|shotgun|shotgun+140|Four barrels, 20 pellets, nobody left standing.
-Longwatch|r|sniper|sniper+35|Bolt action, brutal headshots.
-Rapid Marksman|r|sniper|sniper+45|Semi-automatic, 14 rounds.
-Silent Crossbow|r|sniper|sniper+40|Silent: bots do not hear it.
-Cryo Lance|r|sniper|sniper+30|Hits freeze enemies almost solid.
-Phoenix Rifle|e|sniper|sniper+55|Hits set enemies ablaze.
-Trickshot Rifle|e|sniper|sniper+50|Bounces 5 times, +40% damage per bounce.
-Tesla Longbow|e|sniper|sniper+60|Lightning jumps to 5 more enemies.
-Fifty Caliber|e|sniper|sniper+65|Enormous damage and knockback, goes through 2 enemies.
-Seeker Rifle|e|sniper|sniper+70|Bullets chase their target.
-Wraith Rifle|l|sniper|sniper+80|Shoots straight through walls.
-Siegebreaker|l|sniper|sniper+85|Every hit is a big explosion.
-Railspike|l|sniper|sniper+95|Almost instant, goes through everyone in line.
-Starpiercer|m|sniper|sniper+150|Shots burst into 6 shards on hit.
-Birdshot|c|shotgun|shotgun+12|For birds. Big ones.
+  var LIST2 = `
+Sawed-Off|r|shotgun|shotgun+30
+Over-Under|r|shotgun|shotgun+40
+Street Sweeper|r|shotgun|shotgun+50
+Slug Cannon|r|shotgun|shotgun+45
+Frostbiter|e|shotgun|shotgun+55
+Dragon's Roar|e|shotgun|shotgun+60
+Pinball Blaster|e|shotgun|shotgun+65
+Stormbreaker|e|shotgun|shotgun+70
+Flak Cannon|l|shotgun|shotgun+80
+Void Mauler|l|shotgun|shotgun+90
+Judgement Day|m|shotgun|shotgun+140
+Longwatch|r|sniper|sniper+35
+Rapid Marksman|r|sniper|sniper+45
+Silent Crossbow|r|sniper|sniper+40
+Cryo Lance|r|sniper|sniper+30
+Phoenix Rifle|e|sniper|sniper+55
+Trickshot Rifle|e|sniper|sniper+50
+Tesla Longbow|e|sniper|sniper+60
+Fifty Caliber|e|sniper|sniper+65
+Seeker Rifle|e|sniper|sniper+70
+Wraith Rifle|l|sniper|sniper+80
+Siegebreaker|l|sniper|sniper+85
+Railspike|l|sniper|sniper+95
+Starpiercer|m|sniper|sniper+150
+Birdshot|c|shotgun|shotgun+12
 Red Shells|c|shotgun|shotgun+8 sgMag+1
 Shell Loop|c|shotgun|shotgun+5 sgMag+2
 Greased Pump|c|shotgun|shotgun+8 sgRate*1.1
@@ -24373,19 +27449,19 @@ Quick Thumb|c|shotgun|shotgun+8 sgReload*0.85
 Wide Mouth|c|shotgun|shotgun+14 sgSpread*1.2
 Modified Choke|c|shotgun|shotgun+8 sgSpread*0.85
 Longer Barrels|c|shotgun|shotgun+8 sgRange*1.2
-Door Knocker|c|shotgun|shotgun+8 sgKb*1.25|Knock knock.
+Door Knocker|c|shotgun|shotgun+8 sgKb*1.25
 Walnut Stock|c|shotgun|shotgun+10 kbRes+0.1
 Rock Salt|c|shotgun|shotgun+6 freeze+0.12
 Hot Shells|c|shotgun|shotgun+6 burn+3
-Porch Defender|c|shotgun|shotgun+8 sgArmor+0.06|Get off my roof.
+Porch Defender|c|shotgun|shotgun+8 sgArmor+0.06
 Farmhand|c|shotgun|shotgun+8 sgSpd*1.06
 Extra Pellet|c|shotgun|shotgun+4 sgPellets+1
 Duck Season|c|shotgun|shotgun+8 airDmg+0.15
 Shell Bandolier|c|shotgun|shotgun+5 mag+3 sgMag+1
 Snap Barrel|c|shotgun|shotgun+6 sgReload*0.9 sgRate*1.05
-Close Talker|c|shotgun|shotgun+6 nearDmg+0.1|Personal space is overrated.
+Close Talker|c|shotgun|shotgun+6 nearDmg+0.1
 Tin Can Practice|c|shotgun|shotgun+7 crit+0.05
-Barn Door|c|shotgun|shotgun+16 sgRange*0.9|You cannot miss it.
+Barn Door|c|shotgun|shotgun+16 sgRange*0.9
 Steel Shot|c|shotgun|shotgun+9 pierce+1
 Rubber Shot|c|shotgun|shotgun+7 bounce+1
 Shoulder Rest|c|shotgun|shotgun+11 sgRate*1.04
@@ -24410,10 +27486,10 @@ Slam Fire|u|shotgun|shotgun+12 sgRate*1.2
 Incendiary Shells|u|shotgun|shotgun+14 burn+6
 Chilled Buckshot|u|shotgun|shotgun+14 freeze+0.2
 Trick Pellets|u|shotgun|shotgun+13 bounce+2
-Quarter Shells|u|shotgun|shotgun+12 sgMag+2 sgReload*0.9|Loaded with loose change.
+Quarter Shells|u|shotgun|shotgun+12 sgMag+2 sgReload*0.9
 Wallop|u|shotgun|shotgun+28 sgRate*0.92
 Shell Game|u|shotgun|shotgun+14 refund+0.05
-Angry Goose|u|shotgun|shotgun+15 sgSpd*1.06 sgKb*1.2|HONK.
+Angry Goose|u|shotgun|shotgun+15 sgSpd*1.06 sgKb*1.2
 Garage Gunsmith|u|shotgun|shotgun+15 dmg*1.06
 Boom Box|u|shotgun|shotgun+12 explode+1
 Tag Team|u|shotgun|shotgun+14 swapDmg+0.2
@@ -24441,7 +27517,7 @@ Rubber Riot|r|shotgun|shotgun+24 bounce+3 sgRange*1.4
 Breach and Clear|r|shotgun|shotgun+25 opener+0.35 dash+1
 Trench Runner|r|shotgun|shotgun+24 sgSpd*1.2
 Nose to Nose|r|shotgun|shotgun+25 nearDmg+0.35
-Bulletproof Barkeep|r|shotgun|shotgun+24 sgArmor+0.2|Last call.
+Bulletproof Barkeep|r|shotgun|shotgun+24 sgArmor+0.2
 Double Pump|r|shotgun|shotgun+22 echo+0.1
 Combo Breacher|r|shotgun|shotgun+24 combo+0.03
 Quick Change|r|shotgun|shotgun+22 swapDmg+0.35 knifeSwap*0.7
@@ -24451,7 +27527,7 @@ Homing Pellets|r|shotgun|shotgun+22 homing+2
 Finish Line|r|shotgun|shotgun+24 execute+0.08
 Iron Curtain|r|shotgun|shotgun+22 shield+25 sgArmor+0.08
 Critical Buck|r|shotgun|shotgun+24 crit+0.15
-Overloaded Shells|r|shotgun|shotgun+55 sgMag+-1 sgReload*1.1|Do not try this at home.
+Overloaded Shells|r|shotgun|shotgun+55 sgMag+-1 sgReload*1.1
 Lead Wall|r|shotgun|shotgun+20 sgPellets+4 sgSpread*1.2
 Shell Shocker|r|shotgun|shotgun+24 reloadNova+10
 Meat Tenderizer|e|shotgun|shotgun+60 sgKb*1.4
@@ -24463,11 +27539,11 @@ Avalanche Shells|e|shotgun|shotgun+40 freeze+0.5 vsSlow+0.2
 Thunder Shells|e|shotgun|shotgun+38 chain+2 crit+0.1
 Mortar Shells|e|shotgun|shotgun+38 explode+3
 Phantom Shells|e|shotgun|shotgun+40 ghost+1
-Bloodbath|e|shotgun|shotgun+42 sgLeech+0.18
+Red Flood|e|shotgun|shotgun+42 sgLeech+0.18
 Walking Bunker|e|shotgun|shotgun+42 sgArmor+0.3 kbRes+0.3
 Face to Face|e|shotgun|shotgun+44 nearDmg+0.5 sgSpd*1.15
 Instant Reload Glove|e|shotgun|shotgun+38 sgReload*0.4
-Sniper Shotgun|e|shotgun|shotgun+42 sgSpread*0.3 sgRange*2|Best of both worlds.
+Sniper Shotgun|e|shotgun|shotgun+42 sgSpread*0.3 sgRange*2
 Echoing Boom|e|shotgun|shotgun+38 echo+0.2
 Rampage Shells|e|shotgun|shotgun+38 killRage+0.4 killReload+1
 Two for One|e|shotgun|shotgun+38 refund+0.15 sgMag+3
@@ -24476,7 +27552,7 @@ Sledgehammer Shells|e|shotgun|shotgun+70 sgKb*2 sgRate*0.85
 Splitshot|e|shotgun|shotgun+36 split+3 sgRange*1.2
 Demolisher|l|shotgun|shotgun+85 explode+4 sgKb*1.5
 Buckshot Blizzard|l|shotgun|shotgun+70 freeze+0.6 sgPellets+8
-Hell's Doorbell|l|shotgun|shotgun+75 burn+25 opener+0.4|Ding dong.
+Hell's Doorbell|l|shotgun|shotgun+75 burn+25 opener+0.4
 Full Auto Buckshot|l|shotgun|shotgun+65 sgRate*2.2 sgMag+10
 Zero Distance|l|shotgun|shotgun+75 nearDmg+0.9
 Immortal Bouncer|l|shotgun|shotgun+70 sgArmor+0.35 sgLeech+0.15
@@ -24519,14 +27595,14 @@ Marksman's Coin|c|sniper|sniper+7 snCrit+0.06
 Overwatch|u|sniper|sniper+18 stillDmg+0.2
 Hollow Point Match|u|sniper|sniper+26
 Quick Scope|u|sniper|sniper+16 snSteady*0.4 snRate*1.05
-No Scope|u|sniper|sniper+18 snSteady*0.15|Montage not included.
+No Scope|u|sniper|sniper+18 snSteady*0.15
 Speed Bolt|u|sniper|sniper+15 snRate*1.2
 Box Magazine|u|sniper|sniper+15 snMag+4
 One in the Chamber|u|sniper|sniper+16 firstShot+0.4
 Held Breath|u|sniper|sniper+15 snCharge+0.2
 Brainstorm|u|sniper|sniper+15 snHead*1.2
 Long Distance Call|u|sniper|sniper+15 farDmg+0.2
-Kebab|u|sniper|sniper+15 snPierce+2|With extra sauce.
+Kebab|u|sniper|sniper+15 snPierce+2
 Kebab Deluxe|u|sniper|sniper+14 snPierce+1 pierceDmg+0.2
 Freeze Frame|u|sniper|sniper+14 freeze+0.25
 Hot Barrel Match|u|sniper|sniper+14 burn+7
@@ -24572,7 +27648,7 @@ Anti-Air Rifle|r|sniper|sniper+24 airDmg+0.5 snSpeed*1.3
 Heavy Caliber|r|sniper|sniper+48 snRate*0.9 kb*1.4
 Quickdraw Scope|r|sniper|sniper+24 snSteady*0.25 swapDmg+0.3
 Guided Reticle|r|sniper|sniper+22 homing+3.5
-Two Birds|r|sniper|sniper+22 echo+0.12|One stone.
+Two Birds|r|sniper|sniper+22 echo+0.12
 Mirror Shot|r|sniper|sniper+22 bounce+3 bounceDmg+0.2
 Spotter Drone|r|sniper|sniper+22 orbit+1 snCrit+0.08
 Longer Longwatch|r|sniper|sniper+28 life*1.5 farDmg+0.2
@@ -24581,7 +27657,7 @@ Mind Reader|e|sniper|sniper+42 snHead*1.6
 Sniper Swarm|e|sniper|sniper+36 pellets+2 spread+0.01
 Full Moon Shot|e|sniper|sniper+42 snCharge+0.7
 Horizon Hunter|e|sniper|sniper+42 farDmg+0.7 snSpeed*1.4
-Gatling Sniper|e|sniper|sniper+36 snRate*1.8 snMag+8|Who approved this?
+Gatling Sniper|e|sniper|sniper+36 snRate*1.8 snMag+8
 Everything Skewer|e|sniper|sniper+40 snPierce+10 pierceDmg+0.3
 Ice Tomb|e|sniper|sniper+42 freeze+0.6 opener+0.2
 Dragon Eye|e|sniper|sniper+42 burn+20 snCrit+0.1
@@ -24594,7 +27670,7 @@ Blood Contract|e|sniper|sniper+42 snLeech+0.22
 Loaded Dice Scope|e|sniper|sniper+42 snCrit+0.35
 Trophy Wall|e|sniper|sniper+40 killShield+40 killSpeed+0.2
 Echo Shot|e|sniper|sniper+38 echo+0.22
-Gravity Rifle|e|sniper|sniper+42 kb*-2 vsSlow+0.2|Come here.
+Gravity Rifle|e|sniper|sniper+42 kb*-2 vsSlow+0.2
 Trigger Discipline|e|sniper|sniper+65 snRate*0.85 snHead*1.3
 Swift Falcon|e|sniper|sniper+42 snSpd*1.4 snSteady*0.3
 Moonshot|l|sniper|sniper+75 farDmg+1.1
@@ -24613,11 +27689,11 @@ Eye of Eternity|m|sniper|sniper+140 snHead*2.2 snCrit+0.3 snCharge+0.5
 The Last Word|m|sniper|sniper+150 execute+0.3 hpDmg+0.1
 `.trim().split("\n");
   var MORE = `
-Combo Meter|c|fist|combo+0.015|Keep it going.
+Combo Meter|c|fist|combo+0.015
 Jab Jab Hook|c|fist|combo+0.012 rate*1.05
 Drum Solo|c|gun|combo+0.01 mag+3
 Rubber Physics|c|bounce|bounce+1 bounceDmg+0.1
-Billiard Chalk|c|bounce|bounceDmg+0.2 bounce+1|Corner pocket.
+Billiard Chalk|c|bounce|bounceDmg+0.2 bounce+1
 Tile Sliders|c|bounce|bounce+1 speed*1.1
 Toothpick|c|saw|pierce+1 pierceDmg+0.1
 Needle Rounds|c|saw|pierce+1 size*0.8 dmg*1.06
@@ -24650,7 +27726,7 @@ Air Guitar|c|feather|airRate+0.1 airDmg+0.06
 Jump Rope Champ|c|spring|airRate+0.08 jump*1.06
 Penny Saved|c|gun|refund+0.04
 Boomerang Ammo Bag|c|gun|refund+0.03 mag+3
-Recycling Bin|c|gun|refund+0.05 mag+1|Reduce, reuse, reload.
+Recycling Bin|c|gun|refund+0.05 mag+1
 Stutter Step|c|clock|echo+0.03
 Hiccups|c|bullets|echo+0.025 rate*1.03
 Copy Paste|c|bullets|echo+0.035 spread+0.004
@@ -24663,14 +27739,14 @@ Pat on the Back|c|heart|killShield+8 regen+0.5
 Paper Tiger|c|skull|hpDmg+0.008
 Termite Rounds|c|skull|hpDmg+0.006 rate*1.05
 Corn Flakes|c|heart|maxHp+12
-Banana|c|heart|maxHp+6 stam+15|Potassium!
+Banana|c|heart|maxHp+6 stam+15
 Blueberry Muffin|c|heart|maxHp+8 move*1.02
 Pancake Stack|c|heart|maxHp+16 move*0.99
 Bubble Tea|c|heart|regen+0.8 jump*1.04
 Oven Mitts|c|shield|armor+0.03 burn+1
 Cardboard Cutout|c|shield|dodge+0.03
 Slippery Fish|c|shield|dodge+0.025 move*1.02
-Tin Bucket|c|shield|armor+0.05 move*0.98|Fits like a helmet.
+Tin Bucket|c|shield|armor+0.05 move*0.98
 Toy Shield|c|shield|shield+8
 Soap Bubble|c|shield|shield+6 jump*1.03
 Pinecone|c|saw|thorns+0.08
@@ -24722,7 +27798,7 @@ Birthday Candle|c|star|critMult+0.15
 Bullseye Sticker|c|target|headMult+0.12
 Dart Board|c|target|headMult+0.1 spread*0.95
 Cannon Confetti|c|confetti|confetti+1 dmg*1.05
-Crayon Box|c|confetti|rainbow+1 rate*1.05|64 colours.
+Crayon Box|c|confetti|rainbow+1 rate*1.05
 Finger Guns|c|confetti|confetti+1 rate*1.04 luck+0.02
 Bubble Wand|c|bullet|size*1.2 bgrav+-2
 Kazoo|c|star|kb*1.15 confetti+1
@@ -24758,12 +27834,12 @@ Tuning Fork|c|knife|knife+11 waveSpeed*1.15
 Pocket Comb|c|knife|knife+9 knifeCd*0.95 move*1.02
 Icicle Pick|c|knife|knife+11 freeze+0.1
 Hot Spatula|c|knife|knife+11 burn+3
-Swiss Army Tool|c|knife|knife+10 shotgun+6 sniper+6|Something for everyone.
+Swiss Army Tool|c|knife|knife+10 shotgun+6 sniper+6
 Prom Night|u|confetti|confetti+1 rainbow+1 dmg*1.14
 Streak Keeper|u|fist|combo+0.025
 Speed Bag|u|fist|combo+0.02 rate*1.1
 Piano Hands|u|fist|combo+0.018 reload*0.85
-Rhythm Game|u|star|combo+0.02 crit+0.05|Perfect! Perfect! Good.
+Rhythm Game|u|star|combo+0.02 crit+0.05
 Rally Points|u|star|combo+0.018 stamOnHit+3
 Geometry Homework|u|bounce|bounce+2 bounceDmg+0.2
 Pinball Tilt|u|bounce|bounceDmg+0.35 bounce+1
@@ -24816,7 +27892,7 @@ Change Jar|u|gun|refund+0.06 crit+0.05
 Spare Me|u|gun|refund+0.06 mag+5
 Boomerang Budget|u|gun|refund+0.07 reload*0.9
 Stereo Sound|u|bullets|echo+0.07
-Deja Vu|u|bullets|echo+0.06 dmg*1.06|Deja vu.
+Deja Vu|u|bullets|echo+0.06 dmg*1.06
 Parrot|u|bullets|echo+0.05 rate*1.08
 Kick Drum|u|bullets|echo+0.06 kb*1.25
 Victory Lap|u|boot|killSpeed+0.25
@@ -24827,7 +27903,7 @@ Spoils of War|u|shield|killShield+20
 Fan Mail|u|heart|killShield+15 killSpeed+0.1
 Acid Drops|u|drop|hpDmg+0.015
 Woodpecker|u|skull|hpDmg+0.012 rate*1.1
-Tax Collector|u|skull|hpDmg+0.013 luck+0.05|He always comes back.
+Tax Collector|u|skull|hpDmg+0.013 luck+0.05
 Sunday Roast|u|heart|maxHp+25
 Garlic Knots|u|heart|maxHp+16 lifesteal+0.03
 Stew Pot|u|heart|maxHp+18 regen+1
@@ -24856,7 +27932,7 @@ Bike Pump|u|drop|sprintCost*0.75 stam+15
 Marching Band|u|boot|sprintDmg+0.2 stamRegen*1.15
 Drive-Thru|u|boot|sprintDmg+0.18 hpOnHit+0.8
 Bench Warmer|u|target|stillDmg+0.3
-Garden Gnome|u|target|stillDmg+0.25 armor+0.04|Do not blink.
+Garden Gnome|u|target|stillDmg+0.25 armor+0.04
 Cornered Badger|u|fist|berserk+0.2 lifesteal+0.03
 Bee Keeper|u|homing|homing+2 rate*1.06
 Lost and Found|u|homing|homing+1.5 life*1.3
@@ -24864,7 +27940,7 @@ Homing Pigeon|u|homing|homing+2.2 speed*0.92 dmg*1.08
 Gift Wrap|u|bomb|explode+2 confetti+1
 Soda Shake|u|boom|explode+1.8 kb*1.2
 Baking Soda|u|boom|explode+1.6 rate*1.06
-Whoopee Cushion|u|boom|explode+1.4 kb*1.4|Classy.
+Whoopee Cushion|u|boom|explode+1.4 kb*1.4
 Sparkler|u|fire|explode+1.2 burn+4
 Christmas Lights|u|bolt|chain+1 rainbow+1 dmg*1.05
 Loose Wiring|u|bolt|chain+1 echo+0.03
@@ -24883,7 +27959,7 @@ Electric Toothbrush|u|battery|rate*1.18
 Turbo Fan|u|battery|rate*1.16 kb*1.15
 Leaf Spring|u|spring|kb*1.3 dmg*1.1
 Bowling Shoes|u|boot|kb*1.2 kbRes+0.15 move*1.03
-Frying Pan|u|fist|dmg*1.2 kb*1.2 rate*0.96|Bonk.
+Frying Pan|u|fist|dmg*1.2 kb*1.2 rate*0.96
 Paint Roller|u|bullet|size*1.5 dmg*1.08
 Cinder Block|u|bullet|dmg*1.28 speed*0.88
 Anvil Rounds|u|bullet|dmg*1.35 bgrav+6
@@ -24896,7 +27972,7 @@ Kite Tail|u|bullet|life*1.4 speed*1.1
 Magnifying Glass|u|eye|crit+0.1
 Loaded Coin|u|clover|crit+0.08 critMult+0.15
 Four Aces|u|clover|luck+0.12
-Magic Eight Ball|u|dice|luck+0.08 crit+0.05|Outlook good.
+Magic Eight Ball|u|dice|luck+0.08 crit+0.05
 Diamond Dust|u|star|critMult+0.35
 Papercut Special|u|star|critMult+0.25 rate*1.05
 Apple on a Head|u|target|headMult+0.3
@@ -24911,11 +27987,11 @@ Zipper Pouch|u|clock|reload*0.75
 Magician's Sleeve|u|clock|reload*0.8 echo+0.03
 Second Magazine|u|clock|reload*0.82 mag+5
 Popcorn Reload|u|vortex|reloadNova+8 cluster+1
-Smoke Break|u|vortex|reloadNova+6 calmFast+0.4
+Short Break|u|vortex|reloadNova+6 calmFast+0.4
 Leftover Mines|u|bomb|mine+1 kbRes+0.1
 Tin Mines|u|bomb|mine+1 maxHp+10
 Firefly|u|orbit|orbit+1 burn+3
-Pet Rock|u|orbit|orbit+1 armor+0.04|Loyal.
+Pet Rock|u|orbit|orbit+1 armor+0.04
 Ladybug|u|orbit|orbit+1 luck+0.05
 Trampoline Park|u|spring|jumpBoom+14 jump*1.06
 Double Bounce|u|spring|jumpBoom+16 bounce+1
@@ -24956,7 +28032,7 @@ Sickle|u|knife|knife+20 combo+0.02
 Harvest Moon|u|knife|knife+18 waveSize*1.3
 Whistle Cut|u|knife|knife+18 waveSpeed*1.3 waveDmg*1.1
 Bone Saw|u|knife|knife+22 hpDmg+0.01
-Meat Hook|u|knife|knife+26 knifeKb*0.4|Stay.
+Meat Hook|u|knife|knife+26 knifeKb*0.4
 Kitchen Nightmare|u|knife|knife+20 berserk+0.18
 Spin Class|u|knife|knife+18 knifeCd*0.92 stamRegen*1.2
 Triple Threat Kit|u|star|knife+14 shotgun+14 sniper+14
@@ -24981,7 +28057,7 @@ Winter Olympics|r|ice|freeze+0.25 move*1.1
 Snow Leopard|r|ice|freeze+0.25 dodge+0.06 killSpeed+0.15
 Bear Hug|r|fist|nearDmg+0.4 maxHp+20
 Knuckle Sandwich|r|fist|nearDmg+0.35 kb*1.6
-Headbutt|r|fist|nearDmg+0.3 stomp+40|Not recommended.
+Headbutt|r|fist|nearDmg+0.3 stomp+40
 Satellite Dish|r|target|farDmg+0.4 homing+1
 Longitude|r|target|farDmg+0.45 life*1.4
 Message in a Bottle|r|target|farDmg+0.35 pierce+2
@@ -24995,7 +28071,7 @@ Weapon Master|r|star|swapDmg+0.45
 Arsenal Dance|r|star|swapDmg+0.35 knifeSwap*0.5
 Trick Holster|r|clock|swapDmg+0.3 echo+0.08
 Mountain Roots|r|shield|kbRes+0.5
-Immovable Object|r|shield|kbRes+0.4 armor+0.1|Meets no force it dislikes.
+Immovable Object|r|shield|kbRes+0.4 armor+0.1
 Stone Garden|r|shield|kbRes+0.3 maxHp+30
 Monk Mode|r|moon|calmFast+1.8
 Inner Peace|r|moon|calmFast+1.4 armor+0.06
@@ -25006,12 +28082,12 @@ Sky Barrage|r|wing|airRate+0.3 pellets+1
 Coupon Book|r|gun|refund+0.15
 Investment Banker|r|gun|refund+0.1 mag+12
 Loop Pedal|r|gun|refund+0.1 echo+0.06
-Xerox|r|bullets|echo+0.14|PC LOAD LETTER.
+Xerox|r|bullets|echo+0.14
 Doppelganger|r|bullets|echo+0.1 cloak+0.4
 Double Feature|r|bullets|echo+0.1 pellets+1 dmg*0.92
 Afterparty|r|confetti|killSpeed+0.35 confetti+1 dmg*1.12
 Predator Sprint|r|boot|killSpeed+0.4 sprintMult*1.06
-Killing Spree|r|fist|killRage+0.4
+Winning Spree|r|fist|killRage+0.4
 Chain Reaction|r|fist|killRage+0.3 explode+1.8
 War Drums|r|fist|killRage+0.25 momentum+0.03
 War Bonds|r|shield|killShield+35
@@ -25030,7 +28106,7 @@ Knight's Oath|r|shield|armor+0.09 knife+25
 Static Shield|r|shield|shield+22 chain+1
 Mirror Bubble|r|shield|shield+20 reflect+0.12
 Shadow Boxing|r|boot|dodge+0.08 rate*1.12
-Drunken Master|r|boot|dodge+0.1 wave+0.5 dmg*1.12|Wobbly but effective.
+Wobbly Master|r|boot|dodge+0.1 wave+0.5 dmg*1.12
 Porcupine Parade|r|saw|thorns+0.35
 Iron Maiden|r|saw|thorns+0.28 armor+0.06
 Karma|r|shield|reflect+0.15 opener+0.2
@@ -25060,13 +28136,13 @@ Bouquet|r|bullets|pellets+3 fan+1 dmg*0.85
 Two-Faced|r|bullets|back+1 dmg*1.2
 Octopus Arms|r|bullets|pellets+3 homing+1 dmg*0.8
 Fractal Seeds|r|split|split+4 homing+1
-Matryoshka|r|split|split+3 cluster+3|There is always a smaller one.
+Matryoshka|r|split|split+3 cluster+3
 Pomegranate|r|split|cluster+6 burn+4
 Woodchipper|r|gun|rate*1.45 dmg*0.92
 Jet Engine|r|gun|rate*1.35 speed*1.2
 Knitting Circle|r|gun|rate*1.3 homing+1.5
 Hydraulic Press|r|bullet|dmg*1.5 rate*0.9
-Tungsten Cube|r|bullet|dmg*1.45 speed*0.9 kb*1.3|It is so heavy.
+Tungsten Cube|r|bullet|dmg*1.45 speed*0.9 kb*1.3
 Obsidian Core|r|bullet|dmg*1.35 burn+4
 Gemstone Rounds|r|star|dmg*1.3 crit+0.08
 Bank Vault|r|gun|mag+25 armor+0.05
@@ -25077,12 +28153,12 @@ Fireworks Reload|r|vortex|reloadNova+14 burn+3
 Reload Minefield|r|bomb|mine+2 reload*0.85
 Mine Craftsman|r|bomb|mine+2 explode+1.2
 Lucky Streak|r|clover|luck+0.18 killRage+0.12
-Casino Night|r|dice|luck+0.2 critMult+0.2
+Lucky Night|r|dice|luck+0.2 critMult+0.2
 Rabbit's Revenge|r|clover|luck+0.15 jump*1.12
 Surgeon|r|star|crit+0.2
 Heartbreaker|r|star|critMult+0.7
 Shattered Diamond|r|star|critMult+0.5 split+2
-Dentist Appointment|r|target|headMult+0.55|Open wide.
+Dentist Appointment|r|target|headMult+0.55
 Crown Remover|r|target|headMult+0.45 opener+0.15
 Mirage|r|ghost|cloak+0.8 dodge+0.04
 Smoke and Mirrors|r|ghost|cloak+0.6 reflect+0.1
@@ -25103,9 +28179,9 @@ Drumroll|r|star|bigShot+1.4 rate*1.08
 Fifth Avenue|r|star|bigShot+1.2 luck+0.1
 Snowball Fight|r|fist|momentum+0.06
 Undefeated|r|fist|momentum+0.045 killShield+15
-Overdose of Coffee|r|battery|adrenaline+0.3 rate*1.1|Decaf is for quitters.
+Too Much Coffee|r|battery|adrenaline+0.3 rate*1.1
 Zoom Call|r|battery|adrenaline+0.22 sprintDmg+0.15
-Mercy Killing|r|skull|execute+0.12
+Mercy Touch|r|skull|execute+0.12
 Bouncer's List|r|skull|execute+0.08 kb*1.4
 Magic Reload|r|skull|killReload+1 dmg*1.12
 Storm Finger|r|bolt|thunder+30 crit+0.08
@@ -25147,7 +28223,7 @@ Geometry Lord|e|bounce|bounceDmg+1 bounce+3
 Long Skewer|e|saw|pierce+8 pierceDmg+0.4
 Drill Sergeant|e|saw|pierceDmg+0.8 pierce+3
 Forest Fire|e|fire|burn+16 vsBurn+0.4
-Hell's Kitchen|e|fire|burn+14 nearDmg+0.35|It is RAW!
+Hell's Kitchen|e|fire|burn+14 nearDmg+0.35
 Ash Wednesday|e|fire|vsBurn+0.8 burn+8
 Glacial Epoch|e|ice|freeze+0.45 vsSlow+0.4
 Shatterpoint|e|ice|vsSlow+0.8 freeze+0.25
@@ -25168,7 +28244,7 @@ Sanctuary|e|moon|calmFast+2 shield+30
 Attack Helicopter|e|wing|airRate+0.7 glide+1
 Angel of Death|e|wing|airRate+0.5 airDmg+0.5
 Perpetual Motion|e|gun|refund+0.25
-Money Printer|e|gun|refund+0.2 rate*1.25|Brrrr.
+Money Printer|e|gun|refund+0.2 rate*1.25
 Hall of Echoes|e|bullets|echo+0.25
 Parallel Universe|e|bullets|echo+0.18 ghost+1 dmg*0.95
 Time Loop|e|clock|echo+0.18 reload*0.6
@@ -25209,7 +28285,7 @@ Machine Gun Nest|e|gun|rate*1.8 stillDmg+0.2
 Vulcan Cannon|e|gun|rate*2 spread+0.015 dmg*0.88
 Hydra Volley|e|bullets|pellets+4 dmg*0.85
 Pentagram|e|bullets|pellets+4 fan+1 burn+8 dmg*0.8
-Janus|e|bullets|back+2 pellets+1|Looks both ways.
+Janus|e|bullets|back+2 pellets+1
 Neutron Star Core|e|bullet|dmg*1.8 speed*0.9
 Meteorite Rounds|e|bullet|dmg*1.6 burn+8 bgrav+4
 Heavyweight Title|e|fist|dmg*1.65 kb*1.6 rate*0.92
@@ -25219,11 +28295,11 @@ Ammo Dump|e|gun|mag+60
 Weapons Depot|e|gun|mag+35 refund+0.08
 Hyperspeed Reload|e|clock|reload*0.25
 Dragon's Hoard|e|dice|luck+0.35
-House Always Wins|e|dice|luck+0.25 crit+0.15
+Luck Always Wins|e|dice|luck+0.25 crit+0.15
 Guaranteed Pain|e|star|crit+0.35
 Obliterate|e|star|critMult+1.2
 Brain Surgeon|e|target|headMult+1
-Puppet Master|e|vortex|kb*-2.5 nearDmg+0.3|Dance.
+Puppet Master|e|vortex|kb*-2.5 nearDmg+0.3
 Vanish|e|ghost|cloak+1.5
 Phase Shift|e|ghost|ghost+1 dodge+0.1
 Crimson Tide|e|heart|lifesteal+0.22
@@ -25239,7 +28315,7 @@ Fifth Symphony|e|star|bigShot+3
 Avalanche of Wins|e|fist|momentum+0.1
 Final Mercy|e|skull|execute+0.2
 Heavenly Wrath|e|bolt|thunder+70 crit+0.12
-Laser Pointer of Doom|e|star|strike+70|The cat will love it.
+Laser Pointer of Doom|e|star|strike+70
 Hoverboard|e|wing|glide+1 move*1.15 airRate+0.2
 Gun Rain|e|gun|throwN+40 throwCd*0.6
 Whirlpool Gun|e|vortex|hole+0.6 dmg*1.1
@@ -25268,13 +28344,13 @@ Gladiator King|l|fist|nearDmg+1.1 maxHp+50
 God's Telescope|l|target|farDmg+1.2 headMult+0.5
 One Punch|l|skull|opener+1.5
 Ambush of the Century|l|skull|opener+1 cloak+1
-All In|l|gun|lowAmmo+1.8|Push the chips forward.
+All In|l|gun|lowAmmo+1.8
 Master of Arms|l|star|swapDmg+1.2 knifeSwap*0.4
 World Tree|l|shield|kbRes+0.8 maxHp+80 regen+4
 Nirvana|l|moon|calmFast+3.5 regen+5
 Valkyrie|l|wing|airRate+1 airDmg+0.6 jumps+2
 Infinite Money|l|gun|refund+0.45
-Ouroboros|l|gun|refund+0.3 echo+0.2|It feeds itself.
+Ouroboros|l|gun|refund+0.3 echo+0.2
 Broken Record|l|bullets|echo+0.45
 Multiverse|l|bullets|echo+0.3 pellets+3 dmg*0.9
 Bloodlust|l|fist|killRage+1.2 killSpeed+0.5
@@ -25303,7 +28379,7 @@ Cambrian Explosion|l|split|split+14 homing+2
 Ammo Dimension|l|gun|mag+500 reload*0.8
 Loaded Universe|l|dice|luck+0.55 critMult+0.5
 Certain Death|l|star|crit+0.5 critMult+0.8
-Decapitator|l|target|headMult+1.8
+Terror of Helmets|l|target|headMult+1.8
 Nosferatu's Heir|l|heart|lifesteal+0.35 maxHp+30
 Ghost Protocol|l|ghost|cloak+2 opener+0.6 move*1.15
 Ninth Planet|l|orbit|orbit+8
@@ -25311,7 +28387,7 @@ Fifth Horseman|l|star|bigShot+5.5
 Snowball Avalanche|l|fist|momentum+0.18
 Merciless|l|skull|execute+0.3 crit+0.1
 Big Laser in the Sky|l|star|strike+140
-Black Friday|l|vortex|hole+0.9 kb*1.5|Everyone, one door.
+Black Friday|l|vortex|hole+0.9 kb*1.5
 Minefield Mogul|l|bomb|mine+5 explode+3 reload*0.7
 Legend of the Blade|l|knife|knife+140 knifeCd*0.75 combo+0.05
 Tsunami Edge|l|knife|knife+90 knifeWave+4 waveSize*1.4
@@ -25326,7 +28402,7 @@ Beyond the Horizon|m|target|farDmg+2 speed*1.8 pierce+5
 Fists of the Titan|m|fist|nearDmg+2 kb*2 armor+0.15
 The First Shot|m|skull|opener+2.5
 Master of All Weapons|m|star|swapDmg+2 knife+90 shotgun+90 sniper+90
-Eternal Magazine|m|gun|refund+0.7 rate*1.8|Reload? Never heard of it.
+Eternal Magazine|m|gun|refund+0.7 rate*1.8
 Endless Echo|m|bullets|echo+0.8
 Warbringer|m|fist|killRage+2 killSpeed+0.8 killShield+80
 God Eater|m|skull|hpDmg+0.15 lifesteal+0.15
@@ -25344,172 +28420,9 @@ Army of One|m|gun|pellets+8 rate*1.6 dmg*0.85
 Unbroken|m|shield|armor+0.4 shield+120 kbRes+0.5
 Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
 `.trim().split("\n");
-  var pct = (v) => Math.round(Math.abs(v) * 100) + "%";
-  var r1 = (v) => +(+v).toFixed(1);
-  var S = (n, w) => n + " " + w + (Math.abs(n) === 1 ? "" : "s");
-  var MUL = (t) => (op, v) => (op === "*" ? v < 1 ? "-" + pct(1 - v) : "+" + pct(v - 1) : (v < 0 ? "-" : "+") + pct(v)) + " " + t;
-  var ADD = (t) => (op, v) => op === "*" ? MUL(t)(op, v) : (v < 0 ? "-" : "+") + r1(Math.abs(v)) + " " + t;
-  var LEV = (levels) => (op, v) => {
-    let s = levels[0][1];
-    for (const [m, t] of levels) if (v >= m) s = t;
-    return s;
-  };
-  var TEXT = {
-    dmg: MUL("damage"),
-    rate: MUL("fire rate"),
-    speed: MUL("bullet speed"),
-    size: MUL("bullet size"),
-    life: MUL("range"),
-    spread: (op, v) => op === "*" ? "-" + pct(1 - v) + " spread" : "a bit more spread",
-    pellets: (op, v) => "+" + S(v, "bullet") + " per shot",
-    mag: ADD("magazine"),
-    reload: (op, v) => v < 1 ? pct(1 - v) + " faster reload" : pct(v - 1) + " slower reload",
-    kb: (op, v) => v < 0 ? "bullets pull enemies toward you" : MUL("knockback")(op, v),
-    bounce: (op, v) => "+" + S(v, "bounce"),
-    pierce: (op, v) => "bullets go through " + (v === 1 ? "1 more enemy" : v + " more enemies"),
-    homing: LEV([[0, "slight homing"], [1.2, "light homing"], [2, "homing bullets"], [3.5, "strong homing"], [6, "extreme homing"]]),
-    explode: LEV([[0, "small explosions on hit"], [2, "explosions on hit"], [3, "big explosions on hit"], [5, "huge explosions on hit"], [8, "gigantic explosions on hit"]]),
-    split: (op, v) => "bullets split into " + v + " on hit",
-    cluster: (op, v) => "bullets burst into " + v + " minis at the end of their range",
-    chain: (op, v) => "hits chain lightning to " + (v === 1 ? "1 enemy" : v + " enemies"),
-    burn: (op, v) => "burns for " + v + " damage per second",
-    freeze: (op, v) => "hits slow by " + pct(v),
-    lifesteal: (op, v) => "heal " + pct(v) + " of the damage you deal",
-    crit: MUL("crit chance"),
-    critMult: MUL("crit damage"),
-    headMult: MUL("headshot damage"),
-    bgrav: (op, v) => v > 0 ? "bullets drop" : "bullets float upward",
-    wave: () => "wobbly bullets",
-    accel: () => "bullets speed up in flight",
-    grow: () => "bullets grow in flight",
-    hole: (op, v) => v < 0.7 ? "small black holes on hit" : v < 1.2 ? "black holes on hit" : "giant black holes on hit",
-    recoil: () => "every shot pushes you back",
-    sticky: () => "bullets stick, then explode",
-    move: MUL("move speed"),
-    jump: MUL("jump height"),
-    jumps: (op, v) => "+" + S(v, "air jump"),
-    maxHp: ADD("max HP"),
-    regen: (op, v) => "regenerate " + v + " HP per second",
-    stam: ADD("stamina"),
-    stamRegen: MUL("stamina recovery"),
-    sprintCost: (op, v) => v < 1 ? "running costs " + pct(1 - v) + " less stamina" : "running costs " + pct(v - 1) + " more stamina",
-    sprintMult: MUL("running speed"),
-    grav: (op, v) => pct(Math.abs(1 - v)) + (v < 1 ? " lower" : " higher") + " gravity",
-    dash: (op, v) => v === 1 ? "dash (E)" : "dash (E) with a much shorter cooldown",
-    throwN: (op, v) => "throw your gun (Q): it bursts into " + v + " bullets",
-    throwCd: (op, v) => pct(1 - v) + " shorter throw cooldown",
-    armor: (op, v) => v < 0 ? "take " + pct(v) + " more damage" : "take " + pct(v) + " less damage",
-    thorns: (op, v) => "attackers take " + pct(v) + " of the damage",
-    reflect: (op, v) => "reflect " + pct(v) + " of incoming damage",
-    scale: (op, v) => "you are " + pct(Math.abs(1 - v)) + (v < 1 ? " smaller" : " bigger"),
-    orbit: (op, v) => "+" + S(v, "orb") + " circling you",
-    luck: (op, v) => pct(v) + " chance to fire 4 bonus bullets",
-    rainbow: () => "rainbow bullets",
-    confetti: () => "confetti on hit",
-    ghost: () => "bullets pass through walls",
-    back: (op, v) => "also fires " + S(v, "bullet") + " backwards",
-    fan: () => "bullets fly in a fan",
-    glide: () => "glide (hold Space)",
-    slam: (op, v) => "ground pound (C)" + (v > 1 ? ", extra strong" : ""),
-    airDmg: MUL("damage in the air"),
-    berserk: MUL("damage below 40% HP"),
-    sprintDmg: MUL("damage while running"),
-    stillDmg: MUL("damage while standing still"),
-    lastShot: MUL("damage on the last bullet of the magazine"),
-    firstShot: MUL("damage on the first bullet of the magazine"),
-    stamOnHit: (op, v) => "hits give " + v + " stamina",
-    hpOnHit: (op, v) => "hits heal " + v + " HP",
-    reloadNova: (op, v) => "reloading fires a ring of " + v + " bullets",
-    mine: (op, v) => "reloading drops " + S(v, "mine"),
-    shield: (op, v) => "+" + v + " shield that recharges",
-    dodge: (op, v) => pct(v) + " chance to dodge a hit",
-    momentum: MUL("damage per kill this life"),
-    adrenaline: (op, v) => "hits make you " + pct(v) + " faster",
-    stomp: (op, v) => "jumping on heads deals " + v + " damage",
-    jumpBoom: (op, v) => "air jumps send out a " + v + " damage shockwave",
-    dashHit: (op, v) => "dashing into enemies deals " + v + " damage",
-    coldAura: (op, v) => "enemies near you are " + pct(v) + " slower",
-    fireTrail: (op, v) => "leave a burning trail (" + v + " damage per second)",
-    bigShot: (op, v) => "every 5th shot is huge and deals +" + pct(v) + " damage",
-    execute: (op, v) => "hits finish off enemies below " + pct(v) + " HP",
-    thunder: (op, v) => "crits call down lightning for " + v + " damage",
-    cloak: (op, v) => "stand still" + (v >= 1 ? " briefly" : "") + " to turn invisible",
-    killReload: () => "kills reload your gun",
-    killHole: () => "kills open a black hole",
-    strike: (op, v) => "an orbital laser hits the nearest enemy for " + v + " every 6 s",
-    extraLife: (op, v) => "+" + (v === 1 ? "1 extra life" : v + " extra lives"),
-    // knife
-    knife: (op, v) => "knife +" + v + " damage",
-    knifeKb: (op, v) => v < 0 ? "knife hits pull enemies in" : MUL("knife knockback")(op, v),
-    knifeCd: (op, v) => "knife swings " + pct(1 - v) + (v < 1 ? " faster" : " slower"),
-    knifeRange: MUL("knife reach"),
-    knifeSwap: (op, v) => "switch weapons " + pct(1 - v) + " faster",
-    knifeSpd: MUL("speed with the knife out"),
-    knifeWave: (op, v) => "+" + S(v, "slash wave") + " per swing",
-    knifeCrit: MUL("knife crit chance"),
-    knifeLeech: (op, v) => "knife hits heal " + pct(v) + " of the damage",
-    knifeArmor: (op, v) => "take " + pct(v) + " less damage with the knife out",
-    waveDmg: MUL("slash wave damage"),
-    waveSize: MUL("slash wave size"),
-    waveSpeed: MUL("slash wave speed"),
-    // shotgun
-    shotgun: (op, v) => "shotgun +" + v + " damage",
-    sgRate: MUL("shotgun fire rate"),
-    sgReload: (op, v) => (v < 1 ? pct(1 - v) + " faster" : pct(v - 1) + " slower") + " shotgun reload",
-    sgMag: (op, v) => (v < 0 ? "-" : "+") + S(Math.abs(v), "shell"),
-    sgPellets: (op, v) => "+" + S(v, "pellet") + " per blast",
-    sgSpread: (op, v) => (v < 1 ? pct(1 - v) + " tighter" : pct(v - 1) + " wider") + " blast",
-    sgKb: MUL("shotgun knockback"),
-    sgRange: MUL("shotgun range"),
-    sgSpd: MUL("speed with the shotgun out"),
-    sgArmor: (op, v) => "take " + pct(v) + " less damage with the shotgun out",
-    sgLeech: (op, v) => "shotgun hits heal " + pct(v) + " of the damage",
-    // sniper
-    sniper: (op, v) => "sniper +" + v + " damage",
-    snRate: MUL("sniper fire rate"),
-    snReload: (op, v) => pct(1 - v) + " faster sniper reload",
-    snMag: (op, v) => "+" + S(v, "sniper round"),
-    snHead: MUL("sniper headshot damage"),
-    snPierce: (op, v) => "sniper shots go through " + (v === 1 ? "1 more enemy" : v + " more enemies"),
-    snSpeed: MUL("sniper bullet speed"),
-    snCrit: MUL("sniper crit chance"),
-    snSpd: MUL("speed with the sniper out"),
-    snLeech: (op, v) => "sniper hits heal " + pct(v) + " of the damage",
-    snSteady: (op, v) => pct(1 - v) + " steadier sniper shots without zoom",
-    snCharge: MUL("sniper damage while zoomed in"),
-    // new mechanics
-    combo: (op, v) => "+" + r1(v * 100) + "% damage per hit in a row (up to 10 hits)",
-    bounceDmg: MUL("damage per bounce"),
-    pierceDmg: MUL("damage per enemy gone through"),
-    vsBurn: MUL("damage to burning enemies"),
-    vsSlow: MUL("damage to slowed enemies"),
-    hpDmg: (op, v) => "hits also deal " + r1(v * 100) + "% of the enemy's current HP",
-    nearDmg: MUL("damage within 10 m"),
-    farDmg: MUL("damage beyond 35 m"),
-    killSpeed: (op, v) => "+" + pct(v) + " speed for 5 s after a kill",
-    killRage: (op, v) => "+" + pct(v) + " fire rate for 5 s after a kill",
-    killShield: (op, v) => "kills give " + v + " shield",
-    echo: (op, v) => r1(v * 100) + "% chance to fire a shot twice",
-    refund: (op, v) => pct(v) + " chance that a hit gives the bullet back",
-    opener: MUL("damage to enemies at full health"),
-    lowAmmo: (op, v) => "up to +" + pct(v) + " damage as the magazine runs out",
-    swapDmg: (op, v) => "+" + pct(v) + " damage for 3 s after switching weapons",
-    kbRes: (op, v) => (v < 0 ? pct(v) + " more" : pct(v) + " less") + " knockback on you",
-    calmFast: (op, v) => "heal back to full " + v + " s sooner",
-    airRate: MUL("fire rate in the air"),
-    expireBoom: () => "bullets explode at the end of their range"
-  };
-  function describe(mods) {
-    const parts = mods.map(([k, op, v]) => {
-      if (!TEXT[k]) throw new Error("no text for " + k);
-      return TEXT[k](op, v);
-    });
-    const s = parts.join(", ");
-    return s[0].toUpperCase() + s.slice(1);
-  }
-  var ROWS2 = [...LIST, ...MORE].map((l) => {
-    const [n, r, i, m, f] = l.split("|");
-    return [n, r, i, f || "", m];
+  var ROWS2 = [...LIST2, ...MORE].map((l) => {
+    const [n, r, i, m] = l.split("|");
+    return [n, r, i, "", m];
   });
 
   // js/upgrades.js
@@ -25758,8 +28671,8 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     ["Grenade Gun", "r", "bomb", "Bullets arc with gravity, bounce once, explode big", "bgrav+25 explode+3.5 bounce+1"],
     ["Mortar", "e", "bomb", "Heavy arcing shells with huge explosions", "bgrav+40 explode+6 dmg*1.5 speed*0.7 rate*0.6"],
     ["Hot Potato", "r", "fire", "Burn 10/s and explode when range ends", "burn+10 expireBoom+1 explode+2"],
-    ["Kamikaze", "e", "bomb", "Triple death explosion, +25% damage", "deathBomb+3 dmg*1.25"],
-    ["Martyrdom", "u", "skull", "Explode when you die", "deathBomb+1"],
+    ["Loud Exit", "e", "bomb", "Triple death explosion, +25% damage", "deathBomb+3 dmg*1.25"],
+    ["Farewell Boom", "u", "skull", "Explode when you die", "deathBomb+1"],
     ["Spite", "r", "bomb", "Huge explosion when you die", "deathBomb+2"],
     // ---------- bounce / pierce / ghost ----------
     ["Rubber Bullets", "c", "bounce", "Bullets bounce once", "bounce+1"],
@@ -25783,7 +28696,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     ["Boomerang", "r", "homing", "Bullets fly back to you, pierce 1", "boomerang+1 pierce+1"],
     ["Return to Sender", "e", "homing", "Boomerang, pierce 3, +25% damage", "boomerang+1 pierce+3 dmg*1.25"],
     ["Zigzag", "c", "bolt", "Bullets wiggle, +10% damage", "wave+1 dmg*1.1"],
-    ["Drunk Bullets", "u", "dice", "Bullets wobble wildly, +25% damage", "wave+3 dmg*1.25"],
+    ["Dizzy Bullets", "u", "dice", "Bullets wobble wildly, +25% damage", "wave+3 dmg*1.25"],
     ["Snake Shot", "r", "vortex", "Big S-curves, pierce 2", "wave+2 pierce+2"],
     ["Accelerator", "u", "rocket", "Bullets speed up as they fly", "accel+1.5"],
     ["Light Speed", "e", "bolt", "Bullets accelerate massively, +30% damage", "accel+4 dmg*1.3"],
@@ -26167,11 +29080,11 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     ["Meteor Boots", "r", "boom", "Big ground pound (C), +2 air jumps", "slam+2 jumps+2"],
     ["Flicker Step", "r", "ghost", "Double dash (E), +15% move speed", "dash+2 move*1.15"],
     ["Twin Turbo", "r", "battery", "x1.6 fire rate, -40% reload time", "rate*1.6 reload*0.6"],
-    ["Execution", "r", "skull", "Crits deal x3.5, +15% crit chance", "critMult+1.5 crit+0.15"],
+    ["Finishing Move", "r", "skull", "Crits deal x3.5, +15% crit chance", "critMult+1.5 crit+0.15"],
     ["Saw Blades", "r", "saw", "Pierce 3, bounce 2, +20% bullet size", "pierce+3 bounce+2 size*1.2"],
     ["Sparkler Finale", "r", "confetti", "Bursts into 5, explosive, rainbow", "cluster+5 explode+1 rainbow+1 confetti+1"],
     ["Supernova Lite", "r", "star", "Kills release a ring of bullets, +15% damage", "nova+1 dmg*1.15"],
-    ["Martyr Vest", "r", "bomb", "Explode on death, +30 max HP", "deathBomb+1 maxHp+30"],
+    ["Surprise Vest", "r", "bomb", "Explode on death, +30 max HP", "deathBomb+1 maxHp+30"],
     ["Hand Grenade", "r", "bomb", "Q: throw your gun (12 bullets), -20% cooldown", "throwN+12 throwCd*0.8"],
     ["Pocket Singularity", "r", "vortex", "Small black holes on impact, slow 15%", "hole+0.6 freeze+0.15"],
     ["Bunker Down", "r", "gun", "+90% damage while standing still, +15 magazine", "stillDmg+0.9 mag+15"],
@@ -26310,7 +29223,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     ["Belly Flop", "r", "boom", "Slam down from the air (crouch)", "slam+1"],
     ["Spiked Shell", "r", "shield", "Attackers take 20 thorn damage, 8% armor", "thorns+20 armor+0.08"],
     ["Payday", "r", "clover", "+20% luck: rarer upgrade cards", "luck+0.2"],
-    ["Execution Style", "r", "skull", "+1x headshot damage, +10% crit", "headMult+1 crit+0.1"],
+    ["Finishing Style", "r", "skull", "+1x headshot damage, +10% crit", "headMult+1 crit+0.1"],
     ["Rocket Rounds", "r", "rocket", "Bullets speed up, +25% damage", "accel+1 dmg*1.25"],
     ["Snowball Rounds", "r", "moon", "Bullets grow as they fly, +15% damage", "grow+1 dmg*1.15"],
     ["Hand Howitzer", "e", "gun", "x2.2 damage, +50% knockback, -30% fire rate", "dmg*2.2 kb*1.5 rate*0.7"],
@@ -26822,7 +29735,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     ["Absolute Zero Aura", "e", "ice", "Cold aura 45%, bullets slow 20%", "coldAura+0.45 freeze+0.2"],
     ["Phoenix Trail", "e", "fire", "Fire trail burn 16, burn 8", "fireTrail+16 burn+8"],
     ["Railgun Fifth", "e", "sniper", "Big shot +300% damage, pierce 2", "bigShot+3 pierce+2"],
-    ["Death Sentence", "e", "skull", "Execute under 22% HP, +15% crit", "execute+0.22 crit+0.15"],
+    ["Final Sentence", "e", "skull", "Execute under 22% HP, +15% crit", "execute+0.22 crit+0.15"],
     ["Zeus Crits", "e", "bolt", "Thunder crits +70, +12% crit, chain 1", "thunder+70 crit+0.12 chain+1"],
     ["Predator Camo", "e", "eye", "Cloak: invisible after 0.75s still, +50% damage when still, +20% headshot", "cloak+3 stillDmg+0.5 headMult+0.2"],
     ["Gravity Grave", "e", "vortex", "Kill hole (large), black hole bullets", "killHole+1.5 hole+0.6"],
@@ -26961,7 +29874,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
   }));
   for (const r of ROWS2) {
     const mods = parseMods(r[4]);
-    UPGRADES.push({ id: UPGRADES.length, name: r[0], rarity: r[1], icon: r[2], desc: describe(mods) + (r[3] ? ". " + r[3] : ""), mods });
+    UPGRADES.push({ id: UPGRADES.length, name: r[0], rarity: r[1], icon: r[2], desc: r[3], mods });
   }
   function computeStats(ids) {
     const s = { ...BASE };
@@ -27069,10 +29982,10 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
 
   // js/icons.js
   var cache = /* @__PURE__ */ new Map();
-  function star(g, cx, cy, spikes, r0, r12, rot = -Math.PI / 2) {
+  function star(g, cx, cy, spikes, r0, r1, rot = -Math.PI / 2) {
     g.beginPath();
     for (let i = 0; i < spikes * 2; i++) {
-      const r = i % 2 ? r12 : r0;
+      const r = i % 2 ? r1 : r0;
       const a2 = rot + i * Math.PI / spikes;
       g.lineTo(cx + Math.cos(a2) * r, cy + Math.sin(a2) * r);
     }
@@ -27335,7 +30248,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       for (let k = 0; k < 3; k++) {
         g.beginPath();
         for (let i = 0; i < 60; i++) {
-          const t = i / 60, a2 = t * 5 + k * Math.PI * 2 / 3, r = 4 + t * 40;
+          const t2 = i / 60, a2 = t2 * 5 + k * Math.PI * 2 / 3, r = 4 + t2 * 40;
           g.lineTo(50 + Math.cos(a2) * r, 50 + Math.sin(a2) * r);
         }
         g.stroke();
@@ -27621,10 +30534,10 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       g.stroke();
       g.lineWidth = 2;
       for (let i = 1; i < 6; i++) {
-        const t = i / 6;
+        const t2 = i / 6;
         g.beginPath();
-        g.moveTo(84 - 60 * t, 10 + 56 * t);
-        g.lineTo(84 - 60 * t + 12, 10 + 56 * t + 4);
+        g.moveTo(84 - 60 * t2, 10 + 56 * t2);
+        g.lineTo(84 - 60 * t2 + 12, 10 + 56 * t2 + 4);
         g.stroke();
       }
     },
@@ -27843,13 +30756,16 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
   var enc = new TextEncoder();
   var bytes = (x) => enc.encode(JSON.stringify(x)).length;
   var idOf = (p) => p && typeof p === "object" ? p.id : p;
+  var isBot = (id) => /^bot-/.test(id);
+  var cleanName = (n) => typeof n === "string" ? n.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, 32) : "";
   var isColor = (c) => typeof c === "string" && /^#[0-9a-f]{3,8}$/i.test(c);
   var isVec = (a2) => Array.isArray(a2) && a2.length === 3 && a2.every(Number.isFinite);
-  function enterRoom(onRoom, onAction, onOffline) {
+  function enterRoom(onRoom, onAction, onOffline, onRoomError) {
     if (!iu) return false;
     iu.on("room", onRoom);
     iu.on("message", onAction);
     iu.on("offline", onOffline);
+    iu.on("roomError", onRoomError);
     iu.join();
     return true;
   }
@@ -27891,6 +30807,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       this.started = false;
       this.self = null;
       this.players = /* @__PURE__ */ new Set();
+      this.names = /* @__PURE__ */ new Map();
       this.owner = /* @__PURE__ */ new Map();
       this.ents = /* @__PURE__ */ new Map();
       this.lastSeq = /* @__PURE__ */ new Map();
@@ -27904,21 +30821,23 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       this.received = 0;
       this.rejected = 0;
       this.statusKey = "";
+      this.tries = 0;
+      this.retryT = 0;
     }
     start() {
       if (this.started) return !!iu;
       this.started = true;
       if (!iu || typeof iu.join !== "function") {
         this.offline = true;
-        this.status("offline", "Offline \u2014 playing with bots");
+        this.status("offline", "net.offline");
         return false;
       }
-      this.status("connecting", "Joining a room\u2026");
-      enterRoom((r) => this.onRoom(r), (m) => this.onAction(m), () => this.onOffline());
+      this.status("connecting", "net.joining");
+      enterRoom((r) => this.onRoom(r), (m) => this.onAction(m), () => this.onOffline(), () => this.onRoomError());
       setTimeout(() => {
         if (this.self === null && !this.offline) {
           this.offline = true;
-          this.status("offline", "No room yet \u2014 playing with bots\u2026");
+          this.status("offline", "net.noRoom");
         }
       }, 5e3);
       setInterval(() => this.tick(), 50);
@@ -27928,11 +30847,12 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     join() {
       return this.start();
     }
-    status(s, txt) {
-      const key = s + "|" + txt;
-      if (key === this.statusKey) return;
-      this.statusKey = key;
-      this.onStatus(s, txt);
+    // key = a text in lang/text.js, n = its number (every player reads the status in their own language)
+    status(s, key, n) {
+      const k = [s, key, n].join("|");
+      if (k === this.statusKey) return;
+      this.statusKey = k;
+      this.onStatus(s, key, { n });
     }
     onRoom(room) {
       const self2 = idOf(room && room.self);
@@ -27940,17 +30860,34 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       this.self = String(self2);
       this.offline = false;
       this.connected = true;
+      this.tries = 0;
+      clearTimeout(this.retryT);
       const list = Array.isArray(room.players) ? room.players : [];
       const now3 = new Set(list.map(idOf).filter((x) => x !== void 0 && x !== null).map(String).filter((x) => x !== this.self));
       for (const old of this.players) if (!now3.has(old)) this.dropPlayer(old);
       this.players = now3;
+      for (const p of list) if (p && typeof p === "object" && p.id !== void 0 && p.id !== null) this.names.set(String(p.id), cleanName(p.playerName));
       this.elect();
     }
     onOffline() {
       this.connected = false;
       this.offline = true;
       this.isHost = false;
-      this.status("offline", "Connection lost \u2014 playing with bots, reconnecting\u2026");
+      this.status("offline", "net.lost");
+    }
+    // the room could not be entered: say so, play with bots and ask again after a pause (5 s, 10 s, 20 s, then every 30 s)
+    onRoomError() {
+      this.connected = false;
+      this.offline = true;
+      this.isHost = false;
+      this.status("offline", "net.roomError");
+      clearTimeout(this.retryT);
+      this.retryT = setTimeout(() => {
+        try {
+          iu.join();
+        } catch (e) {
+        }
+      }, Math.min(3e4, 5e3 * 2 ** this.tries++));
     }
     // a player left the room: remove their avatar and their bots, forget their ids
     dropPlayer(from) {
@@ -27961,17 +30898,26 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       for (const [k, f] of [...this.owner]) if (f === from) this.owner.delete(k);
       this.lastSeq.delete(from);
       this.activeAt.delete(from);
+      this.names.delete(from);
+    }
+    // The name shown for a player is the nickname IU gives for their place in the room, never the one in a message
+    // (empty = unknown, the game writes "Player" in the reader's language). Bots keep the names their runner gave them.
+    nameFor(id, said) {
+      if (typeof id !== "string") return "";
+      if (isBot(id)) return typeof said === "string" ? said.slice(0, 16) : "";
+      const from = this.owner.get(id);
+      return from !== void 0 && this.names.get(from) || "";
     }
     // the bot runner: lowest IU id among the players who are playing right now
     elect() {
       if (this.self === null || this.offline) return;
-      const t = performance.now(), cands = [];
+      const t2 = performance.now(), cands = [];
       if (this.canHost()) cands.push(this.self);
-      for (const p of this.players) if (t - (this.activeAt.get(p) ?? -1e9) < ACTIVE_MS) cands.push(p);
+      for (const p of this.players) if (t2 - (this.activeAt.get(p) ?? -1e9) < ACTIVE_MS) cands.push(p);
       cands.sort();
       this.isHost = cands.length > 0 && cands[0] === this.self;
       const n = this.players.size + 1;
-      this.status(this.isHost ? "host" : "client", "Online \xB7 room of " + n + (this.isHost ? " \xB7 you run the bots" : ""));
+      this.status(this.isHost ? "host" : "client", this.isHost ? "net.roomBots" : "net.room", n);
     }
     // may this IU id speak for this player / bot id? The first sender of an id owns it.
     claim(id, from) {
@@ -27991,7 +30937,8 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
         case "s":
           if (!this.claim(m.id, from) || !isVec(m.p) || m.v !== void 0 && !isVec(m.v) || !isColor(m.c) || m.g !== void 0 && !isColor(m.g)) return false;
           if (typeof m.n !== "string" || ![m.ya, m.pi, m.hp, m.mh].every(Number.isFinite)) return false;
-          m.n = m.n.slice(0, 16);
+          m.b = isBot(m.id) ? 1 : 0;
+          m.n = this.nameFor(m.id, m.n);
           if (m.sc !== void 0) m.sc = Math.min(4, Math.max(0.3, +m.sc || 1));
           if (m.o !== void 0) m.o = Math.min(12, Math.max(0, m.o | 0));
           this.ents.set(m.id, from);
@@ -27999,9 +30946,12 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
         case "shot":
           return this.claim(m.o, from) && Array.isArray(m.b) && m.b.every((a2) => Array.isArray(a2) && a2.length >= 9 && [0, 1, 2, 3, 4, 5, 6, 8].every((i) => Number.isFinite(a2[i])) && isColor(a2[7]));
         case "death":
-          return this.claim(m.id, from) && isVec(m.p) && isColor(m.c) && (m.killer === null || typeof m.killer === "string");
+          if (!this.claim(m.id, from) || !isVec(m.p) || !isColor(m.c) || !(m.killer === null || typeof m.killer === "string")) return false;
+          m.n = this.nameFor(m.id, m.n);
+          m.kn = m.killer === null ? null : this.nameFor(m.killer, m.kn);
+          return true;
         case "chat":
-          return this.claim(m.id, from) && typeof m.x === "string";
+          return this.claim(m.id, from) && typeof m.x === "string" && (m.b === void 0 || /^[kd][0-7]$/.test(m.b));
         case "leave": {
           const ok = this.claim(m.id, from);
           if (ok) this.ents.delete(m.id);
@@ -28064,9 +31014,9 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       return this.flush();
     }
     tick() {
-      const t = performance.now();
-      this.tokens = Math.min(RATE, this.tokens + (t - this.lastTick) / 1e3 * RATE);
-      this.lastTick = t;
+      const t2 = performance.now();
+      this.tokens = Math.min(RATE, this.tokens + (t2 - this.lastTick) / 1e3 * RATE);
+      this.lastTick = t2;
       if (this.tokens >= 1) this.flush();
     }
     // one IU message: events first, then the newest state of each entity, all under MAX_BYTES
@@ -28132,42 +31082,42 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     get ok() {
       return !!this.ctx && this.ctx.state === "running";
     }
-    env(g, t, a2, peak, dur) {
-      g.gain.setValueAtTime(1e-4, t);
-      g.gain.exponentialRampToValueAtTime(Math.max(2e-4, peak), t + a2);
-      g.gain.exponentialRampToValueAtTime(1e-4, t + dur);
+    env(g, t2, a2, peak, dur) {
+      g.gain.setValueAtTime(1e-4, t2);
+      g.gain.exponentialRampToValueAtTime(Math.max(2e-4, peak), t2 + a2);
+      g.gain.exponentialRampToValueAtTime(1e-4, t2 + dur);
     }
     tone(type, f0, f1, dur, vol, delay = 0) {
       if (!this.ok) return;
-      const C = this.ctx, t = C.currentTime + delay;
+      const C = this.ctx, t2 = C.currentTime + delay;
       const o = C.createOscillator(), g = C.createGain();
       o.type = type;
-      o.frequency.setValueAtTime(f0, t);
-      o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
-      this.env(g, t, 5e-3, vol, dur);
+      o.frequency.setValueAtTime(f0, t2);
+      o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t2 + dur);
+      this.env(g, t2, 5e-3, vol, dur);
       o.connect(g);
       g.connect(this.master);
-      o.start(t);
-      o.stop(t + dur + 0.05);
+      o.start(t2);
+      o.stop(t2 + dur + 0.05);
     }
     noise(dur, vol, freq, type = "lowpass", f1 = null, q = 1, delay = 0) {
       if (!this.ok) return;
-      const C = this.ctx, t = C.currentTime + delay;
+      const C = this.ctx, t2 = C.currentTime + delay;
       const s = C.createBufferSource();
       s.buffer = this.noiseBuf;
       s.playbackRate.value = 0.8 + Math.random() * 0.4;
       const f = C.createBiquadFilter();
       f.type = type;
       f.Q.value = q;
-      f.frequency.setValueAtTime(freq, t);
-      if (f1) f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+      f.frequency.setValueAtTime(freq, t2);
+      if (f1) f.frequency.exponentialRampToValueAtTime(f1, t2 + dur);
       const g = C.createGain();
-      this.env(g, t, 4e-3, vol, dur);
+      this.env(g, t2, 4e-3, vol, dur);
       s.connect(f);
       f.connect(g);
       g.connect(this.master);
-      s.start(t, Math.random());
-      s.stop(t + dur + 0.05);
+      s.start(t2, Math.random());
+      s.stop(t2 + dur + 0.05);
     }
     shoot(v = 1, heavy = 1) {
       const p = 0.85 + Math.random() * 0.3;
@@ -28255,7 +31205,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       this.tone("sawtooth", 400, 60, 0.6, 0.2);
       this.noise(0.5, 0.4, 1500, "lowpass", 100);
     }
-    reload() {
+    gunReload() {
       this.tone("square", 300, 280, 0.04, 0.06);
       this.tone("square", 500, 480, 0.04, 0.06, 0.12);
     }
@@ -28420,7 +31370,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
   var GOLD = () => M("#d9a441", { metalness: 1, roughness: 0.28 });
   var STEEL = () => M("#9aa3ad", { metalness: 0.9, roughness: 0.3 });
   var X = Math.PI / 2;
-  var P = (geo, mat2, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
+  var P2 = (geo, mat2, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
     const m = new Mesh(geo, mat2);
     m.position.set(x, y, z);
     m.rotation.set(rx, ry, rz);
@@ -28441,89 +31391,89 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
   };
   var sph = (r, k = "sph") => G(k + r, () => new SphereGeometry(r, 18, 12));
   var dome = (r) => G("dome" + r, () => new SphereGeometry(r, 22, 10, 0, Math.PI * 2, 0, Math.PI / 2));
-  var cyl = (r0, r12, h, s = 20) => G(`cyl${r0}_${r12}_${h}_${s}`, () => new CylinderGeometry(r0, r12, h, s));
+  var cyl = (r0, r1, h, s = 20) => G(`cyl${r0}_${r1}_${h}_${s}`, () => new CylinderGeometry(r0, r1, h, s));
   var cone = (r, h, s = 18) => G(`cone${r}_${h}_${s}`, () => new ConeGeometry(r, h, s));
   var box = (w, h, d) => G(`box${w}_${h}_${d}`, () => new BoxGeometry(w, h, d));
   var rbox = (w, h, d, r = 0.03) => G(`rb${w}_${h}_${d}_${r}`, () => new RoundedBoxGeometry(w, h, d, 2, r));
-  var tor = (r, t, arc = Math.PI * 2) => G(`tor${r}_${t}_${arc}`, () => new TorusGeometry(r, t, 8, 24, arc));
+  var tor = (r, t2, arc = Math.PI * 2) => G(`tor${r}_${t2}_${arc}`, () => new TorusGeometry(r, t2, 8, 24, arc));
   var tc = {};
   function tex2(key, draw) {
     if (tc[key]) return tc[key];
     const c = document.createElement("canvas");
     c.width = c.height = 128;
     draw(c.getContext("2d"));
-    const t = new CanvasTexture(c);
-    t.colorSpace = SRGBColorSpace;
-    return tc[key] = t;
+    const t2 = new CanvasTexture(c);
+    t2.colorSpace = SRGBColorSpace;
+    return tc[key] = t2;
   }
   var texM = (key, draw, o = {}) => mc["tex" + key] || (mc["tex" + key] = new MeshStandardMaterial({ map: tex2(key, draw), roughness: 0.75, ...o }));
   var HATS = [
-    { n: "Baseball Cap", b: () => on("head", sc(P(dome(0.355), M("#e23b3b")), 1, 0.75, 1), P(box(0.36, 0.03, 0.26), M("#e23b3b"), 0, 0.09, -0.38, -0.12), P(sph(0.03), M("#e23b3b"), 0, 0.27, 0)) },
-    { n: "Top Hat", b: () => on("head", P(cyl(0.22, 0.22, 0.42), M("#141418", { roughness: 0.5 }), 0, 0.5, 0), P(cyl(0.38, 0.38, 0.03, 28), M("#141418", { roughness: 0.5 }), 0, 0.29, 0), P(cyl(0.225, 0.225, 0.07), M("#b0182e"), 0, 0.34, 0)) },
-    { n: "Beanie", b: () => on("head", sc(P(dome(0.365), M("#2f9e5b", { roughness: 0.95 })), 1, 0.9, 1), P(tor(0.34, 0.05), M("#25804a", { roughness: 0.95 }), 0, 0.05, 0, X), P(sph(0.08), M("#f2f2f2", { roughness: 1 }), 0, 0.36, 0)) },
-    { n: "Cowboy Hat", b: () => on("head", P(cyl(0.56, 0.56, 0.03, 28), M("#8a5a2b"), 0, 0.25, 0), P(cyl(0.22, 0.26, 0.26), M("#8a5a2b"), 0, 0.39, 0), P(cyl(0.262, 0.262, 0.05), M("#3b2412"), 0, 0.29, 0)) },
-    { n: "Party Hat", b: () => on("head", P(cone(0.19, 0.48), texM("party", (g) => {
+    { n: "Baseball Cap", b: () => on("head", sc(P2(dome(0.355), M("#e23b3b")), 1, 0.75, 1), P2(box(0.36, 0.03, 0.26), M("#e23b3b"), 0, 0.09, -0.38, -0.12), P2(sph(0.03), M("#e23b3b"), 0, 0.27, 0)) },
+    { n: "Top Hat", b: () => on("head", P2(cyl(0.22, 0.22, 0.42), M("#141418", { roughness: 0.5 }), 0, 0.5, 0), P2(cyl(0.38, 0.38, 0.03, 28), M("#141418", { roughness: 0.5 }), 0, 0.29, 0), P2(cyl(0.225, 0.225, 0.07), M("#b0182e"), 0, 0.34, 0)) },
+    { n: "Beanie", b: () => on("head", sc(P2(dome(0.365), M("#2f9e5b", { roughness: 0.95 })), 1, 0.9, 1), P2(tor(0.34, 0.05), M("#25804a", { roughness: 0.95 }), 0, 0.05, 0, X), P2(sph(0.08), M("#f2f2f2", { roughness: 1 }), 0, 0.36, 0)) },
+    { n: "Cowboy Hat", b: () => on("head", P2(cyl(0.56, 0.56, 0.03, 28), M("#8a5a2b"), 0, 0.25, 0), P2(cyl(0.22, 0.26, 0.26), M("#8a5a2b"), 0, 0.39, 0), P2(cyl(0.262, 0.262, 0.05), M("#3b2412"), 0, 0.29, 0)) },
+    { n: "Party Hat", b: () => on("head", P2(cone(0.19, 0.48), texM("party", (g) => {
       for (let i = 0; i < 8; i++) {
         g.fillStyle = i % 2 ? "#ff4d6d" : "#ffe600";
         g.fillRect(0, i * 16, 128, 16);
       }
-    }), 0, 0.52, 0), P(sph(0.06), M("#22d3ee"), 0, 0.78, 0)) },
-    { n: "Wizard Hat", b: () => on("head", P(cone(0.3, 0.8), M("#4b2a99"), 0, 0.66, 0, 0.12), P(cyl(0.5, 0.5, 0.03, 28), M("#4b2a99"), 0, 0.26, 0), P(sph(0.05), glowM("#ffd23f"), 0.12, 0.52, -0.25)) },
-    { n: "Chef Hat", b: () => on("head", P(cyl(0.26, 0.26, 0.28), M("#ffffff"), 0, 0.4, 0), sc(P(sph(0.32), M("#ffffff")), 1, 0.6, 1), P(sph(0.16), M("#ffffff"), 0.16, 0.58, 0), P(sph(0.16), M("#ffffff"), -0.16, 0.58, 0)).map((m, i) => {
+    }), 0, 0.52, 0), P2(sph(0.06), M("#22d3ee"), 0, 0.78, 0)) },
+    { n: "Wizard Hat", b: () => on("head", P2(cone(0.3, 0.8), M("#4b2a99"), 0, 0.66, 0, 0.12), P2(cyl(0.5, 0.5, 0.03, 28), M("#4b2a99"), 0, 0.26, 0), P2(sph(0.05), glowM("#ffd23f"), 0.12, 0.52, -0.25)) },
+    { n: "Chef Hat", b: () => on("head", P2(cyl(0.26, 0.26, 0.28), M("#ffffff"), 0, 0.4, 0), sc(P2(sph(0.32), M("#ffffff")), 1, 0.6, 1), P2(sph(0.16), M("#ffffff"), 0.16, 0.58, 0), P2(sph(0.16), M("#ffffff"), -0.16, 0.58, 0)).map((m, i) => {
       if (i === 1) m.position.y = 0.58;
       return m;
     }) },
     { n: "Viking Helmet", b: () => on(
       "head",
-      P(dome(0.37), M("#8c949e", { metalness: 0.8, roughness: 0.35 }), 0, 0.02, 0),
-      P(tor(0.36, 0.035), M("#6b4a26"), 0, 0.04, 0, X),
-      ...[-1, 1].map((s) => P(cone(0.07, 0.36, 12), M("#f3ead8"), 0.36 * s, 0.32, 0, 0, 0, -s * 0.7))
+      P2(dome(0.37), M("#8c949e", { metalness: 0.8, roughness: 0.35 }), 0, 0.02, 0),
+      P2(tor(0.36, 0.035), M("#6b4a26"), 0, 0.04, 0, X),
+      ...[-1, 1].map((s) => P2(cone(0.07, 0.36, 12), M("#f3ead8"), 0.36 * s, 0.32, 0, 0, 0, -s * 0.7))
     ) },
     { n: "Propeller Cap", b: () => {
       const prop = anim(new Group(), "spin");
       prop.position.set(0, 0.42, 0);
-      prop.add(P(box(0.5, 0.012, 0.07), M("#ffe600")), P(box(0.07, 0.012, 0.5), M("#3b82f6")));
+      prop.add(P2(box(0.5, 0.012, 0.07), M("#ffe600")), P2(box(0.07, 0.012, 0.5), M("#3b82f6")));
       return on(
         "head",
-        P(dome(0.36), texM("prop", (g) => {
+        P2(dome(0.36), texM("prop", (g) => {
           const c = ["#ff4d6d", "#ffe600", "#3b82f6", "#4ade80"];
           for (let i = 0; i < 4; i++) {
             g.fillStyle = c[i];
             g.fillRect(i * 32, 0, 32, 128);
           }
         }), 0, 0.02, 0),
-        P(cyl(0.012, 0.012, 0.08, 8), STEEL(), 0, 0.39, 0),
+        P2(cyl(0.012, 0.012, 0.08, 8), STEEL(), 0, 0.39, 0),
         prop
       );
     } },
-    { n: "Bunny Ears", b: () => on("head", ...[-1, 1].flatMap((s) => [sc(P(sph(0.09), M("#ffffff")), 0.8, 2.6, 0.5), sc(P(sph(0.05), M("#ffb3c7")), 0.8, 2.6, 0.4)]).map((m, i) => {
+    { n: "Bunny Ears", b: () => on("head", ...[-1, 1].flatMap((s) => [sc(P2(sph(0.09), M("#ffffff")), 0.8, 2.6, 0.5), sc(P2(sph(0.05), M("#ffb3c7")), 0.8, 2.6, 0.4)]).map((m, i) => {
       const s = i < 2 ? -1 : 1;
       m.position.set(0.13 * s, 0.5, i % 2 ? -0.025 : 0);
       m.rotation.z = -s * 0.2;
       return m;
     })) },
-    { n: "Hard Hat", b: () => on("head", P(dome(0.37), M("#ffc400", { roughness: 0.4 }), 0, 0.04, 0), P(cyl(0.42, 0.42, 0.03, 28), M("#ffc400", { roughness: 0.4 }), 0, 0.05, -0.03), P(box(0.06, 0.06, 0.62), M("#e6b000"), 0, 0.37, 0)) },
+    { n: "Hard Hat", b: () => on("head", P2(dome(0.37), M("#ffc400", { roughness: 0.4 }), 0, 0.04, 0), P2(cyl(0.42, 0.42, 0.03, 28), M("#ffc400", { roughness: 0.4 }), 0, 0.05, -0.03), P2(box(0.06, 0.06, 0.62), M("#e6b000"), 0, 0.37, 0)) },
     { n: "Pirate Hat", b: () => on(
       "head",
-      P(cyl(0.3, 0.34, 0.2), M("#1c1c22"), 0, 0.36, 0),
-      P(cyl(0.5, 0.5, 0.03, 3), M("#1c1c22"), 0, 0.27, 0, 0, Math.PI / 2),
-      P(sph(0.06), M("#f2f2f2"), 0, 0.38, -0.3),
-      P(box(0.36, 0.02, 0.02), M("#d9a441", { metalness: 1 }), 0, 0.29, -0.3)
+      P2(cyl(0.3, 0.34, 0.2), M("#1c1c22"), 0, 0.36, 0),
+      P2(cyl(0.5, 0.5, 0.03, 3), M("#1c1c22"), 0, 0.27, 0, 0, Math.PI / 2),
+      P2(sph(0.06), M("#f2f2f2"), 0, 0.38, -0.3),
+      P2(box(0.36, 0.02, 0.02), M("#d9a441", { metalness: 1 }), 0, 0.29, -0.3)
     ) },
-    { n: "Santa Hat", b: () => on("head", P(cone(0.33, 0.6), M("#d1202f"), 0, 0.5, 0.06, 0.35), P(tor(0.33, 0.07), M("#ffffff", { roughness: 1 }), 0, 0.2, 0, X), P(sph(0.08), M("#ffffff", { roughness: 1 }), 0, 0.74, 0.22)) },
-    { n: "Crown of Thorns", b: () => on("head", P(tor(0.3, 0.035), M("#5a3b22"), 0, 0.26, 0, X), ...Array.from({ length: 8 }, (_, i) => {
+    { n: "Santa Hat", b: () => on("head", P2(cone(0.33, 0.6), M("#d1202f"), 0, 0.5, 0.06, 0.35), P2(tor(0.33, 0.07), M("#ffffff", { roughness: 1 }), 0, 0.2, 0, X), P2(sph(0.08), M("#ffffff", { roughness: 1 }), 0, 0.74, 0.22)) },
+    { n: "Crown of Thorns", b: () => on("head", P2(tor(0.3, 0.035), M("#5a3b22"), 0, 0.26, 0, X), ...Array.from({ length: 8 }, (_, i) => {
       const a2 = i / 8 * Math.PI * 2;
-      return P(cone(0.03, 0.14, 6), M("#7a5332"), Math.sin(a2) * 0.3, 0.32, Math.cos(a2) * 0.3, Math.cos(a2) * 0.5, 0, -Math.sin(a2) * 0.5);
+      return P2(cone(0.03, 0.14, 6), M("#7a5332"), Math.sin(a2) * 0.3, 0.32, Math.cos(a2) * 0.3, Math.cos(a2) * 0.5, 0, -Math.sin(a2) * 0.5);
     })) }
   ];
   var shirtBox = () => rbox(0.99, 0.64, 0.7, 0.07);
-  var shirt = (mat2, extra = () => []) => () => on("torso", P(shirtBox(), mat2, 0, 0.12, 0), ...extra());
+  var shirt = (mat2, extra = () => []) => () => on("torso", P2(shirtBox(), mat2, 0, 0.12, 0), ...extra());
   var SHIRTS = [
     { n: "White Tee", c: "#e8e8ea", b: shirt(M("#f1f1f3", { roughness: 0.9 })) },
     { n: "Hoodie", c: "#5d6470", b: shirt(M("#6b7280", { roughness: 0.95 }), () => [
-      sc(P(tor(0.25, 0.09), M("#5b616c", { roughness: 0.95 }), 0, 0.44, 0.2, X * 0.8), 1, 1, 1),
-      P(box(0.5, 0.18, 0.02), M("#5b616c", { roughness: 0.95 }), 0, -0.04, -0.36),
-      ...[-1, 1].map((s) => P(cyl(0.012, 0.012, 0.2, 6), M("#f1f1f3"), 0.08 * s, 0.3, -0.36))
+      sc(P2(tor(0.25, 0.09), M("#5b616c", { roughness: 0.95 }), 0, 0.44, 0.2, X * 0.8), 1, 1, 1),
+      P2(box(0.5, 0.18, 0.02), M("#5b616c", { roughness: 0.95 }), 0, -0.04, -0.36),
+      ...[-1, 1].map((s) => P2(cyl(0.012, 0.012, 0.2, 6), M("#f1f1f3"), 0.08 * s, 0.3, -0.36))
     ]) },
     { n: "Tuxedo", c: "#1a1a20", b: shirt(
       texM("tux", (g) => {
@@ -28542,7 +31492,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
           g.fill();
         }
       }),
-      () => [...[-1, 1].map((s) => P(cone(0.06, 0.12, 4), M("#111"), 0.06 * s, 0.4, -0.37, 0, 0, s * X)), P(sph(0.03), M("#111"), 0, 0.4, -0.37)]
+      () => [...[-1, 1].map((s) => P2(cone(0.06, 0.12, 4), M("#111"), 0.06 * s, 0.4, -0.37, 0, 0, s * X)), P2(sph(0.03), M("#111"), 0, 0.4, -0.37)]
     ) },
     { n: "Hawaiian", c: "#ff8a3d", b: shirt(texM("hawaii", (g) => {
       g.fillStyle = "#ff8a3d";
@@ -28580,7 +31530,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       g.fillStyle = "#e6e6e6";
       g.fillRect(0, 40, 128, 12);
       g.fillRect(0, 80, 128, 12);
-    }), () => [P(box(0.995, 0.05, 0.705), glowM("#e8ffe0", 1.6), 0, 0.02, 0)]) },
+    }), () => [P2(box(0.995, 0.05, 0.705), glowM("#e8ffe0", 1.6), 0, 0.02, 0)]) },
     { n: "Jersey #10", c: "#c81e3a", b: shirt(texM("jersey", (g) => {
       g.fillStyle = "#c81e3a";
       g.fillRect(0, 0, 128, 128);
@@ -28603,7 +31553,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
         g.fill();
       }
     })) },
-    { n: "Lab Coat", c: "#f4f6f8", b: () => on("torso", P(rbox(1, 0.98, 0.71, 0.07), M("#f4f6f8", { roughness: 0.85 }), 0, -0.05, 0), P(box(0.02, 0.8, 0.02), M("#c7ccd3"), 0, -0.05, -0.36), P(box(0.16, 0.12, 0.02), M("#e2e6ea"), 0.25, 0.2, -0.365)) },
+    { n: "Lab Coat", c: "#f4f6f8", b: () => on("torso", P2(rbox(1, 0.98, 0.71, 0.07), M("#f4f6f8", { roughness: 0.85 }), 0, -0.05, 0), P2(box(0.02, 0.8, 0.02), M("#c7ccd3"), 0, -0.05, -0.36), P2(box(0.16, 0.12, 0.02), M("#e2e6ea"), 0.25, 0.2, -0.365)) },
     { n: "Gold Suit", c: "#b8892f", b: shirt(GOLD()) },
     { n: "Flannel", c: "#9b1c1c", b: shirt(texM("flannel", (g) => {
       g.fillStyle = "#9b1c1c";
@@ -28619,7 +31569,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
         g.fillRect(0, i, 128, 3);
       }
     })) },
-    { n: "Space Suit", c: "#e9edf2", b: shirt(M("#e9edf2", { roughness: 0.5 }), () => [P(rbox(0.34, 0.2, 0.04), M("#2a2d35"), 0, 0.2, -0.36), ...["#ff3040", "#4dff88", "#5fd4ff"].map((c, i) => P(box(0.05, 0.05, 0.02), glowM(c), -0.1 + i * 0.1, 0.2, -0.385))]) },
+    { n: "Space Suit", c: "#e9edf2", b: shirt(M("#e9edf2", { roughness: 0.5 }), () => [P2(rbox(0.34, 0.2, 0.04), M("#2a2d35"), 0, 0.2, -0.36), ...["#ff3040", "#4dff88", "#5fd4ff"].map((c, i) => P2(box(0.05, 0.05, 0.02), glowM(c), -0.1 + i * 0.1, 0.2, -0.385))]) },
     { n: "Superhero", c: "#1d4ed8", b: shirt(texM("hero", (g) => {
       g.fillStyle = "#1d4ed8";
       g.fillRect(0, 0, 128, 128);
@@ -28639,37 +31589,37 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
   ];
   var pair = (build) => () => ["leg0", "leg1"].flatMap((p) => on(p, ...build()));
   var SHOES = [
-    { n: "Sneakers", b: pair(() => [P(rbox(0.33, 0.13, 0.44), M("#f5f5f7"), 0, -0.5, -0.05), P(box(0.34, 0.04, 0.45), M("#e23b3b"), 0, -0.56, -0.05), P(box(0.335, 0.03, 0.18), M("#3b82f6"), 0, -0.47, -0.08)]) },
-    { n: "Boots", b: pair(() => [P(rbox(0.34, 0.3, 0.44), M("#5a3b22", { roughness: 0.6 }), 0, -0.43, -0.05), P(box(0.35, 0.05, 0.45), M("#2a1c10"), 0, -0.57, -0.05)]) },
-    { n: "Flippers", b: pair(() => [P(rbox(0.32, 0.12, 0.3), M("#1f9e5b"), 0, -0.5, 0), P(box(0.42, 0.03, 0.5), M("#25c26e", { roughness: 0.4 }), 0, -0.55, -0.32)]) },
+    { n: "Sneakers", b: pair(() => [P2(rbox(0.33, 0.13, 0.44), M("#f5f5f7"), 0, -0.5, -0.05), P2(box(0.34, 0.04, 0.45), M("#e23b3b"), 0, -0.56, -0.05), P2(box(0.335, 0.03, 0.18), M("#3b82f6"), 0, -0.47, -0.08)]) },
+    { n: "Boots", b: pair(() => [P2(rbox(0.34, 0.3, 0.44), M("#5a3b22", { roughness: 0.6 }), 0, -0.43, -0.05), P2(box(0.35, 0.05, 0.45), M("#2a1c10"), 0, -0.57, -0.05)]) },
+    { n: "Flippers", b: pair(() => [P2(rbox(0.32, 0.12, 0.3), M("#1f9e5b"), 0, -0.5, 0), P2(box(0.42, 0.03, 0.5), M("#25c26e", { roughness: 0.4 }), 0, -0.55, -0.32)]) },
     { n: "Roller Skates", b: pair(() => [
-      P(rbox(0.32, 0.22, 0.42), M("#f2f2f2"), 0, -0.44, -0.05),
-      P(box(0.2, 0.04, 0.44), STEEL(), 0, -0.57, -0.05),
-      ...[-0.17, 0.07].flatMap((z) => [-1, 1].map((s) => P(cyl(0.06, 0.06, 0.05, 14), M("#ff4d6d", { roughness: 0.3 }), 0.1 * s, -0.62, z, 0, 0, X)))
+      P2(rbox(0.32, 0.22, 0.42), M("#f2f2f2"), 0, -0.44, -0.05),
+      P2(box(0.2, 0.04, 0.44), STEEL(), 0, -0.57, -0.05),
+      ...[-0.17, 0.07].flatMap((z) => [-1, 1].map((s) => P2(cyl(0.06, 0.06, 0.05, 14), M("#ff4d6d", { roughness: 0.3 }), 0.1 * s, -0.62, z, 0, 0, X)))
     ]) },
-    { n: "Bunny Slippers", b: pair(() => [sc(P(sph(0.2), M("#ffc6d9", { roughness: 1 })), 0.85, 0.5, 1.2), ...[-1, 1].map((s) => sc(P(sph(0.06), M("#ffc6d9", { roughness: 1 })), 0.7, 1.8, 0.5))].map((m, i) => {
+    { n: "Bunny Slippers", b: pair(() => [sc(P2(sph(0.2), M("#ffc6d9", { roughness: 1 })), 0.85, 0.5, 1.2), ...[-1, 1].map((s) => sc(P2(sph(0.06), M("#ffc6d9", { roughness: 1 })), 0.7, 1.8, 0.5))].map((m, i) => {
       if (i === 0) m.position.set(0, -0.5, -0.06);
       else m.position.set(0.07 * (i === 1 ? -1 : 1), -0.38, -0.2);
       return m;
     })) },
-    { n: "Gold Kicks", b: pair(() => [P(rbox(0.33, 0.13, 0.44), GOLD(), 0, -0.5, -0.05), P(box(0.34, 0.04, 0.45), M("#ffffff"), 0, -0.56, -0.05)]) },
-    { n: "Clown Shoes", b: pair(() => [sc(P(sph(0.2), M("#e0182d", { roughness: 0.35 }), 0, -0.5, -0.2), 1.05, 0.6, 2), P(cyl(0.05, 0.05, 0.02, 10), M("#ffe600"), 0, -0.4, -0.3, X)]) },
+    { n: "Gold Kicks", b: pair(() => [P2(rbox(0.33, 0.13, 0.44), GOLD(), 0, -0.5, -0.05), P2(box(0.34, 0.04, 0.45), M("#ffffff"), 0, -0.56, -0.05)]) },
+    { n: "Clown Shoes", b: pair(() => [sc(P2(sph(0.2), M("#e0182d", { roughness: 0.35 }), 0, -0.5, -0.2), 1.05, 0.6, 2), P2(cyl(0.05, 0.05, 0.02, 10), M("#ffe600"), 0, -0.4, -0.3, X)]) },
     { n: "Rocket Boots", b: pair(() => [
-      P(rbox(0.34, 0.24, 0.44), M("#5f6670", { metalness: 0.7, roughness: 0.35 }), 0, -0.46, -0.05),
-      P(cyl(0.07, 0.09, 0.08, 12), STEEL(), 0, -0.6, 0.12),
-      anim(P(cone(0.07, 0.26, 10), glowM("#ff6a1a"), 0, -0.76, 0.12, Math.PI), "flame", { ph: Math.random() * 6, h: 1 })
+      P2(rbox(0.34, 0.24, 0.44), M("#5f6670", { metalness: 0.7, roughness: 0.35 }), 0, -0.46, -0.05),
+      P2(cyl(0.07, 0.09, 0.08, 12), STEEL(), 0, -0.6, 0.12),
+      anim(P2(cone(0.07, 0.26, 10), glowM("#ff6a1a"), 0, -0.76, 0.12, Math.PI), "flame", { ph: Math.random() * 6, h: 1 })
     ]) },
-    { n: "Cowboy Boots", b: pair(() => [P(rbox(0.32, 0.34, 0.42), M("#7a4a22", { roughness: 0.5 }), 0, -0.42, -0.06), P(box(0.12, 0.08, 0.1), M("#3a2412"), 0, -0.6, 0.1), P(tor(0.05, 0.012), GOLD(), 0, -0.58, 0.2)]) },
-    { n: "High-Tops", b: pair(() => [P(rbox(0.34, 0.3, 0.44), M("#16161c"), 0, -0.43, -0.05), P(box(0.35, 0.05, 0.45), M("#ffffff"), 0, -0.57, -0.05), P(box(0.345, 0.04, 0.3), M("#ffffff"), 0, -0.36, -0.05)]) },
-    { n: "Ice Skates", b: pair(() => [P(rbox(0.32, 0.28, 0.42), M("#ffffff"), 0, -0.44, -0.05), P(box(0.03, 0.08, 0.5), STEEL(), 0, -0.62, -0.05)]) },
-    { n: "Neon Runners", b: pair(() => [P(rbox(0.33, 0.13, 0.44), M("#111114"), 0, -0.5, -0.05), P(box(0.345, 0.03, 0.455), glowM("#22d3ee"), 0, -0.56, -0.05), P(box(0.34, 0.02, 0.2), glowM("#f472b6"), 0, -0.46, -0.1)]) }
+    { n: "Cowboy Boots", b: pair(() => [P2(rbox(0.32, 0.34, 0.42), M("#7a4a22", { roughness: 0.5 }), 0, -0.42, -0.06), P2(box(0.12, 0.08, 0.1), M("#3a2412"), 0, -0.6, 0.1), P2(tor(0.05, 0.012), GOLD(), 0, -0.58, 0.2)]) },
+    { n: "High-Tops", b: pair(() => [P2(rbox(0.34, 0.3, 0.44), M("#16161c"), 0, -0.43, -0.05), P2(box(0.35, 0.05, 0.45), M("#ffffff"), 0, -0.57, -0.05), P2(box(0.345, 0.04, 0.3), M("#ffffff"), 0, -0.36, -0.05)]) },
+    { n: "Ice Skates", b: pair(() => [P2(rbox(0.32, 0.28, 0.42), M("#ffffff"), 0, -0.44, -0.05), P2(box(0.03, 0.08, 0.5), STEEL(), 0, -0.62, -0.05)]) },
+    { n: "Neon Runners", b: pair(() => [P2(rbox(0.33, 0.13, 0.44), M("#111114"), 0, -0.5, -0.05), P2(box(0.345, 0.03, 0.455), glowM("#22d3ee"), 0, -0.56, -0.05), P2(box(0.34, 0.02, 0.2), glowM("#f472b6"), 0, -0.46, -0.1)]) }
   ];
   var hands = (build) => (av) => av.handPos.flatMap((h, i) => on("hand" + i, ...build()));
   var GLOVES = [
-    { n: "Boxing Gloves", c: "#d1202f", b: hands(() => [sc(P(sph(0.16), M("#d1202f", { roughness: 0.35 })), 1, 1, 1.15), P(cyl(0.11, 0.11, 0.09, 14), M("#ffffff"), 0, 0, 0.14, X)]) },
-    { n: "Work Gloves", c: "#8a6a3b", b: hands(() => [P(sph(0.125), M("#8a6a3b", { roughness: 1 }))]) },
-    { n: "Rubber Gloves", c: "#ffd200", b: hands(() => [P(sph(0.125), M("#ffd200", { roughness: 0.25 })), P(cyl(0.1, 0.12, 0.1, 14), M("#ffd200", { roughness: 0.25 }), 0, 0, 0.12, X)]) },
-    { n: "Oven Mitts", c: "#e8e2d0", b: hands(() => [sc(P(sph(0.14), texM("mitt", (g) => {
+    { n: "Boxing Gloves", c: "#d1202f", b: hands(() => [sc(P2(sph(0.16), M("#d1202f", { roughness: 0.35 })), 1, 1, 1.15), P2(cyl(0.11, 0.11, 0.09, 14), M("#ffffff"), 0, 0, 0.14, X)]) },
+    { n: "Work Gloves", c: "#8a6a3b", b: hands(() => [P2(sph(0.125), M("#8a6a3b", { roughness: 1 }))]) },
+    { n: "Rubber Gloves", c: "#ffd200", b: hands(() => [P2(sph(0.125), M("#ffd200", { roughness: 0.25 })), P2(cyl(0.1, 0.12, 0.1, 14), M("#ffd200", { roughness: 0.25 }), 0, 0, 0.12, X)]) },
+    { n: "Oven Mitts", c: "#e8e2d0", b: hands(() => [sc(P2(sph(0.14), texM("mitt", (g) => {
       g.fillStyle = "#f1ead6";
       g.fillRect(0, 0, 128, 128);
       g.fillStyle = "#d1202f";
@@ -28678,46 +31628,46 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
         g.fillRect(i + 16, j + 16, 16, 16);
       }
     })), 1, 1, 1.3)]) },
-    { n: "Cartoon Gloves", c: "#ffffff", b: hands(() => [P(sph(0.13), M("#ffffff", { roughness: 0.5 })), P(tor(0.1, 0.03), M("#ffffff", { roughness: 0.5 }), 0, 0, 0.1)]) },
-    { n: "Gold Gauntlets", c: "#c9952f", b: hands(() => [P(rbox(0.22, 0.22, 0.26, 0.05), GOLD()), P(cyl(0.12, 0.14, 0.14, 14), GOLD(), 0, 0, 0.17, X)]) },
-    { n: "Spiked Gloves", c: "#1c1c22", b: hands(() => [P(sph(0.125), M("#1c1c22", { roughness: 0.6 })), ...[-1, 0, 1].map((i) => P(cone(0.025, 0.09, 6), STEEL(), i * 0.06, 0.12, -0.02))]) },
-    { n: "Winter Mittens", c: "#2563eb", b: hands(() => [sc(P(sph(0.135), M("#2563eb", { roughness: 1 })), 1, 1, 1.2), P(cyl(0.11, 0.11, 0.07, 14), M("#ffffff", { roughness: 1 }), 0, 0, 0.14, X)]) },
-    { n: "Robot Hands", c: "#8d949e", b: hands(() => [P(rbox(0.2, 0.18, 0.22, 0.03), STEEL()), P(box(0.05, 0.05, 0.02), glowM("#5fd4ff"), 0, 0.06, -0.11)]) },
-    { n: "Lava Gloves", c: "#ff6a1a", b: hands(() => [P(sph(0.13), glowM("#ff6a1a", 2.2)), P(sph(0.1), M("#2a1208"), 0, 0, 0.06)]) },
-    { n: "Slime Gloves", c: "#4ade80", b: hands(() => [P(sph(0.14), M("#4ade80", { roughness: 0.1, transparent: true, opacity: 0.75, emissive: "#1a6b3a", emissiveIntensity: 0.4 }))]) }
+    { n: "Cartoon Gloves", c: "#ffffff", b: hands(() => [P2(sph(0.13), M("#ffffff", { roughness: 0.5 })), P2(tor(0.1, 0.03), M("#ffffff", { roughness: 0.5 }), 0, 0, 0.1)]) },
+    { n: "Gold Gauntlets", c: "#c9952f", b: hands(() => [P2(rbox(0.22, 0.22, 0.26, 0.05), GOLD()), P2(cyl(0.12, 0.14, 0.14, 14), GOLD(), 0, 0, 0.17, X)]) },
+    { n: "Spiked Gloves", c: "#1c1c22", b: hands(() => [P2(sph(0.125), M("#1c1c22", { roughness: 0.6 })), ...[-1, 0, 1].map((i) => P2(cone(0.025, 0.09, 6), STEEL(), i * 0.06, 0.12, -0.02))]) },
+    { n: "Winter Mittens", c: "#2563eb", b: hands(() => [sc(P2(sph(0.135), M("#2563eb", { roughness: 1 })), 1, 1, 1.2), P2(cyl(0.11, 0.11, 0.07, 14), M("#ffffff", { roughness: 1 }), 0, 0, 0.14, X)]) },
+    { n: "Robot Hands", c: "#8d949e", b: hands(() => [P2(rbox(0.2, 0.18, 0.22, 0.03), STEEL()), P2(box(0.05, 0.05, 0.02), glowM("#5fd4ff"), 0, 0.06, -0.11)]) },
+    { n: "Lava Gloves", c: "#ff6a1a", b: hands(() => [P2(sph(0.13), glowM("#ff6a1a", 2.2)), P2(sph(0.1), M("#2a1208"), 0, 0, 0.06)]) },
+    { n: "Slime Gloves", c: "#4ade80", b: hands(() => [P2(sph(0.14), M("#4ade80", { roughness: 0.1, transparent: true, opacity: 0.75, emissive: "#1a6b3a", emissiveIntensity: 0.4 }))]) }
   ];
   var ACCS = [
-    { n: "Sunglasses", b: () => on("head", ...[-1, 1].map((s) => P(rbox(0.17, 0.1, 0.03, 0.02), M("#0c0c10", { roughness: 0.1, metalness: 0.5 }), 0.12 * s, 0.06, -0.33)), P(box(0.1, 0.02, 0.02), M("#0c0c10"), 0, 0.08, -0.34)) },
-    { n: "Mustache", b: () => on("head", ...[-1, 1].map((s) => sc(P(sph(0.07), M("#3b2412", { roughness: 1 }), 0.06 * s, -0.08, -0.315, 0, 0, s * 0.35), 1.5, 0.6, 0.6))) },
-    { n: "Scarf", b: () => on("torso", P(tor(0.3, 0.08), M("#d1202f", { roughness: 1 }), 0, 0.46, 0, X), P(box(0.14, 0.4, 0.05), M("#d1202f", { roughness: 1 }), 0.18, 0.25, -0.36, 0, 0, 0.1)) },
-    { n: "Headphones", b: () => on("head", P(tor(0.37, 0.03, Math.PI), M("#16161c"), 0, 0.02, 0), ...[-1, 1].map((s) => P(cyl(0.11, 0.11, 0.08, 18), M("#ff4d6d", { roughness: 0.4 }), 0.37 * s, 0.02, 0, 0, 0, X))) },
-    { n: "Bow Tie", b: () => on("torso", ...[-1, 1].map((s) => P(cone(0.07, 0.14, 4), M("#e11d48"), 0.07 * s, 0.4, -0.37, 0, 0, s * X)), P(sph(0.035), M("#be123c"), 0, 0.4, -0.37)) },
-    { n: "Gold Chain", b: () => on("torso", sc(P(tor(0.26, 0.022), GOLD(), 0, 0.3, -0.33, 0.3), 1, 1.2, 1), P(cyl(0.07, 0.07, 0.02, 18), GOLD(), 0, 0.03, -0.37, X)) },
-    { n: "Clown Nose", b: () => on("head", P(sph(0.07), M("#ff1a2e", { roughness: 0.2 }), 0, -0.04, -0.35)) },
-    { n: "Eye Patch", b: () => on("head", P(cyl(0.08, 0.08, 0.02, 16), M("#0c0c10"), 0.12, 0.05, -0.335, X), P(tor(0.345, 0.012), M("#0c0c10"), 0, 0.08, 0, X * 0.85)) },
-    { n: "Bandana Mask", b: () => on("head", P(G("bandana", () => new CylinderGeometry(0.352, 0.352, 0.2, 24, 1, true, Math.PI - 1.4, 2.8)), M("#b91c1c", { side: DoubleSide, roughness: 1 }), 0, -0.12, 0)) },
+    { n: "Sunglasses", b: () => on("head", ...[-1, 1].map((s) => P2(rbox(0.17, 0.1, 0.03, 0.02), M("#0c0c10", { roughness: 0.1, metalness: 0.5 }), 0.12 * s, 0.06, -0.33)), P2(box(0.1, 0.02, 0.02), M("#0c0c10"), 0, 0.08, -0.34)) },
+    { n: "Mustache", b: () => on("head", ...[-1, 1].map((s) => sc(P2(sph(0.07), M("#3b2412", { roughness: 1 }), 0.06 * s, -0.08, -0.315, 0, 0, s * 0.35), 1.5, 0.6, 0.6))) },
+    { n: "Scarf", b: () => on("torso", P2(tor(0.3, 0.08), M("#d1202f", { roughness: 1 }), 0, 0.46, 0, X), P2(box(0.14, 0.4, 0.05), M("#d1202f", { roughness: 1 }), 0.18, 0.25, -0.36, 0, 0, 0.1)) },
+    { n: "Headphones", b: () => on("head", P2(tor(0.37, 0.03, Math.PI), M("#16161c"), 0, 0.02, 0), ...[-1, 1].map((s) => P2(cyl(0.11, 0.11, 0.08, 18), M("#ff4d6d", { roughness: 0.4 }), 0.37 * s, 0.02, 0, 0, 0, X))) },
+    { n: "Bow Tie", b: () => on("torso", ...[-1, 1].map((s) => P2(cone(0.07, 0.14, 4), M("#e11d48"), 0.07 * s, 0.4, -0.37, 0, 0, s * X)), P2(sph(0.035), M("#be123c"), 0, 0.4, -0.37)) },
+    { n: "Gold Chain", b: () => on("torso", sc(P2(tor(0.26, 0.022), GOLD(), 0, 0.3, -0.33, 0.3), 1, 1.2, 1), P2(cyl(0.07, 0.07, 0.02, 18), GOLD(), 0, 0.03, -0.37, X)) },
+    { n: "Clown Nose", b: () => on("head", P2(sph(0.07), M("#ff1a2e", { roughness: 0.2 }), 0, -0.04, -0.35)) },
+    { n: "Eye Patch", b: () => on("head", P2(cyl(0.08, 0.08, 0.02, 16), M("#0c0c10"), 0.12, 0.05, -0.335, X), P2(tor(0.345, 0.012), M("#0c0c10"), 0, 0.08, 0, X * 0.85)) },
+    { n: "Bandana Mask", b: () => on("head", P2(G("bandana", () => new CylinderGeometry(0.352, 0.352, 0.2, 24, 1, true, Math.PI - 1.4, 2.8)), M("#b91c1c", { side: DoubleSide, roughness: 1 }), 0, -0.12, 0)) },
     { n: "Balloon", b: () => {
       const g = anim(new Group(), "bob");
       g.position.set(0.5, 0.4, 0.2);
-      g.add(P(cyl(5e-3, 5e-3, 1.1, 4), M("#ffffff"), 0, 0.55, 0), sc(P(sph(0.22), M("#ff4d6d", { roughness: 0.2 }), 0, 1.25, 0), 1, 1.15, 1));
+      g.add(P2(cyl(5e-3, 5e-3, 1.1, 4), M("#ffffff"), 0, 0.55, 0), sc(P2(sph(0.22), M("#ff4d6d", { roughness: 0.2 }), 0, 1.25, 0), 1, 1.15, 1));
       return on("torso", g);
     } },
-    { n: "Monocle", b: () => on("head", P(tor(0.07, 0.012), GOLD(), -0.12, 0.05, -0.34), P(box(0.01, 0.25, 0.01), GOLD(), -0.17, -0.08, -0.31)) },
+    { n: "Monocle", b: () => on("head", P2(tor(0.07, 0.012), GOLD(), -0.12, 0.05, -0.34), P2(box(0.01, 0.25, 0.01), GOLD(), -0.17, -0.08, -0.31)) },
     { n: "Parrot", b: () => on(
       "torso",
-      sc(P(sph(0.13), M("#22c55e")), 0.9, 1.2, 1),
-      P(sph(0.09), M("#22c55e"), 0, 0.17, -0.04),
-      P(cone(0.035, 0.09, 8), M("#ffb000"), 0, 0.15, -0.14, -X),
-      P(box(0.06, 0.24, 0.03), M("#e11d48"), 0, -0.12, 0.1, 0.4)
+      sc(P2(sph(0.13), M("#22c55e")), 0.9, 1.2, 1),
+      P2(sph(0.09), M("#22c55e"), 0, 0.17, -0.04),
+      P2(cone(0.035, 0.09, 8), M("#ffb000"), 0, 0.15, -0.14, -X),
+      P2(box(0.06, 0.24, 0.03), M("#e11d48"), 0, -0.12, 0.1, 0.4)
     ).map((m) => {
       m.position.add(new Vector3(0.42, 0.56, 0.05));
       return m;
     }) },
     { n: "Flower", b: () => on("head", ...Array.from({ length: 6 }, (_, i) => {
       const a2 = i / 6 * Math.PI * 2;
-      return P(sph(0.045), M("#f9a8d4"), 0.3, 0.2 + Math.sin(a2) * 0.06, Math.cos(a2) * 0.06);
-    }), P(sph(0.04), M("#ffd23f"), 0.33, 0.2, 0)) },
-    { n: "Backpack Antenna", b: () => on("torso", P(cyl(0.01, 0.01, 0.6, 6), STEEL(), 0.2, 0.55, 0.45), anim(P(sph(0.05), glowM("#ff3040", 3)), "blink").translateX(0.2).translateY(0.86).translateZ(0.45)) }
+      return P2(sph(0.045), M("#f9a8d4"), 0.3, 0.2 + Math.sin(a2) * 0.06, Math.cos(a2) * 0.06);
+    }), P2(sph(0.04), M("#ffd23f"), 0.33, 0.2, 0)) },
+    { n: "Backpack Antenna", b: () => on("torso", P2(cyl(0.01, 0.01, 0.6, 6), STEEL(), 0.2, 0.55, 0.45), anim(P2(sph(0.05), glowM("#ff3040", 3)), "blink").translateX(0.2).translateY(0.86).translateZ(0.45)) }
   ];
   var CATS = [
     { key: "hat", name: "Hats", items: HATS },
@@ -28841,7 +31791,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
   var rbox2 = (w, h, d, r = 0.015) => G2(`rb${w}_${h}_${d}_${r}`, () => new RoundedBoxGeometry(w, h, d, 2, r));
   var cyl2 = (a2, b, h, s = 12) => G2(`c${a2}_${b}_${h}_${s}`, () => new CylinderGeometry(a2, b, h, s));
   var cone2 = (r, h, s = 4) => G2(`k${r}_${h}_${s}`, () => new ConeGeometry(r, h, s));
-  var P2 = (geo, mat2, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
+  var P3 = (geo, mat2, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
     const m = new Mesh(geo, mat2);
     m.position.set(x, y, z);
     m.rotation.set(rx, ry, rz);
@@ -28853,14 +31803,14 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     return m;
   };
   function blade(g, z0, len, w, mat2, edge, h = 0.07) {
-    g.add(P2(box2(w, h, len), mat2, 0, 0, z0 - len / 2));
-    const tip = P2(cone2(h / 2, h * 1.7, 4), mat2, 0, 0, z0 - len - h * 0.85, -X2, 0, 0);
+    g.add(P3(box2(w, h, len), mat2, 0, 0, z0 - len / 2));
+    const tip = P3(cone2(h / 2, h * 1.7, 4), mat2, 0, 0, z0 - len - h * 0.85, -X2, 0, 0);
     tip.scale.set(w / h * 2.2, 1, 1);
     g.add(tip);
-    if (edge) g.add(P2(box2(w + 4e-3, 0.01, len), edge, 0, -h / 2 + 4e-3, z0 - len / 2));
+    if (edge) g.add(P3(box2(w + 4e-3, 0.01, len), edge, 0, -h / 2 + 4e-3, z0 - len / 2));
   }
-  var handle = (g, mat2 = GRIP(), len = 0.26, z0 = 0.02) => g.add(P2(rbox2(0.05, 0.06, len), mat2, 0, 0, z0 - len / 2));
-  var guard = (g, mat2 = STEEL2(), w = 0.15) => g.add(P2(box2(w, 0.03, 0.03), mat2, 0, 0, -0.26));
+  var handle = (g, mat2 = GRIP(), len = 0.26, z0 = 0.02) => g.add(P3(rbox2(0.05, 0.06, len), mat2, 0, 0, z0 - len / 2));
+  var guard = (g, mat2 = STEEL2(), w = 0.15) => g.add(P3(box2(w, 0.03, 0.03), mat2, 0, 0, -0.26));
   var BUILD = {
     combat(g) {
       handle(g);
@@ -28869,10 +31819,10 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     },
     cleaver(g) {
       handle(g, M2("#5a3a22", { roughness: 0.8 }));
-      g.add(P2(box2(0.06, 0.07, 0.03), DARK(), 0, 0, -0.26));
-      g.add(P2(box2(0.018, 0.22, 0.36), STEEL2(), 0, -0.06, -0.45));
-      g.add(P2(box2(0.022, 0.012, 0.36), HOT("#ffe2b0", 1.8), 0, -0.17, -0.45));
-      g.add(P2(cyl2(0.025, 0.025, 0.024, 14), DARK(), 0, 0.02, -0.58, 0, 0, X2));
+      g.add(P3(box2(0.06, 0.07, 0.03), DARK(), 0, 0, -0.26));
+      g.add(P3(box2(0.018, 0.22, 0.36), STEEL2(), 0, -0.06, -0.45));
+      g.add(P3(box2(0.022, 0.012, 0.36), HOT("#ffe2b0", 1.8), 0, -0.17, -0.45));
+      g.add(P3(cyl2(0.025, 0.025, 0.024, 14), DARK(), 0, 0.02, -0.58, 0, 0, X2));
     },
     machete(g) {
       handle(g, M2("#2f5a1f", { roughness: 0.85 }));
@@ -28881,46 +31831,46 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     },
     katana(g) {
       handle(g, M2("#1a1a1f"), 0.34, 0.08);
-      for (let i = 0; i < 5; i++) g.add(P2(box2(0.056, 0.064, 0.02), M2("#b3122e", { roughness: 0.7 }), 0, 0, 0.04 - i * 0.065, 0, 0, i % 2 ? 0.5 : -0.5));
-      g.add(P2(cyl2(0.075, 0.075, 0.018, 16), GOLD2(), 0, 0, -0.27, X2));
+      for (let i = 0; i < 5; i++) g.add(P3(box2(0.056, 0.064, 0.02), M2("#b3122e", { roughness: 0.7 }), 0, 0, 0.04 - i * 0.065, 0, 0, i % 2 ? 0.5 : -0.5));
+      g.add(P3(cyl2(0.075, 0.075, 0.018, 16), GOLD2(), 0, 0, -0.27, X2));
       const seg = new Group();
       seg.position.z = -0.28;
       g.add(seg);
       let z = 0, y = 0;
       for (let i = 0; i < 3; i++) {
         const a2 = 0.05 * (i + 1), L = 0.3;
-        const s = P2(box2(0.011, 0.055, L), STEEL2(), 0, y + Math.sin(a2) * L / 2, z - Math.cos(a2) * L / 2, a2);
+        const s = P3(box2(0.011, 0.055, L), STEEL2(), 0, y + Math.sin(a2) * L / 2, z - Math.cos(a2) * L / 2, a2);
         seg.add(s);
-        seg.add(P2(box2(0.013, 8e-3, L), HOT("#ffffff", 1.7), 0, y + Math.sin(a2) * L / 2 - 0.024, z - Math.cos(a2) * L / 2, a2));
+        seg.add(P3(box2(0.013, 8e-3, L), HOT("#ffffff", 1.7), 0, y + Math.sin(a2) * L / 2 - 0.024, z - Math.cos(a2) * L / 2, a2));
         z -= Math.cos(a2) * L;
         y += Math.sin(a2) * L;
       }
-      const tip = P2(cone2(0.028, 0.09, 4), STEEL2(), 0, y + 0.02, z - 0.04, -X2 + 0.25);
+      const tip = P3(cone2(0.028, 0.09, 4), STEEL2(), 0, y + 0.02, z - 0.04, -X2 + 0.25);
       tip.scale.set(0.4, 1, 1);
       seg.add(tip);
     },
     chainsaw(g) {
       handle(g, M2("#1b1c1f"), 0.26);
-      g.add(P2(rbox2(0.13, 0.17, 0.2, 0.03), M2("#ff8a1a", { roughness: 0.45 }), 0, 0.02, -0.33));
-      g.add(P2(box2(0.02, 0.11, 0.56), DARK(), 0, 0, -0.69));
+      g.add(P3(rbox2(0.13, 0.17, 0.2, 0.03), M2("#ff8a1a", { roughness: 0.45 }), 0, 0.02, -0.33));
+      g.add(P3(box2(0.02, 0.11, 0.56), DARK(), 0, 0, -0.69));
       const chain = tag(new Group(), "saw");
       g.add(chain);
       for (let i = 0; i < 18; i++) {
         const z = -0.42 - i * 0.03;
-        chain.add(P2(box2(0.028, 0.02, 0.016), STEEL2(), 0, 0.064, z), P2(box2(0.028, 0.02, 0.016), STEEL2(), 0, -0.064, z));
+        chain.add(P3(box2(0.028, 0.02, 0.016), STEEL2(), 0, 0.064, z), P3(box2(0.028, 0.02, 0.016), STEEL2(), 0, -0.064, z));
       }
-      g.add(P2(cyl2(0.055, 0.055, 0.026, 14), STEEL2(), 0, 0, -0.97, 0, 0, X2));
+      g.add(P3(cyl2(0.055, 0.055, 0.026, 14), STEEL2(), 0, 0, -0.97, 0, 0, X2));
     },
     frost(g) {
       handle(g, M2("#dff4ff", { roughness: 0.4 }));
       guard(g, M2("#8fd8ff", { metalness: 0.6, roughness: 0.2 }), 0.17);
       const ice = M2("#bfe8ff", { roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.8, emissive: "#3a90c8", emissiveIntensity: 0.6 });
-      const b = P2(G2("frostB", () => new OctahedronGeometry(0.1, 0)), ice, 0, 0, -0.58);
+      const b = P3(G2("frostB", () => new OctahedronGeometry(0.1, 0)), ice, 0, 0, -0.58);
       b.scale.set(0.18, 0.75, 3.4);
       g.add(b);
-      g.add(P2(box2(8e-3, 0.012, 0.5), HOT("#8fe3ff", 2.2), 0, 0, -0.55));
+      g.add(P3(box2(8e-3, 0.012, 0.5), HOT("#8fe3ff", 2.2), 0, 0, -0.55));
       for (const [y, z, r] of [[0.06, -0.33, 0.6], [-0.06, -0.4, -0.6], [0.05, -0.5, 0.5]]) {
-        const s = P2(G2("frostS", () => new OctahedronGeometry(0.04, 0)), ice, 0, y, z, r);
+        const s = P3(G2("frostS", () => new OctahedronGeometry(0.04, 0)), ice, 0, y, z, r);
         s.scale.set(0.5, 1.6, 0.6);
         g.add(s);
       }
@@ -28930,52 +31880,52 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       guard(g, GOLD2(), 0.16);
       blade(g, -0.27, 0.5, 0.016, M2("#c9d6e8", { metalness: 1, roughness: 0.15 }), null, 0.08);
       const z = HOT("#7cc8ff", 3);
-      for (let i = 0; i < 6; i++) g.add(P2(box2(0.022, 0.012, 0.1), z, 0, -0.03 + i % 2 * 0.03, -0.32 - i * 0.075, i % 2 ? 0.45 : -0.45));
-      g.add(tag(P2(G2("stormO", () => new SphereGeometry(0.03, 10, 8)), z, 0, 0, -0.26), "spark"));
+      for (let i = 0; i < 6; i++) g.add(P3(box2(0.022, 0.012, 0.1), z, 0, -0.03 + i % 2 * 0.03, -0.32 - i * 0.075, i % 2 ? 0.45 : -0.45));
+      g.add(tag(P3(G2("stormO", () => new SphereGeometry(0.03, 10, 8)), z, 0, 0, -0.26), "spark"));
     },
     axe(g) {
-      g.add(P2(rbox2(0.055, 0.055, 0.78, 0.02), M2("#5a3a22", { roughness: 0.8 }), 0, 0, -0.27));
-      g.add(P2(cyl2(0.035, 0.035, 0.04, 10), DARK(), 0, 0, 0.12, X2));
-      const head = P2(G2("axeH", () => new CylinderGeometry(0.26, 0.26, 0.022, 20, 1, false, 0, Math.PI)), STEEL2(), 0, 0.02, -0.56, 0, 0, X2);
+      g.add(P3(rbox2(0.055, 0.055, 0.78, 0.02), M2("#5a3a22", { roughness: 0.8 }), 0, 0, -0.27));
+      g.add(P3(cyl2(0.035, 0.035, 0.04, 10), DARK(), 0, 0, 0.12, X2));
+      const head = P3(G2("axeH", () => new CylinderGeometry(0.26, 0.26, 0.022, 20, 1, false, 0, Math.PI)), STEEL2(), 0, 0.02, -0.56, 0, 0, X2);
       g.add(head);
-      g.add(P2(box2(0.05, 0.12, 0.16), DARK(), 0, 0.02, -0.58));
-      const edge = P2(G2("axeE", () => new TorusGeometry(0.26, 8e-3, 4, 20, Math.PI)), HOT("#ff8a3a", 2.2), 0, 0.02, -0.56, 0, X2, 0);
+      g.add(P3(box2(0.05, 0.12, 0.16), DARK(), 0, 0.02, -0.58));
+      const edge = P3(G2("axeE", () => new TorusGeometry(0.26, 8e-3, 4, 20, Math.PI)), HOT("#ff8a3a", 2.2), 0, 0.02, -0.56, 0, X2, 0);
       g.add(edge);
-      g.add(P2(cone2(0.03, 0.1, 6), DARK(), 0, 0, -0.71, -X2));
+      g.add(P3(cone2(0.03, 0.1, 6), DARK(), 0, 0, -0.71, -X2));
     },
     dragon(g) {
       handle(g, M2("#3a0d0a", { roughness: 0.6 }));
       guard(g, GOLD2(), 0.18);
-      g.add(P2(cone2(0.03, 0.09, 6), GOLD2(), 0.09, 0, -0.26, 0, 0, -X2), P2(cone2(0.03, 0.09, 6), GOLD2(), -0.09, 0, -0.26, 0, 0, X2));
+      g.add(P3(cone2(0.03, 0.09, 6), GOLD2(), 0.09, 0, -0.26, 0, 0, -X2), P3(cone2(0.03, 0.09, 6), GOLD2(), -0.09, 0, -0.26, 0, 0, X2));
       blade(g, -0.27, 0.58, 0.018, M2("#2a0f0c", { metalness: 0.8, roughness: 0.3 }), HOT("#ff6a1a", 2.6), 0.1);
-      for (let i = 0; i < 5; i++) g.add(P2(cone2(0.018, 0.07, 5), M2("#2a0f0c", { metalness: 0.8, roughness: 0.3 }), 0, 0.075, -0.33 - i * 0.1, 0.5));
-      g.add(P2(box2(0.022, 0.012, 0.58), HOT("#ffd27a", 2.2), 0, 0.03, -0.56));
+      for (let i = 0; i < 5; i++) g.add(P3(cone2(0.018, 0.07, 5), M2("#2a0f0c", { metalness: 0.8, roughness: 0.3 }), 0, 0.075, -0.33 - i * 0.1, 0.5));
+      g.add(P3(box2(0.022, 0.012, 0.58), HOT("#ffd27a", 2.2), 0, 0.03, -0.56));
     },
     void(g) {
       handle(g, M2("#120a1c"));
       guard(g, M2("#2a1440", { metalness: 0.8, roughness: 0.3 }), 0.16);
       blade(g, -0.27, 0.55, 0.018, M2("#09060f", { metalness: 0.6, roughness: 0.2 }), HOT("#b04dff", 3), 0.085);
-      g.add(P2(box2(0.022, 0.01, 0.55), HOT("#b04dff", 3), 0, 0.038, -0.545));
-      g.add(tag(P2(G2("voidO", () => new SphereGeometry(0.04, 12, 8)), HOT("#d08bff", 3), 0, 0, -0.26), "pulse"));
+      g.add(P3(box2(0.022, 0.01, 0.55), HOT("#b04dff", 3), 0, 0.038, -0.545));
+      g.add(tag(P3(G2("voidO", () => new SphereGeometry(0.04, 12, 8)), HOT("#d08bff", 3), 0, 0, -0.26), "pulse"));
     },
     scythe(g) {
-      g.add(P2(rbox2(0.05, 0.05, 1.05, 0.02), M2("#1f1a17", { roughness: 0.8 }), 0, 0, -0.4));
-      g.add(P2(cyl2(0.04, 0.04, 0.05, 10), M2("#9dffc8", { metalness: 0.6, roughness: 0.3 }), 0, 0, -0.9, X2));
+      g.add(P3(rbox2(0.05, 0.05, 1.05, 0.02), M2("#1f1a17", { roughness: 0.8 }), 0, 0, -0.4));
+      g.add(P3(cyl2(0.04, 0.04, 0.05, 10), M2("#9dffc8", { metalness: 0.6, roughness: 0.3 }), 0, 0, -0.9, X2));
       const bl = new Group();
       bl.position.set(0, 0, -0.92);
       bl.rotation.x = -X2;
       g.add(bl);
-      const arc = P2(G2("scyB", () => new TorusGeometry(0.8, 0.05, 4, 24, 0.9)), M2("#cfd6dd", { metalness: 1, roughness: 0.2 }), 0, -0.8, 0, 0, 0, X2);
+      const arc = P3(G2("scyB", () => new TorusGeometry(0.8, 0.05, 4, 24, 0.9)), M2("#cfd6dd", { metalness: 1, roughness: 0.2 }), 0, -0.8, 0, 0, 0, X2);
       arc.scale.set(1, 1, 0.25);
       bl.add(arc);
-      bl.add(P2(G2("scyE", () => new TorusGeometry(0.75, 0.012, 4, 24, 0.9)), HOT("#9dffc8", 2.6), 0, -0.8, 0, 0, 0, X2));
+      bl.add(P3(G2("scyE", () => new TorusGeometry(0.75, 0.012, 4, 24, 0.9)), HOT("#9dffc8", 2.6), 0, -0.8, 0, 0, 0, X2));
     },
     plasma(g) {
-      g.add(P2(cyl2(0.035, 0.035, 0.28, 14), M2("#a7b0bc", { metalness: 1, roughness: 0.25 }), 0, 0, -0.12, X2));
-      for (const z of [-0.02, -0.12, -0.22]) g.add(P2(cyl2(0.039, 0.039, 0.02, 14), DARK(), 0, 0, z, X2));
-      g.add(P2(cyl2(0.045, 0.035, 0.05, 14), DARK(), 0, 0, -0.27, X2));
-      g.add(P2(cyl2(0.016, 0.016, 0.82, 10), HOT("#e8ffff", 3), 0, 0, -0.7, X2));
-      g.add(tag(P2(cyl2(0.04, 0.04, 0.86, 12), HOT("#3ff7ff", 1.8, { transparent: true, opacity: 0.45, blending: AdditiveBlending, depthWrite: false }), 0, 0, -0.72, X2), "flick"));
+      g.add(P3(cyl2(0.035, 0.035, 0.28, 14), M2("#a7b0bc", { metalness: 1, roughness: 0.25 }), 0, 0, -0.12, X2));
+      for (const z of [-0.02, -0.12, -0.22]) g.add(P3(cyl2(0.039, 0.039, 0.02, 14), DARK(), 0, 0, z, X2));
+      g.add(P3(cyl2(0.045, 0.035, 0.05, 14), DARK(), 0, 0, -0.27, X2));
+      g.add(P3(cyl2(0.016, 0.016, 0.82, 10), HOT("#e8ffff", 3), 0, 0, -0.7, X2));
+      g.add(tag(P3(cyl2(0.04, 0.04, 0.86, 12), HOT("#3ff7ff", 1.8, { transparent: true, opacity: 0.45, blending: AdditiveBlending, depthWrite: false }), 0, 0, -0.72, X2), "flick"));
     },
     twin(g) {
       handle(g, M2("#203040"));
@@ -28993,17 +31943,17 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       guard(g, M2("#5a0a10", { metalness: 0.8, roughness: 0.3 }), 0.18);
       const dk = M2("#1a0306", { metalness: 0.7, roughness: 0.25 });
       blade(g, -0.27, 0.56, 0.018, dk, HOT("#ff2a3a", 2.8), 0.1);
-      for (let i = 0; i < 6; i++) g.add(P2(cone2(0.02, 0.06, 4), dk, 0, 0.06, -0.32 - i * 0.085, 0.7));
-      g.add(P2(box2(0.022, 0.01, 0.5), HOT("#ff5060", 2.4), 0, 0.02, -0.53, 0, 0, 0));
-      g.add(tag(P2(G2("bloodO", () => new SphereGeometry(0.035, 12, 8)), HOT("#ff2a3a", 3), 0, 0, -0.26), "pulse"));
+      for (let i = 0; i < 6; i++) g.add(P3(cone2(0.02, 0.06, 4), dk, 0, 0.06, -0.32 - i * 0.085, 0.7));
+      g.add(P3(box2(0.022, 0.01, 0.5), HOT("#ff5060", 2.4), 0, 0.02, -0.53, 0, 0, 0));
+      g.add(tag(P3(G2("bloodO", () => new SphereGeometry(0.035, 12, 8)), HOT("#ff2a3a", 3), 0, 0, -0.26), "pulse"));
     },
     great(g) {
       handle(g, M2("#2b1d14", { roughness: 0.8 }), 0.34, 0.08);
-      g.add(P2(cyl2(0.04, 0.04, 0.05, 10), GOLD2(), 0, 0, 0.1, X2));
-      g.add(P2(rbox2(0.34, 0.05, 0.06, 0.02), GOLD2(), 0, 0, -0.28));
-      g.add(P2(box2(0.03, 0.15, 1), M2("#e4e8ee", { metalness: 1, roughness: 0.16 }), 0, 0, -0.8));
-      g.add(P2(box2(0.034, 0.02, 1), HOT("#ffd36a", 1.9), 0, 0, -0.8));
-      const tip = P2(cone2(0.075, 0.2, 4), M2("#e4e8ee", { metalness: 1, roughness: 0.16 }), 0, 0, -1.4, -X2, 0, 0);
+      g.add(P3(cyl2(0.04, 0.04, 0.05, 10), GOLD2(), 0, 0, 0.1, X2));
+      g.add(P3(rbox2(0.34, 0.05, 0.06, 0.02), GOLD2(), 0, 0, -0.28));
+      g.add(P3(box2(0.03, 0.15, 1), M2("#e4e8ee", { metalness: 1, roughness: 0.16 }), 0, 0, -0.8));
+      g.add(P3(box2(0.034, 0.02, 1), HOT("#ffd36a", 1.9), 0, 0, -0.8));
+      const tip = P3(cone2(0.075, 0.2, 4), M2("#e4e8ee", { metalness: 1, roughness: 0.16 }), 0, 0, -1.4, -X2, 0, 0);
       tip.scale.set(0.4, 1, 1);
       g.add(tip);
     },
@@ -29016,8 +31966,8 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       let z = 0, y = 0;
       for (let i = 0; i < 3; i++) {
         const a2 = 0.09 * (i + 1), L = 0.22;
-        seg.add(P2(box2(0.01, 0.07 - i * 0.012, L), M2("#e6fff2", { metalness: 0.9, roughness: 0.15 }), 0, y + Math.sin(a2) * L / 2, z - Math.cos(a2) * L / 2, a2));
-        seg.add(P2(box2(0.012, 8e-3, L), HOT("#b9ffd9", 2.4), 0, y + Math.sin(a2) * L / 2 - 0.03, z - Math.cos(a2) * L / 2, a2));
+        seg.add(P3(box2(0.01, 0.07 - i * 0.012, L), M2("#e6fff2", { metalness: 0.9, roughness: 0.15 }), 0, y + Math.sin(a2) * L / 2, z - Math.cos(a2) * L / 2, a2));
+        seg.add(P3(box2(0.012, 8e-3, L), HOT("#b9ffd9", 2.4), 0, y + Math.sin(a2) * L / 2 - 0.03, z - Math.cos(a2) * L / 2, a2));
         z -= Math.cos(a2) * L;
         y += Math.sin(a2) * L;
       }
@@ -29026,40 +31976,40 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       g.add(ring);
       for (let i = 0; i < 4; i++) {
         const a2 = i / 4 * Math.PI * 2;
-        ring.add(P2(box2(0.01, 0.05, 0.1), HOT("#b9ffd9", 2), Math.cos(a2) * 0.15, Math.sin(a2) * 0.15, 0, 0, 0, a2));
+        ring.add(P3(box2(0.01, 0.05, 0.1), HOT("#b9ffd9", 2), Math.cos(a2) * 0.15, Math.sin(a2) * 0.15, 0, 0, 0, a2));
       }
     },
     glaive(g) {
       handle(g, M2("#20263a"), 0.3, 0.04);
-      g.add(P2(cyl2(0.03, 0.03, 0.2, 10), M2("#b8c4e0", { metalness: 1, roughness: 0.2 }), 0, 0, -0.36, X2));
+      g.add(P3(cyl2(0.03, 0.03, 0.2, 10), M2("#b8c4e0", { metalness: 1, roughness: 0.2 }), 0, 0, -0.36, X2));
       const w = tag(new Group(), "spin");
       w.position.z = -0.62;
       w.rotation.y = X2;
       g.add(w);
-      const ring = P2(G2("glvR", () => new TorusGeometry(0.17, 0.035, 4, 28, Math.PI * 1.6)), M2("#dfe7ff", { metalness: 1, roughness: 0.15 }), 0, 0, 0);
+      const ring = P3(G2("glvR", () => new TorusGeometry(0.17, 0.035, 4, 28, Math.PI * 1.6)), M2("#dfe7ff", { metalness: 1, roughness: 0.15 }), 0, 0, 0);
       ring.scale.z = 0.35;
       w.add(ring);
-      w.add(P2(G2("glvE", () => new TorusGeometry(0.2, 8e-3, 4, 28, Math.PI * 1.6)), HOT("#d8e4ff", 2.8), 0, 0, 0));
-      w.add(P2(G2("glvC", () => new SphereGeometry(0.04, 12, 8)), HOT("#bcd0ff", 2.6), 0, 0, 0));
+      w.add(P3(G2("glvE", () => new TorusGeometry(0.2, 8e-3, 4, 28, Math.PI * 1.6)), HOT("#d8e4ff", 2.8), 0, 0, 0));
+      w.add(P3(G2("glvC", () => new SphereGeometry(0.04, 12, 8)), HOT("#bcd0ff", 2.6), 0, 0, 0));
     },
     sun(g) {
       handle(g, M2("#5a2a08", { roughness: 0.6 }));
-      g.add(tag(P2(G2("sunO", () => new SphereGeometry(0.06, 14, 10)), HOT("#ffcf4a", 3), 0, 0, -0.27), "pulse"));
+      g.add(tag(P3(G2("sunO", () => new SphereGeometry(0.06, 14, 10)), HOT("#ffcf4a", 3), 0, 0, -0.27), "pulse"));
       for (let i = 0; i < 8; i++) {
         const a2 = i / 8 * Math.PI * 2;
-        g.add(P2(cone2(0.015, 0.07, 4), GOLD2(), Math.cos(a2) * 0.09, Math.sin(a2) * 0.09, -0.27, 0, 0, a2 - X2));
+        g.add(P3(cone2(0.015, 0.07, 4), GOLD2(), Math.cos(a2) * 0.09, Math.sin(a2) * 0.09, -0.27, 0, 0, a2 - X2));
       }
       blade(g, -0.32, 0.55, 0.018, M2("#ffe2a0", { metalness: 1, roughness: 0.2, emissive: "#7a3a00", emissiveIntensity: 0.6 }), HOT("#ff8a1a", 3), 0.09);
-      g.add(P2(box2(0.022, 0.012, 0.5), HOT("#fff0a0", 2.4), 0, 0.025, -0.58));
+      g.add(P3(box2(0.022, 0.012, 0.5), HOT("#fff0a0", 2.4), 0, 0.025, -0.58));
     },
     shadow(g) {
-      g.add(P2(G2("kunR", () => new TorusGeometry(0.05, 0.012, 6, 16)), DARK(), 0, 0, 0.06, 0, X2, 0));
+      g.add(P3(G2("kunR", () => new TorusGeometry(0.05, 0.012, 6, 16)), DARK(), 0, 0, 0.06, 0, X2, 0));
       handle(g, M2("#0c0a12"), 0.24, 0);
-      g.add(P2(box2(0.07, 0.03, 0.02), DARK(), 0, 0, -0.25));
-      const b = P2(G2("kunB", () => new OctahedronGeometry(0.1, 0)), M2("#15121c", { metalness: 0.8, roughness: 0.25 }), 0, 0, -0.42);
+      g.add(P3(box2(0.07, 0.03, 0.02), DARK(), 0, 0, -0.25));
+      const b = P3(G2("kunB", () => new OctahedronGeometry(0.1, 0)), M2("#15121c", { metalness: 0.8, roughness: 0.25 }), 0, 0, -0.42);
       b.scale.set(0.9, 0.18, 2.1);
       g.add(b);
-      const e = P2(G2("kunB", () => new OctahedronGeometry(0.1, 0)), HOT("#9b5cff", 2.6, { transparent: true, opacity: 0.55, blending: AdditiveBlending, depthWrite: false }), 0, 0, -0.42);
+      const e = P3(G2("kunB", () => new OctahedronGeometry(0.1, 0)), HOT("#9b5cff", 2.6, { transparent: true, opacity: 0.55, blending: AdditiveBlending, depthWrite: false }), 0, 0, -0.42);
       e.scale.set(1.05, 0.08, 2.25);
       g.add(e);
     },
@@ -29069,29 +32019,29 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       const cr = M2("#ffc6f0", { roughness: 0.05, transparent: true, opacity: 0.78, emissive: "#c83aa8", emissiveIntensity: 0.7 });
       const cr2 = M2("#bff8ff", { roughness: 0.05, transparent: true, opacity: 0.78, emissive: "#3aa8c8", emissiveIntensity: 0.7 });
       for (let i = 0; i < 5; i++) {
-        const c = P2(G2("cryB", () => new OctahedronGeometry(0.1, 0)), i % 2 ? cr2 : cr, 0, (i % 2 ? 1 : -1) * 0.012, -0.34 - i * 0.12, 0, 0, i * 0.5);
+        const c = P3(G2("cryB", () => new OctahedronGeometry(0.1, 0)), i % 2 ? cr2 : cr, 0, (i % 2 ? 1 : -1) * 0.012, -0.34 - i * 0.12, 0, 0, i * 0.5);
         c.scale.set(0.35, 0.8, 1.3 - i * 0.1);
         g.add(c);
       }
-      g.add(P2(box2(8e-3, 8e-3, 0.6), HOT("#ffffff", 2), 0, 0, -0.58));
+      g.add(P3(box2(8e-3, 8e-3, 0.6), HOT("#ffffff", 2), 0, 0, -0.58));
     },
     hammer(g) {
-      g.add(P2(rbox2(0.05, 0.05, 0.75, 0.02), M2("#2a2f3a", { metalness: 0.6, roughness: 0.4 }), 0, 0, -0.25));
-      for (const z of [-0.02, -0.14]) g.add(P2(cyl2(0.034, 0.034, 0.03, 10), GOLD2(), 0, 0, z, X2));
-      g.add(P2(rbox2(0.16, 0.3, 0.2, 0.03), M2("#596273", { metalness: 0.9, roughness: 0.3 }), 0, 0, -0.68));
-      for (const y of [-0.08, 0.08]) g.add(P2(box2(0.17, 0.02, 0.21), HOT("#6fc3ff", 2.6), 0, y, -0.68));
-      g.add(tag(P2(G2("hamO", () => new SphereGeometry(0.035, 10, 8)), HOT("#bfe6ff", 3), 0, 0.17, -0.68), "spark"), tag(P2(G2("hamO", () => new SphereGeometry(0.035, 10, 8)), HOT("#bfe6ff", 3), 0, -0.17, -0.68), "spark"));
+      g.add(P3(rbox2(0.05, 0.05, 0.75, 0.02), M2("#2a2f3a", { metalness: 0.6, roughness: 0.4 }), 0, 0, -0.25));
+      for (const z of [-0.02, -0.14]) g.add(P3(cyl2(0.034, 0.034, 0.03, 10), GOLD2(), 0, 0, z, X2));
+      g.add(P3(rbox2(0.16, 0.3, 0.2, 0.03), M2("#596273", { metalness: 0.9, roughness: 0.3 }), 0, 0, -0.68));
+      for (const y of [-0.08, 0.08]) g.add(P3(box2(0.17, 0.02, 0.21), HOT("#6fc3ff", 2.6), 0, y, -0.68));
+      g.add(tag(P3(G2("hamO", () => new SphereGeometry(0.035, 10, 8)), HOT("#bfe6ff", 3), 0, 0.17, -0.68), "spark"), tag(P3(G2("hamO", () => new SphereGeometry(0.035, 10, 8)), HOT("#bfe6ff", 3), 0, -0.17, -0.68), "spark"));
     },
     flash(g) {
       handle(g, M2("#f4f0e0"), 0.32, 0.06);
-      for (let i = 0; i < 4; i++) g.add(P2(box2(0.054, 0.062, 0.02), GOLD2(), 0, 0, 0.02 - i * 0.07, 0, 0, i % 2 ? 0.5 : -0.5));
-      g.add(P2(box2(0.12, 0.02, 0.05), GOLD2(), 0, 0, -0.27));
-      g.add(P2(box2(0.01, 0.045, 0.8), M2("#f2f4f8", { metalness: 1, roughness: 0.12 }), 0, 0, -0.68));
-      g.add(P2(box2(0.012, 8e-3, 0.8), HOT("#fff27a", 3), 0, -0.02, -0.68));
-      const tip = P2(cone2(0.024, 0.08, 4), M2("#f2f4f8", { metalness: 1, roughness: 0.12 }), 0, 0, -1.11, -X2, 0, 0);
+      for (let i = 0; i < 4; i++) g.add(P3(box2(0.054, 0.062, 0.02), GOLD2(), 0, 0, 0.02 - i * 0.07, 0, 0, i % 2 ? 0.5 : -0.5));
+      g.add(P3(box2(0.12, 0.02, 0.05), GOLD2(), 0, 0, -0.27));
+      g.add(P3(box2(0.01, 0.045, 0.8), M2("#f2f4f8", { metalness: 1, roughness: 0.12 }), 0, 0, -0.68));
+      g.add(P3(box2(0.012, 8e-3, 0.8), HOT("#fff27a", 3), 0, -0.02, -0.68));
+      const tip = P3(cone2(0.024, 0.08, 4), M2("#f2f4f8", { metalness: 1, roughness: 0.12 }), 0, 0, -1.11, -X2, 0, 0);
       tip.scale.set(0.4, 1, 1);
       g.add(tip);
-      g.add(tag(P2(box2(0.03, 0.06, 0.8), HOT("#fff27a", 1.6, { transparent: true, opacity: 0.35, blending: AdditiveBlending, depthWrite: false }), 0, 0, -0.68), "flick"));
+      g.add(tag(P3(box2(0.03, 0.06, 0.8), HOT("#fff27a", 1.6, { transparent: true, opacity: 0.35, blending: AdditiveBlending, depthWrite: false }), 0, 0, -0.68), "flick"));
     },
     thousand(g) {
       handle(g, M2("#2a1030"));
@@ -29104,7 +32054,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       for (let i = 0; i < 3; i++) {
         const a2 = i / 3 * Math.PI * 2, s = new Group();
         s.position.set(Math.cos(a2) * 0.13, Math.sin(a2) * 0.13, 0);
-        s.add(P2(box2(8e-3, 0.03, 0.18), ghost), P2(box2(0.01, 6e-3, 0.18), HOT("#ff8cf0", 2.4), 0, -0.014, 0));
+        s.add(P3(box2(8e-3, 0.03, 0.18), ghost), P3(box2(0.01, 6e-3, 0.18), HOT("#ff8cf0", 2.4), 0, -0.014, 0));
         ring.add(s);
       }
     }
@@ -29151,14 +32101,14 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     g.userData = { tip, base, anims, kind };
     return g;
   }
-  function animateKnife(g, dt, t) {
+  function animateKnife(g, dt, t2) {
     for (const o of g.userData.anims) {
       const a2 = o.userData.anim;
-      if (a2 === "saw") o.position.z = -(t * 1.6 % 0.03);
+      if (a2 === "saw") o.position.z = -(t2 * 1.6 % 0.03);
       else if (a2 === "orbit") o.rotation.z += dt * 5;
       else if (a2 === "flick") o.scale.setScalar(0.9 + Math.random() * 0.25);
       else if (a2 === "spark") o.scale.setScalar(0.6 + Math.random() * 0.9);
-      else if (a2 === "pulse") o.scale.setScalar(1 + Math.sin(t * 9) * 0.3);
+      else if (a2 === "pulse") o.scale.setScalar(1 + Math.sin(t2 * 9) * 0.3);
       else if (a2 === "spin") o.rotation.x += dt * 9;
     }
   }
@@ -29267,17 +32217,17 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
   var RB = (w, h, d, r = 0.02) => new RoundedBoxGeometry(w, h, d, 2, r);
   var CY = (a2, b, l, s = 14) => new CylinderGeometry(a2, b, l, s);
   var BALL = (r) => new SphereGeometry(r, 12, 10);
-  var RING = (r, t) => new TorusGeometry(r, t, 6, 20);
+  var RING = (r, t2) => new TorusGeometry(r, t2, 6, 20);
   function builder() {
     const fixed = /* @__PURE__ */ new Map(), moving = /* @__PURE__ */ new Map();
-    const add = (map, mt, geo, x, y, z, rx = 0, ry = 0, rz = 0) => {
+    const add2 = (map, mt, geo, x, y, z, rx = 0, ry = 0, rz = 0) => {
       geo = geo.index ? geo.toNonIndexed() : geo;
       for (const a2 of Object.keys(geo.attributes)) if (!["position", "normal", "uv"].includes(a2)) geo.deleteAttribute(a2);
       geo.applyMatrix4(new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromEuler(new Euler(rx, ry, rz)), new Vector3(1, 1, 1)));
       if (!map.has(mt)) map.set(mt, []);
       map.get(mt).push(geo);
     };
-    return { muzzleZ: -1, scopeY: 0, put: (...a2) => add(fixed, ...a2), pump: (...a2) => add(moving, ...a2), fixed, moving };
+    return { muzzleZ: -1, scopeY: 0, put: (...a2) => add2(fixed, ...a2), pump: (...a2) => add2(moving, ...a2), fixed, moving };
   }
   var gripAndTrigger = (b, m) => {
     b.put(m, RB(0.08, 0.21, 0.11, 0.025), 0, -0.13, 0.06, 0.28);
@@ -29723,15 +32673,15 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       built[id] = { fixed: flat(b.fixed), moving: flat(b.moving), muzzleZ: b.muzzleZ, scopeY: b.scopeY };
     }
     const D = built[id], group2 = new Group(), pump = new Group();
-    const add = (to, list) => {
+    const add2 = (to, list) => {
       for (const [geo, m] of list) {
         const o = new Mesh(geo, m);
         o.castShadow = !(m instanceof MeshBasicMaterial);
         to.add(o);
       }
     };
-    add(group2, D.fixed);
-    add(pump, D.moving);
+    add2(group2, D.fixed);
+    add2(pump, D.moving);
     group2.add(pump);
     const muzzle = new Object3D();
     muzzle.position.set(0, 0.06, D.muzzleZ);
@@ -29756,9 +32706,9 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
   ];
   var EMOTE_KEYS = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "Digit0", "Minus", "Equal"];
   var EMOTE_LABELS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="];
-  var S2 = Math.sin;
+  var S = Math.sin;
   var A = Math.abs;
-  var ease = (t) => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
+  var ease = (t2) => t2 < 0 ? 0 : t2 > 1 ? 1 : t2 * t2 * (3 - 2 * t2);
   function hand(av, i, x, y, z, k) {
     const p = av.handGroups[i].position;
     p.set(p.x + (x - p.x) * k, p.y + (y - p.y) * k, p.z + (z - p.z) * k);
@@ -29775,17 +32725,17 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     av.legs[1].rotation.x = l1;
     av.inner.rotation.y = spin;
   }
-  function poseEmote(av, idx, t) {
+  function poseEmote(av, idx, t2) {
     const e = EMOTES[idx];
     if (!e) return;
-    const k = ease(t / 0.2);
-    const out = e.dur ? ease((e.dur - t) / 0.25) : 1;
+    const k = ease(t2 / 0.2);
+    const out = e.dur ? ease((e.dur - t2) / 0.25) : 1;
     const w = Math.min(k, out);
     const rest0 = [0.55, -0.6, 0.05], rest1 = [-0.55, -0.6, 0.05];
     switch (e.key) {
       case "wave": {
-        body(av, { hz: S2(t * 3) * 0.08 * w, rz: -0.04 * w });
-        hand(av, 0, 0.62 + S2(t * 11) * 0.18, 0.78, -0.12, w);
+        body(av, { hz: S(t2 * 3) * 0.08 * w, rz: -0.04 * w });
+        hand(av, 0, 0.62 + S(t2 * 11) * 0.18, 0.78, -0.12, w);
         hand(av, 1, ...rest1, w);
         break;
       }
@@ -29797,47 +32747,47 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       }
       case "point": {
         body(av, { ry: -0.15 * w, hy: -0.1 * w });
-        hand(av, 0, 0.32, 0.12 + S2(t * 4) * 0.03, -0.92, w);
+        hand(av, 0, 0.32, 0.12 + S(t2 * 4) * 0.03, -0.92, w);
         hand(av, 1, -0.72, -0.3, 0.05, w);
         break;
       }
       case "clap": {
-        const c = 0.06 + 0.2 * (0.5 + 0.5 * S2(t * 15));
-        body(av, { ty: A(S2(t * 7.5)) * 0.03 * w, hx: 0.06 * w });
+        const c = 0.06 + 0.2 * (0.5 + 0.5 * S(t2 * 15));
+        body(av, { ty: A(S(t2 * 7.5)) * 0.03 * w, hx: 0.06 * w });
         hand(av, 0, c, -0.02, -0.5, w);
         hand(av, 1, -c, -0.02, -0.5, w);
         break;
       }
       case "cheer": {
-        const b = A(S2(t * 7));
+        const b = A(S(t2 * 7));
         body(av, { ty: b * 0.08 * w, hx: -0.25 * w, l0: -b * 0.3 * w, l1: -b * 0.3 * w });
         hand(av, 0, 0.42, 0.82 + b * 0.18, -0.05, w);
         hand(av, 1, -0.42, 0.82 + b * 0.18, -0.05, w);
         break;
       }
       case "shrug": {
-        const u = ease(t / 0.4);
+        const u = ease(t2 / 0.4);
         body(av, { ty: 0.05 * u * w, hz: 0.22 * u * w, hx: -0.05 * w });
         hand(av, 0, 0.78, -0.12, -0.32, w);
         hand(av, 1, -0.78, -0.12, -0.32, w);
         break;
       }
       case "facepalm": {
-        body(av, { rx: 0.16 * w, hx: 0.42 * w, hz: S2(t * 2.5) * 0.08 * w });
+        body(av, { rx: 0.16 * w, hx: 0.42 * w, hz: S(t2 * 2.5) * 0.08 * w });
         hand(av, 0, 0.06, 0.48, -0.4, w);
         hand(av, 1, -0.5, -0.5, -0.05, w);
         break;
       }
       case "laugh": {
-        const b = S2(t * 18);
+        const b = S(t2 * 18);
         body(av, { rx: (-0.18 + b * 0.05) * w, hx: (-0.45 + b * 0.06) * w, ty: A(b) * 0.03 * w });
         hand(av, 0, 0.26, -0.38 + b * 0.03, -0.46, w);
         hand(av, 1, -0.26, -0.38 + b * 0.03, -0.46, w);
         break;
       }
       case "disco": {
-        const beat = t * 2.2, up = S2(beat * Math.PI) > 0;
-        const sway = S2(beat * Math.PI);
+        const beat = t2 * 2.2, up = S(beat * Math.PI) > 0;
+        const sway = S(beat * Math.PI);
         body(av, { rz: sway * 0.12 * k, ty: A(sway) * 0.05 * k, hz: -sway * 0.1 * k, l0: Math.max(0, sway) * 0.35 * k, l1: Math.max(0, -sway) * 0.35 * k });
         if (up) hand(av, 0, 0.78, 0.88, -0.2, Math.min(1, k * 0.6 + 0.4));
         else hand(av, 0, -0.25, -0.5, -0.45, Math.min(1, k * 0.6 + 0.4));
@@ -29845,29 +32795,29 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
         break;
       }
       case "robot": {
-        const step = Math.floor(t * 3) % 4;
-        const P3 = [
+        const step = Math.floor(t2 * 3) % 4;
+        const P4 = [
           [[0.5, 0, -0.6], [-0.5, -0.45, -0.25], 0.35],
           [[0.5, -0.45, -0.25], [-0.5, 0, -0.6], -0.35],
           [[0.55, 0.45, -0.3], [-0.55, 0.45, -0.3], 0],
           [[0.5, 0, -0.6], [-0.5, 0, -0.6], 0.2]
         ][step];
-        body(av, { ry: P3[2] * 0.5 * k, hy: P3[2] * k, ty: step === 2 ? 0.04 : 0, l0: step === 1 ? -0.25 : 0, l1: step === 0 ? -0.25 : 0 });
-        hand(av, 0, ...P3[0], k);
-        hand(av, 1, ...P3[1], k);
+        body(av, { ry: P4[2] * 0.5 * k, hy: P4[2] * k, ty: step === 2 ? 0.04 : 0, l0: step === 1 ? -0.25 : 0, l1: step === 0 ? -0.25 : 0 });
+        hand(av, 0, ...P4[0], k);
+        hand(av, 1, ...P4[1], k);
         break;
       }
       case "chicken": {
-        const f = A(S2(t * 12));
-        const step = S2(t * 6);
-        body(av, { rx: 0.25 * k, hpz: (-0.12 + S2(t * 12) * 0.1) * k, hx: 0.15 * k, ty: A(step) * 0.05 * k, l0: Math.max(0, step) * 0.6 * k, l1: Math.max(0, -step) * 0.6 * k });
+        const f = A(S(t2 * 12));
+        const step = S(t2 * 6);
+        body(av, { rx: 0.25 * k, hpz: (-0.12 + S(t2 * 12) * 0.1) * k, hx: 0.15 * k, ty: A(step) * 0.05 * k, l0: Math.max(0, step) * 0.6 * k, l1: Math.max(0, -step) * 0.6 * k });
         hand(av, 0, 0.32 + f * 0.32, -0.05 + f * 0.12, 0.12, k);
         hand(av, 1, -0.32 - f * 0.32, -0.05 + f * 0.12, 0.12, k);
         break;
       }
       case "twirl": {
-        const b = S2(t * 10);
-        body(av, { spin: t * 7, ty: A(b) * 0.05 * k, hx: -0.2 * k, l0: b * 0.25 * k, l1: -b * 0.25 * k });
+        const b = S(t2 * 10);
+        body(av, { spin: t2 * 7, ty: A(b) * 0.05 * k, hx: -0.2 * k, l0: b * 0.25 * k, l1: -b * 0.25 * k });
         hand(av, 0, 0.95, 0.12 + b * 0.08, 0, k);
         hand(av, 1, -0.95, 0.12 - b * 0.08, 0, k);
         break;
@@ -29894,7 +32844,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       };
       const RB2 = (w, h, d, r) => new RoundedBoxGeometry(w, h, d, 2, r);
       const B2 = (w, h, d) => new BoxGeometry(w, h, d);
-      const CY2 = (r0, r12, l, s = 14) => new CylinderGeometry(r0, r12, l, s);
+      const CY2 = (r0, r1, l, s = 14) => new CylinderGeometry(r0, r1, l, s);
       const X5 = Math.PI / 2;
       put("metal", RB2(0.15, 0.13, 0.44, 0.02), 0, 0, -0.12);
       put("metal", RB2(0.14, 0.1, 0.52, 0.015), 0, 0.11, -0.16);
@@ -30231,7 +33181,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     () => on2(
       "torso",
       part(G3("band", () => new BoxGeometry(0.13, 1.2, 0.05)), bm.belt, 0, 0.02, -0.355, 0, 0, 0.75),
-      ...[-0.4, -0.27, -0.13, 0, 0.13, 0.27, 0.4].map((t) => part(G3("shell", () => new CylinderGeometry(0.025, 0.025, 0.1, 8)), xm.gold, -0.68 * t, 0.02 + 0.73 * t, -0.39, 0, 0, 0.75))
+      ...[-0.4, -0.27, -0.13, 0, 0.13, 0.27, 0.4].map((t2) => part(G3("shell", () => new CylinderGeometry(0.025, 0.025, 0.1, 8)), xm.gold, -0.68 * t2, 0.02 + 0.73 * t2, -0.39, 0, 0, 0.75))
     ),
     // 15 grenade belt (explosions / death bomb)
     () => on2(
@@ -30280,19 +33230,19 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
   var _sM = new Matrix4();
   var _sQ = new Quaternion();
   var _sK = new Quaternion();
-  var bez = (k, t, side, out) => {
-    const a2 = (1 - t) * (1 - t), b = 2 * (1 - t) * t, c = t * t;
+  var bez = (k, t2, side, out) => {
+    const a2 = (1 - t2) * (1 - t2), b = 2 * (1 - t2) * t2, c = t2 * t2;
     return out.set((k[0][0] * a2 + k[1][0] * b + k[2][0] * c) * side, k[0][1] * a2 + k[1][1] * b + k[2][1] * c, k[0][2] * a2 + k[1][2] * b + k[2][2] * c);
   };
   function slashPose(r, K, kq, keys2) {
     if (K.e <= 1e-3) return;
-    const t = (K.u + 1) / 2, side = K.d;
-    bez(keys2.P, t, side, _s0);
-    bez(keys2.D, t, side, _sD).normalize();
+    const t2 = (K.u + 1) / 2, side = K.d;
+    bez(keys2.P, t2, side, _s0);
+    bez(keys2.D, t2, side, _sD).normalize();
     _s1.set(keys2.D[0][0] * side, keys2.D[0][1], keys2.D[0][2]);
     _s2.set(keys2.D[1][0] * side, keys2.D[1][1], keys2.D[1][2]);
     _sT.set(keys2.D[2][0] * side, keys2.D[2][1], keys2.D[2][2]);
-    _sT.sub(_s2).multiplyScalar(2 * t).add(_s2.sub(_s1).multiplyScalar(2 * (1 - t)));
+    _sT.sub(_s2).multiplyScalar(2 * t2).add(_s2.sub(_s1).multiplyScalar(2 * (1 - t2)));
     _sT.addScaledVector(_sD, -_sT.dot(_sD)).normalize();
     const z = _sX.copy(_sD).negate(), y = _sY.copy(_sT).negate();
     const x = _s1.crossVectors(y, z);
@@ -30311,7 +33261,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     pos.set(av.gunBase.x + a2 * 0.15, av.gunBase.y + kick * 0.15 + a2 * 0.6, av.gunBase.z + kick + a2 * 0.75);
     rot.set(kick * 1.4 + a2 * 1.4, 0, -a2 * 0.5);
   }
-  var smooth = (t) => t * t * (3 - 2 * t);
+  var smooth = (t2) => t2 * t2 * (3 - 2 * t2);
   var clamp01 = (v) => Math.max(0, Math.min(1, v));
   function knifeAnim(o, dt, s) {
     o.setKnifeKind(s.kind | 0);
@@ -30343,9 +33293,9 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     if (!o.knifeModel.parent) o.kgrip.add(o.knifeModel);
     o.knifeModel.visible = true;
   }
-  function limb(from, to, t, mat2) {
+  function limb(from, to, t2, mat2) {
     const d = new Vector3().subVectors(to, from), len = d.length();
-    const m = new Mesh(new RoundedBoxGeometry(t, t, len, 2, t * 0.3), mat2);
+    const m = new Mesh(new RoundedBoxGeometry(t2, t2, len, 2, t2 * 0.3), mat2);
     m.position.copy(from).addScaledVector(d, 0.5);
     m.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), d.normalize());
     m.castShadow = true;
@@ -30452,10 +33402,10 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       return this.krig.visible && this.root.visible ? this.knifeModel.userData.tip.getWorldPosition(out) : null;
     }
     // blade base + tip in world space while the blade is cutting (for weapon trails)
-    knifeEdge(b, t) {
+    knifeEdge(b, t2) {
       if (!this.cutting || !this.krig.visible || !this.root.visible) return false;
       this.knifeModel.userData.base.getWorldPosition(b);
-      this.knifeModel.userData.tip.getWorldPosition(t);
+      this.knifeModel.userData.tip.getWorldPosition(t2);
       return true;
     }
     // gloves colour the first-person hands, shirts colour the sleeves
@@ -30573,6 +33523,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     const g = cv.getContext("2d");
     g.clearRect(0, 0, cv.width, cv.height);
     g.font = "600 34px Rubik, Arial, sans-serif";
+    setDir(g, String(text));
     const words = String(text).split(" "), lines = [];
     let cur = "";
     for (const w0 of words) {
@@ -30587,11 +33538,11 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
         lines.push(w.slice(0, n));
         w = w.slice(n);
       }
-      const t = cur ? cur + " " + w : w;
-      if (g.measureText(t).width > 440 && cur) {
+      const t2 = cur ? cur + " " + w : w;
+      if (g.measureText(t2).width > 440 && cur) {
         lines.push(cur);
         cur = w;
-      } else cur = t;
+      } else cur = t2;
     }
     if (cur) lines.push(cur);
     if (lines.length > 3) {
@@ -30796,11 +33747,15 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     drawLabel() {
       const g = this.labelCanvas.getContext("2d");
       g.clearRect(0, 0, 256, 72);
-      g.font = "bold 28px Rubik, Arial, sans-serif";
       g.textAlign = "center";
       g.lineWidth = 6;
       g.strokeStyle = "rgba(0,0,0,.75)";
       const txt = this.name + (this.tag ? " " + this.tag : "");
+      setDir(g, txt);
+      let px = 28;
+      do
+        g.font = `bold ${px}px Rubik, Arial, sans-serif`;
+      while (g.measureText(txt).width > 246 && --px > 12);
       g.strokeText(txt, 128, 30);
       g.fillStyle = "#fff";
       g.fillText(txt, 128, 30);
@@ -30857,10 +33812,10 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       return this.krig.visible && this.root.visible ? this.knifeModel.userData.tip.getWorldPosition(out) : null;
     }
     // blade base + tip in world space while the blade is cutting (for weapon trails)
-    knifeEdge(b, t) {
+    knifeEdge(b, t2) {
       if (!this.cutting || !this.krig.visible || !this.root.visible) return false;
       this.knifeModel.userData.base.getWorldPosition(b);
-      this.knifeModel.userData.tip.getWorldPosition(t);
+      this.knifeModel.userData.tip.getWorldPosition(t2);
       return true;
     }
     // stretch each arm from its shoulder to its hand
@@ -31006,30 +33961,30 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       }
       this.orbGroup.rotation.y = -s.yaw;
       if (this.animParts.length && this.root.visible && this.inner.visible) {
-        const t = performance.now() * 1e-3;
+        const t2 = performance.now() * 1e-3;
         for (const o of this.animParts) {
           if (!o.parent.visible) continue;
           const u = o.userData;
           if (u.anim === "wing") {
-            const f = s.onGround ? Math.sin(t * 3) * 0.08 : Math.sin(t * 14) * 0.45;
+            const f = s.onGround ? Math.sin(t2 * 3) * 0.08 : Math.sin(t2 * 14) * 0.45;
             o.rotation.y = -u.sx * (0.45 + f);
             o.rotation.z = u.sx * (s.onGround ? -0.1 : 0.15);
           } else if (u.anim === "flame") {
-            o.scale.set(1, 1 + 0.3 * Math.sin(t * 18 + u.ph) * u.h, 1);
+            o.scale.set(1, 1 + 0.3 * Math.sin(t2 * 18 + u.ph) * u.h, 1);
           } else if (u.anim === "halo") {
-            o.position.y = 0.6 + Math.sin(t * 2) * 0.03;
+            o.position.y = 0.6 + Math.sin(t2 * 2) * 0.03;
           } else if (u.anim === "spark") {
             o.scale.setScalar(0.8 + Math.random() * 0.5);
           } else if (u.anim === "spin") {
             o.rotation.y += dt * 22;
           } else if (u.anim === "bob") {
             u.by ?? (u.by = o.position.y);
-            o.position.y = u.by + Math.sin(t * 2.2) * 0.08;
-            o.rotation.z = Math.sin(t * 1.3) * 0.12;
+            o.position.y = u.by + Math.sin(t2 * 2.2) * 0.08;
+            o.rotation.z = Math.sin(t2 * 1.3) * 0.12;
           } else if (u.anim === "blink") {
-            o.visible = Math.sin(t * 6) > -0.2;
+            o.visible = Math.sin(t2 * 6) > -0.2;
           } else if (u.anim === "cape") {
-            const tgt = -(0.12 + k * 0.7 + (s.onGround ? 0 : 0.5)) - Math.sin(t * 7) * 0.05 * (k + 0.3);
+            const tgt = -(0.12 + k * 0.7 + (s.onGround ? 0 : 0.5)) - Math.sin(t2 * 7) * 0.05 * (k + 0.3);
             o.rotation.x += (tgt - o.rotation.x) * Math.min(1, dt * 6);
           }
         }
@@ -31040,12 +33995,10 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
   // js/tutorial.js
   var TUT_ORIGIN = new Vector3(0, 0, 1100);
   var Y0 = 140;
-  function signTexture(title, text, color) {
-    const W2 = 1024, H2 = 560;
-    const c = document.createElement("canvas");
-    c.width = W2;
-    c.height = H2;
-    const g = c.getContext("2d");
+  function drawSign(c, title, text, color) {
+    const W2 = c.width, H2 = c.height, g = c.getContext("2d");
+    setDir(g, title);
+    g.shadowBlur = 0;
     const grd = g.createLinearGradient(0, 0, 0, H2);
     grd.addColorStop(0, "#120a26");
     grd.addColorStop(1, "#07040f");
@@ -31060,57 +34013,62 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     g.fillStyle = color;
     g.textAlign = "center";
     g.textBaseline = "top";
-    g.font = '86px "Russo One", Arial, sans-serif';
+    fitFont(g, title, 86, W2 - 100);
     g.fillText(title, W2 / 2, 50);
     g.shadowBlur = 10;
     g.shadowColor = "rgba(255,255,255,.6)";
     g.fillStyle = "#ffffff";
-    g.font = "600 50px Rubik, Arial, sans-serif";
-    const words = text.split(" "), lines = [];
-    let cur = "";
-    for (const w of words) {
-      if (w === "|") {
-        lines.push(cur);
-        cur = "";
-        continue;
+    let lines, px = 50;
+    for (; ; px -= 2) {
+      g.font = font(px, false);
+      lines = [];
+      let cur = "";
+      for (const w of text.split(" ")) {
+        if (w === "\xB6") {
+          lines.push(cur);
+          cur = "";
+          continue;
+        }
+        const l = cur ? cur + " " + w : w;
+        if (g.measureText(l).width > W2 - 110 && cur) {
+          lines.push(cur);
+          cur = w;
+        } else cur = l;
       }
-      const t2 = cur ? cur + " " + w : w;
-      if (g.measureText(t2).width > W2 - 110 && cur) {
-        lines.push(cur);
-        cur = w;
-      } else cur = t2;
+      if (cur) lines.push(cur);
+      if (lines.length * px * 1.28 <= 355 || px <= 30) break;
     }
-    if (cur) lines.push(cur);
-    const top = 175 + Math.max(0, (5 - lines.length) * 28);
-    lines.slice(0, 6).forEach((l, i) => g.fillText(l, W2 / 2, top + i * 64));
-    const t = new CanvasTexture(c);
-    t.colorSpace = SRGBColorSpace;
-    t.anisotropy = 4;
-    return t;
+    const lh = px * 1.28, top = 175 + Math.max(0, (320 - lines.length * lh) / 2);
+    lines.forEach((l, i) => g.fillText(l, W2 / 2, top + i * lh));
   }
-  function padTexture(color, label) {
-    const S3 = 512, c = document.createElement("canvas");
-    c.width = c.height = S3;
-    const g = c.getContext("2d");
+  var canvasTexture = (w, h) => {
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const x = new CanvasTexture(c);
+    x.colorSpace = SRGBColorSpace;
+    return x;
+  };
+  function drawPad(c, color, label) {
+    const S2 = c.width, g = c.getContext("2d");
+    g.clearRect(0, 0, S2, S2);
+    setDir(g, label);
     g.strokeStyle = color;
     g.shadowColor = color;
     g.shadowBlur = 30;
     g.lineWidth = 26;
     g.beginPath();
-    g.arc(S3 / 2, S3 / 2, S3 / 2 - 40, 0, Math.PI * 2);
+    g.arc(S2 / 2, S2 / 2, S2 / 2 - 40, 0, Math.PI * 2);
     g.stroke();
     g.lineWidth = 8;
     g.beginPath();
-    g.arc(S3 / 2, S3 / 2, S3 / 2 - 90, 0, Math.PI * 2);
+    g.arc(S2 / 2, S2 / 2, S2 / 2 - 90, 0, Math.PI * 2);
     g.stroke();
     g.fillStyle = color;
-    g.font = '78px "Russo One", Arial, sans-serif';
+    fitFont(g, label, 78, S2 - 200);
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.fillText(label, S3 / 2, S3 / 2);
-    const t = new CanvasTexture(c);
-    t.colorSpace = SRGBColorSpace;
-    return t;
+    g.fillText(label, S2 / 2, S2 / 2);
   }
   function buildTutorial(world2, mainScene) {
     const O = TUT_ORIGIN;
@@ -31152,7 +34110,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     const P0 = plat("start", -12, 12, -10, 10, Y0, [-8, 0]);
     const P1 = plat("jump", 16, 30, -9, 9, Y0, [19, 0]);
     const P22 = plat("double", 31, 46, -9, 9, Y0 + 4, [34, 0]);
-    const P3 = plat("gap", 58, 72, -9, 9, Y0 + 2, [61, 0]);
+    const P32 = plat("gap", 58, 72, -9, 9, Y0 + 2, [61, 0]);
     const P4 = plat("range", 76, 124, -17, 17, Y0 + 2, [80, 0]);
     const P5 = plat("lobby", 130, 148, -10, 10, Y0 + 2, [133, 0]);
     const P6 = plat("arena", 156, 198, -19, 19, Y0 + 2, null);
@@ -31166,7 +34124,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     box3("dark", 0.5, 1.2, 7, 182, Y0 + 2.6, 0);
     box3("metal", 0.6, 1, 10, 86, Y0 + 2.5, 0);
     const sideMat = world2.sideMats[2] || world2.sideMats[0];
-    const add = (geos, mat2) => {
+    const add2 = (geos, mat2) => {
       if (!geos.length) return;
       const list = geos.map((g) => g.index ? g.toNonIndexed() : g);
       list.forEach((g) => {
@@ -31176,28 +34134,36 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       m.castShadow = m.receiveShadow = true;
       scene2.add(m);
     };
-    add(sideGeos, sideMat);
-    add(roofGeos, world2.roofMat);
-    for (const k in props) add(props[k], mats[k]);
+    add2(sideGeos, sideMat);
+    add2(roofGeos, world2.roofMat);
+    for (const k in props) add2(props[k], mats[k]);
+    const drawn = [];
     const signs = [
-      [-3, -7, Y0, 0.45, "WELCOME!", "This is the tutorial. | WASD to move, mouse to look around.", "#22d3ee"],
-      [5, 7, Y0, -0.45, "RUN", "Tap SHIFT to switch between running and walking. Running uses stamina (the yellow bar).", "#ffd23f"],
-      [11, -7, Y0, 0.45, "JUMP", "Press SPACE to jump over the gap.", "#4ade80"],
-      [24, -7, Y0, 0.45, "DOUBLE JUMP", "Press SPACE again while in the air to jump a second time. Get up the wall!", "#a855f7"],
-      [40, -7, Y0 + 4, 0.45, "BIG GAP", "Run (SHIFT), jump at the edge, then double jump. If you fall you come back here.", "#ff9f1c"],
-      [66, -7, Y0 + 2, 0.45, "NICE JUMPING!", "Weapons training is across the bridge.", "#4ade80"],
-      [84, -14, Y0 + 2, 0.3, "UPGRADES", "Stand on the green pad to get upgrade cards, pick with 1-5 (or tap). In a match every kill gives you one. You lose them when you die!", "#4ade80"],
-      [84, 14, Y0 + 2, -0.3, "SHOOTING", "LEFT CLICK shoots, RIGHT CLICK zooms, R reloads. The dummies show your average DAMAGE and KNOCKBACK per second.", "#ff4d6d"],
-      [104, -16, Y0 + 2, 0.15, "KNIFE & ABILITIES", "Got a knife upgrade? F draws the knife, click to slash. Some upgrades unlock abilities on Q, E and C.", "#e8f4ff"],
-      [104, 16, Y0 + 2, -0.15, "SHOTGUN & SNIPER", "Their upgrades give you new guns! MOUSE WHEEL, X or 1-4 switches: rifle, shotgun, sniper, knife. Zoom with the sniper.", "#ffcf7a"],
-      [134, -7, Y0 + 2, 0.45, "DUEL A BOT", "Step on the red pad: you pick 5 upgrades, the bot gets 5 too, then you fight 1 on 1!", "#ff4d6d"],
-      [134, 7, Y0 + 2, -0.45, "CHAT & EMOTES", "ENTER (or T) to chat: your text shows above your head. B opens the emotes: wave, dance and more.", "#f472b6"],
-      [144, -7, Y0 + 2, 0.6, "READY?", "Press Esc and click EXIT TUTORIAL at the top to go back to the menu and play for real.", "#22d3ee"]
+      [-3, -7, Y0, 0.45, "welcome", "#22d3ee"],
+      [5, 7, Y0, -0.45, "run", "#ffd23f"],
+      [11, -7, Y0, 0.45, "jump", "#4ade80"],
+      [24, -7, Y0, 0.45, "double", "#a855f7"],
+      [40, -7, Y0 + 4, 0.45, "gap", "#ff9f1c"],
+      [66, -7, Y0 + 2, 0.45, "nice", "#4ade80"],
+      [84, -14, Y0 + 2, 0.3, "ups", "#4ade80"],
+      [84, 14, Y0 + 2, -0.3, "shoot", "#ff4d6d"],
+      [104, -16, Y0 + 2, 0.15, "knife", "#e8f4ff"],
+      [104, 16, Y0 + 2, -0.15, "guns", "#ffcf7a"],
+      [134, -7, Y0 + 2, 0.45, "duel", "#ff4d6d"],
+      [134, 7, Y0 + 2, -0.45, "chat", "#f472b6"],
+      [144, -7, Y0 + 2, 0.6, "ready", "#22d3ee"]
     ];
     const signMeshes = [];
-    for (const [x, z, y, a2, title, text, color] of signs) {
+    for (const [x, z, y, a2, key, color] of signs) {
       const grp = new Group();
-      const mat2 = new MeshBasicMaterial({ map: signTexture(title, text, color), toneMapped: false, color: new Color(1.25, 1.25, 1.25), side: DoubleSide });
+      const map = canvasTexture(1024, 560);
+      map.anisotropy = 4;
+      const say = () => [t("sign." + key + ".t"), t("sign." + key)];
+      drawn.push({ say: () => say().join(" ").replace(" \xB6", ""), draw: () => {
+        drawSign(map.image, ...say(), color);
+        map.needsUpdate = true;
+      } });
+      const mat2 = new MeshBasicMaterial({ map, toneMapped: false, color: new Color(1.25, 1.25, 1.25), side: DoubleSide });
       const panel = new Mesh(new PlaneGeometry(4.4, 2.4), mat2);
       panel.position.y = 2.6;
       grp.add(panel);
@@ -31215,20 +34181,31 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       scene2.add(grp);
       signMeshes.push(grp);
     }
-    const pad = (x, z, y, color, label) => {
-      const m = new Mesh(new PlaneGeometry(3.4, 3.4), new MeshBasicMaterial({ map: padTexture(color, label), transparent: true, toneMapped: false, color: new Color(1.8, 1.8, 1.8), depthWrite: false }));
+    const pad = (x, z, y, color, key) => {
+      const map = canvasTexture(512, 512);
+      drawn.push({ say: () => t(key), draw: () => {
+        drawPad(map.image, color, t(key));
+        map.needsUpdate = true;
+      } });
+      const m = new Mesh(new PlaneGeometry(3.4, 3.4), new MeshBasicMaterial({ map, transparent: true, toneMapped: false, color: new Color(1.8, 1.8, 1.8), depthWrite: false }));
       m.rotation.x = -Math.PI / 2;
       m.rotation.z = Math.PI / 2;
       m.position.set(O.x + x, y + 0.03, O.z + z);
       scene2.add(m);
       return { p: new Vector3(O.x + x, y, O.z + z), mesh: m, r: 1.6 };
     };
-    const upPad = pad(80, -9, Y0 + 2, "#4ade80", "UPGRADE");
-    const resetPad = pad(80, 9, Y0 + 2, "#94a3b8", "RESET");
-    const duelPad = pad(141, 0, Y0 + 2, "#ff4d6d", "DUEL");
+    const upPad = pad(80, -9, Y0 + 2, "#4ade80", "pad.up");
+    const resetPad = pad(80, 9, Y0 + 2, "#94a3b8", "pad.reset");
+    const duelPad = pad(141, 0, Y0 + 2, "#ff4d6d", "pad.duel");
+    const drawTexts = () => {
+      for (const d of drawn) d.draw();
+    };
+    drawTexts();
     world2.removeColliders(boxes);
     let shown = false;
     return {
+      drawTexts,
+      texts: () => drawn.map((d) => d.say()),
       show() {
         if (shown) return;
         shown = true;
@@ -31244,7 +34221,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
         world2.roofs.splice(world2.roofs.indexOf(P6), 1);
       },
       plats,
-      checkpoints: [P0, P1, P22, P3, P4, P5],
+      checkpoints: [P0, P1, P22, P32, P4, P5],
       start: P0.spawn,
       startYaw: -Math.PI / 2,
       dummies: [[92, 5], [97, -6], [106, 3], [114, -9], [118, 10]].map(([x, z]) => new Vector3(O.x + x, Y0 + 2 + 0.05, O.z + z)),
@@ -31257,6 +34234,9 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       duelBot: new Vector3(O.x + 194, Y0 + 2.05, O.z)
     };
   }
+
+  // arena:site-store
+  var siteStore = null;
 
   // js/store.js
   var iu2 = globalThis.IUArena;
@@ -31294,14 +34274,14 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
   }
   function localGet() {
     try {
-      return localStorage.getItem(LOCAL_KEY);
+      return siteStore.getItem(LOCAL_KEY);
     } catch (e) {
       return memory.get(LOCAL_KEY) ?? null;
     }
   }
   function localSet(text) {
     try {
-      localStorage.setItem(LOCAL_KEY, text);
+      siteStore.setItem(LOCAL_KEY, text);
     } catch (e) {
       memory.set(LOCAL_KEY, text);
     }
@@ -31315,7 +34295,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
         return profile = {};
       }
       if (v && typeof v.then === "function") {
-        loading = Promise.resolve(v).then((t) => profile = parse(t, true), () => profile = {}).finally(() => {
+        loading = Promise.resolve(v).then((t2) => profile = parse(t2, true), () => profile = {}).finally(() => {
           loading = null;
         });
         return loading;
@@ -31324,17 +34304,26 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     }
     return profile = parse(localGet(), false);
   }
+  var writing = Promise.resolve();
+  async function writeIU(changed) {
+    let now3 = null;
+    try {
+      now3 = await iu2.storage.getItem(IU_KEY);
+    } catch (e) {
+    }
+    try {
+      if (JSON.parse(now3).v > VERSION) return;
+    } catch (e) {
+    }
+    await iu2.storage.setItem(IU_KEY, JSON.stringify({ v: VERSION, ...profile, ...parse(now3, true), ...changed }));
+  }
   function saveProfile(patch) {
     if (loading) return loading.then(() => saveProfile(patch));
-    profile = cleanProfile({ ...profile, ...patch });
-    if (iu2 && iu2.storage) {
-      try {
-        return Promise.resolve(iu2.storage.setItem(IU_KEY, JSON.stringify({ v: VERSION, ...profile }))).catch(() => {
-        });
-      } catch (e) {
-        return Promise.resolve();
-      }
-    }
+    const next = cleanProfile({ ...profile, ...patch }), changed = {};
+    for (const k in next) if (next[k] !== profile[k]) changed[k] = next[k];
+    profile = next;
+    if (iu2 && iu2.storage) return writing = writing.then(() => writeIU(changed)).catch(() => {
+    });
     localSet(JSON.stringify(profile));
     return Promise.resolve();
   }
@@ -31356,7 +34345,6 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
   var now2 = () => performance.now() / 1e3;
   var r2 = (x) => Math.round(x * 100) / 100;
   var UP = new V3(0, 1, 0);
-  var esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   var angLerp = (a2, b, k) => {
     let d = ((b - a2 + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
     return a2 + d * k;
@@ -31504,9 +34492,9 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     stops.forEach(([o, col]) => gr.addColorStop(o, col));
     g.fillStyle = gr;
     g.fillRect(0, 0, size, size);
-    const t = new CanvasTexture(c);
-    t.colorSpace = SRGBColorSpace;
-    return t;
+    const t2 = new CanvasTexture(c);
+    t2.colorSpace = SRGBColorSpace;
+    return t2;
   }
   var sunAnchor = new Object3D();
   var flare = new Lensflare();
@@ -31597,9 +34585,9 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     emoteLeft: 0,
     calm: 0
   });
-  function makeEntity(id, name, color, isBot = false) {
-    const e = { id, name, color, isBot, pos: new V3(), vel: new V3(), outfit: 0, ...roundState() };
-    e.avatar = new Avatar(scene, color, name, !isBot);
+  function makeEntity(id, name, color, isBot2 = false) {
+    const e = { id, name, color, isBot: isBot2, pos: new V3(), vel: new V3(), outfit: 0, ...roundState() };
+    e.avatar = new Avatar(scene, color, name, !isBot2);
     e.avatar.setVisible(false);
     e.bulletColor = brighten(color);
     return e;
@@ -31609,7 +34597,11 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
   }
   var loadedProfile = DEMO ? {} : loadProfile();
   var saved = typeof loadedProfile.then === "function" ? {} : loadedProfile;
-  var me = makeEntity("p" + Math.random().toString(36).slice(2, 10), saved.name || "Player" + (Math.random() * 900 + 100 | 0), saved.color || COLORS[Math.random() * 8 | 0]);
+  var IU_NAME = !DEMO && !!globalThis.IUArena;
+  var iuName = () => typeof globalThis.IUArena.playerName === "string" ? globalThis.IUArena.playerName.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, 32) : "";
+  var shownName = (n) => n || t("player.anon");
+  var ownName = (p) => IU_NAME ? iuName() : p.name || "Player" + (Math.random() * 900 + 100 | 0);
+  var me = makeEntity("p" + Math.random().toString(36).slice(2, 10), ownName(saved), saved.color || COLORS[Math.random() * 8 | 0]);
   me.avatar.inner.visible = false;
   me.outfit = saved.outfit | 0;
   me.avatar.setOutfit(me.outfit);
@@ -31653,7 +34645,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
   var isLocal = (e) => e === me || e && e.isBot && bots.includes(e);
   function nameOf(id) {
     const e = entityById(id);
-    return e ? e.name : "???";
+    return e ? shownName(e.name) : shownName("");
   }
   function colorOf(id) {
     const e = entityById(id);
@@ -31756,10 +34748,23 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     if (inGame && !locked) canvas.requestPointerLock()?.catch?.(() => {
     });
   });
-  $("clickToPlay").addEventListener("click", () => {
-    if (inGame) canvas.requestPointerLock()?.catch?.(() => {
+  $("clickToPlay").addEventListener("click", (e) => {
+    if (!inGame || e.target.closest(".langRow, .fullBtn")) return;
+    if (touchMode) {
+      mouseFreed = false;
+      $("clickToPlay").classList.add("hidden");
+      markPlaying();
+    } else canvas.requestPointerLock()?.catch?.(() => {
     });
   });
+  function openPause() {
+    if (!inGame) return;
+    if (document.pointerLockElement) document.exitPointerLock();
+    mouseFreed = true;
+    mouseDown = false;
+    $("clickToPlay").classList.remove("hidden");
+    markPlaying();
+  }
   document.addEventListener("pointerlockchange", () => {
     locked = document.pointerLockElement === canvas;
     if (!locked) {
@@ -31774,49 +34779,80 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
   document.addEventListener("pointerlockerror", () => {
     if (inGame && !locked) $("clickToPlay").classList.remove("hidden");
   });
+  var rootEl = document.documentElement;
+  var fullNow = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  var autoFull = false;
+  function enterFull() {
+    const ask = rootEl.requestFullscreen || rootEl.webkitRequestFullscreen;
+    return Promise.resolve(ask.call(rootEl, { navigationUI: "hide" })).then(() => {
+      if (touchMode) return screen.orientation?.lock?.("landscape");
+    });
+  }
+  var leaveFull = () => Promise.resolve((document.exitFullscreen || document.webkitExitFullscreen).call(document));
+  function drawFull() {
+    const key = fullNow() ? "full.off" : "full.on";
+    document.querySelectorAll(".fullBtn").forEach((b) => {
+      b.dataset.iuI18n = key;
+      b.textContent = t(key);
+    });
+  }
+  if (document.fullscreenEnabled || document.webkitFullscreenEnabled) {
+    document.querySelectorAll(".fullBtn").forEach((b) => {
+      b.classList.remove("hidden");
+      b.addEventListener("click", () => {
+        autoFull = false;
+        try {
+          (fullNow() ? leaveFull() : enterFull()).catch(() => {
+          });
+        } catch (e) {
+        }
+      });
+    });
+    for (const ev of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(ev, drawFull);
+  }
   var touch = { moveId: null, ox: 0, oy: 0, mx: 0, my: 0, lookId: null, fireId: null, last: /* @__PURE__ */ new Map() };
-  function touchLook(t) {
-    const L = touch.last.get(t.identifier);
+  function touchLook(t2) {
+    const L = touch.last.get(t2.identifier);
     if (L && me.alive) {
-      const s = 55e-4 * sens * (camera.fov / 75), dx = t.clientX - L.x, dy = t.clientY - L.y;
+      const s = 55e-4 * sens * (camera.fov / 75), dx = t2.clientX - L.x, dy = t2.clientY - L.y;
       if (me.emote >= 0) {
         emoteCam.yaw -= dx * s;
-        touch.last.set(t.identifier, { x: t.clientX, y: t.clientY });
+        touch.last.set(t2.identifier, { x: t2.clientX, y: t2.clientY });
         return;
       }
       me.yaw -= dx * s;
       me.pitch = clamp3(me.pitch - dy * s, -1.45, 1.45);
       vm.look(dx * s * 0.6, dy * s * 0.6);
     }
-    touch.last.set(t.identifier, { x: t.clientX, y: t.clientY });
+    touch.last.set(t2.identifier, { x: t2.clientX, y: t2.clientY });
   }
   function setupTouch() {
     const stick = $("stick"), knob = $("stickKnob"), R = 58;
     canvas.addEventListener("touchstart", (e) => {
       if (!inGame) return;
       e.preventDefault();
-      for (const t of e.changedTouches) {
-        if (t.clientX < innerWidth * 0.42 && touch.moveId === null) {
-          touch.moveId = t.identifier;
-          touch.ox = t.clientX;
-          touch.oy = t.clientY;
+      for (const t2 of e.changedTouches) {
+        if (t2.clientX < innerWidth * 0.42 && touch.moveId === null) {
+          touch.moveId = t2.identifier;
+          touch.ox = t2.clientX;
+          touch.oy = t2.clientY;
           touch.mx = touch.my = 0;
-          stick.style.left = t.clientX + "px";
-          stick.style.top = t.clientY + "px";
+          stick.style.left = t2.clientX + "px";
+          stick.style.top = t2.clientY + "px";
           stick.classList.add("on");
           knob.style.transform = "";
         } else if (touch.lookId === null) {
-          touch.lookId = t.identifier;
-          touch.last.set(t.identifier, { x: t.clientX, y: t.clientY });
+          touch.lookId = t2.identifier;
+          touch.last.set(t2.identifier, { x: t2.clientX, y: t2.clientY });
         }
       }
     }, { passive: false });
     addEventListener("touchmove", (e) => {
-      if (!inGame) return;
+      if (!inGame || mouseFreed) return;
       e.preventDefault();
-      for (const t of e.changedTouches) {
-        if (t.identifier === touch.moveId) {
-          let dx = t.clientX - touch.ox, dy = t.clientY - touch.oy;
+      for (const t2 of e.changedTouches) {
+        if (t2.identifier === touch.moveId) {
+          let dx = t2.clientX - touch.ox, dy = t2.clientY - touch.oy;
           const l = Math.hypot(dx, dy);
           if (l > R) {
             dx *= R / l;
@@ -31825,20 +34861,20 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
           touch.mx = dx / R;
           touch.my = dy / R;
           knob.style.transform = `translate(${dx}px,${dy}px)`;
-        } else if (t.identifier === touch.lookId || t.identifier === touch.fireId) touchLook(t);
+        } else if (t2.identifier === touch.lookId || t2.identifier === touch.fireId) touchLook(t2);
       }
     }, { passive: false });
     const end = (e) => {
-      for (const t of e.changedTouches) {
-        touch.last.delete(t.identifier);
-        if (t.identifier === touch.moveId) {
+      for (const t2 of e.changedTouches) {
+        touch.last.delete(t2.identifier);
+        if (t2.identifier === touch.moveId) {
           touch.moveId = null;
           touch.mx = touch.my = 0;
           stick.classList.remove("on");
           knob.style.transform = "";
         }
-        if (t.identifier === touch.lookId) touch.lookId = null;
-        if (t.identifier === touch.fireId) {
+        if (t2.identifier === touch.lookId) touch.lookId = null;
+        if (t2.identifier === touch.fireId) {
           touch.fireId = null;
           mouseDown = false;
           $("tFire").classList.remove("press");
@@ -31861,9 +34897,9 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
         if (up) up();
       }, { passive: false });
     };
-    btn("tFire", (t) => {
-      touch.fireId = t.identifier;
-      touch.last.set(t.identifier, { x: t.clientX, y: t.clientY });
+    btn("tFire", (t2) => {
+      touch.fireId = t2.identifier;
+      touch.last.set(t2.identifier, { x: t2.clientX, y: t2.clientY });
       mouseDown = true;
     });
     btn("tJump", () => {
@@ -31886,6 +34922,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     btn("tG", () => cycleGun(me));
     btn("tChat", () => openChat());
     btn("tEmote", () => toggleEmotes());
+    btn("tPause", () => openPause());
     btn("tScore", () => {
       const sb = $("scoreboard");
       sb.classList.toggle("hidden");
@@ -31897,8 +34934,53 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     for (const k in keys) keys[k] = false;
     mouseDown = false;
   });
+  var galleryCards = [];
+  function drawLanguage() {
+    applyDom();
+    document.querySelectorAll(".langSel").forEach((s) => {
+      s.innerHTML = [["auto", t("lang.auto")], ["ru", "\u0420\u0443\u0441\u0441\u043A\u0438\u0439"], ["en", "English"], ["ar", "\u0627\u0644\u0639\u0631\u0628\u064A\u0629"], ["es", "Espa\xF1ol"]].map(([v, n2]) => `<option value="${v}">${n2}</option>`).join("");
+      s.value = Lang.choice;
+    });
+    if (!me.name) $("nameInput").value = shownName("");
+    const n = num(UPGRADES.length);
+    $("galleryTitle").innerHTML = esc(t("menu.gallery", { n: UPGRADES.length })).replace(n, `<b>${n}</b>`);
+    for (const [d, u] of galleryCards) d.innerHTML = `<img src="${iconURL(u.icon, u.rarity, 96)}"><b>${esc(tn(u.name))}</b><i>${t("rar." + u.rarity)}</i>`;
+    buildEmoteMenu();
+    if (ward) renderWardrobe();
+    for (const k in hudCache) delete hudCache[k];
+    renderChoices();
+    renderOwned();
+    drawDeath();
+    $("death").classList.add("still");
+    if (!$("scoreboard").classList.contains("hidden")) renderScoreboard();
+    for (const id of ["killfeed", "chatLog"]) for (const el of $(id).children) if (el.redraw) el.redraw();
+    if ($("announce").redraw) $("announce").redraw();
+    drawTags();
+    drawWorldTexts();
+    loadFonts().then(drawWorldTexts);
+  }
+  function drawTags() {
+    me.avatar.setInfo(shownName(me.name), me.avatar.hp, me.avatar.maxHp, me.avatar.tag);
+  }
+  function drawWorldTexts() {
+    world.drawTexts();
+    if (tutKit) {
+      tutKit.map.drawTexts();
+      for (const d of tutKit.dummies) d.redraw();
+    }
+    labelCanvas();
+  }
+  function labelCanvas() {
+    const l = tut ? [...tut.map.texts(), t("dm.title") + " " + t("dm.hit")] : world.texts();
+    canvas.setAttribute("aria-label", l.join(" \xB7 "));
+    canvas.dataset.iuI18n = tut ? "sign.welcome" : "bb.1.a";
+  }
+  document.addEventListener("change", (e) => {
+    if (e.target.classList.contains("langSel")) Lang.set(e.target.value);
+  });
   function buildMenu() {
-    $("nameInput").value = me.name;
+    $("nameInput").value = shownName(me.name);
+    $("nameInput").readOnly = IU_NAME;
     const sw = $("swatches");
     COLORS.forEach((c) => {
       const d = document.createElement("div");
@@ -31915,15 +34997,14 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     });
     $("quality").value = quality;
     $("sens").value = sens;
-    $("upCount").textContent = UPGRADES.length;
     const gal = $("gallery");
     const pool = [...UPGRADES].sort(() => Math.random() - 0.5).slice(0, 14).sort((a2, b) => RARITY[b.rarity].idx - RARITY[a2.rarity].idx);
     for (const u of pool) {
       const d = document.createElement("div");
       d.className = "gcard";
       d.style.setProperty("--rc", RARITY[u.rarity].color);
-      d.innerHTML = `<img src="${iconURL(u.icon, u.rarity, 96)}"><b>${esc(u.name)}</b><i>${RARITY[u.rarity].name}</i>`;
       gal.appendChild(d);
+      galleryCards.push([d, u]);
     }
     $("playBtn").onclick = () => withProfile(() => startGame(false));
     $("tutBtn").onclick = () => withProfile(() => startGame(true));
@@ -31932,7 +35013,6 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     $("nameInput").addEventListener("keydown", (e) => {
       if (e.key === "Enter") withProfile(() => startGame(false));
     });
-    buildEmoteMenu();
     setupChat();
     drawPreview();
   }
@@ -32000,11 +35080,11 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     $("wardrobe").classList.add("hidden");
     if (ward) ward.open = false;
   }
-  function wardLoop(t) {
+  function wardLoop(t2) {
     if (!ward || !ward.open) return;
     requestAnimationFrame(wardLoop);
-    const dt = Math.min(0.05, (t - ward.last) / 1e3);
-    ward.last = t;
+    const dt = Math.min(0.05, (t2 - ward.last) / 1e3);
+    ward.last = t2;
     const cv = ward.cv, w = cv.clientWidth, h = cv.clientHeight;
     if (w && h && (cv.width !== Math.round(w * ward.r.getPixelRatio()) || cv.height !== Math.round(h * ward.r.getPixelRatio()))) {
       ward.r.setSize(w, h, false);
@@ -32020,9 +35100,9 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
   }
   function renderWardrobe() {
     const sel = decodeOutfit(me.outfit);
-    $("wardTabs").innerHTML = CATS.map((c, i) => `<button class="${i === ward.tab ? "on" : ""}" data-t="${i}">${c.name}${sel[i] ? " \u2022" : ""}</button>`).join("");
+    $("wardTabs").innerHTML = CATS.map((c, i) => `<button class="${i === ward.tab ? "on" : ""}" data-t="${i}">${tn(c.name)}${sel[i] ? " \u2022" : ""}</button>`).join("");
     const cat = CATS[ward.tab];
-    $("wardItems").innerHTML = ["None", ...cat.items.map((it) => it.n)].map((n, i) => `<button class="witem${sel[ward.tab] === i ? " on" : ""}" data-i="${i}">${esc(n)}</button>`).join("");
+    $("wardItems").innerHTML = [t("ward.none"), ...cat.items.map((it) => tn(it.n))].map((n, i) => `<button class="witem${sel[ward.tab] === i ? " on" : ""}" data-i="${i}">${esc(n)}</button>`).join("");
     $("wardTabs").querySelectorAll("button").forEach((b) => b.onclick = () => {
       ward.tab = +b.dataset.t;
       renderWardrobe();
@@ -32057,9 +35137,9 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     composer.setPixelRatio(basePR);
     onResize();
     const ns = quality === "low" ? 0 : MSAA;
-    for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== ns) {
-      t.samples = ns;
-      t.dispose();
+    for (const t2 of [composer.renderTarget1, composer.renderTarget2]) if (t2.samples !== ns) {
+      t2.samples = ns;
+      t2.dispose();
     }
     fxaa.enabled = ns === 0;
     sun.castShadow = quality !== "low";
@@ -32106,7 +35186,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
         applyQuality();
         frameMs = 16.7;
         goodChecks = 0;
-        addChatLine("", "#9ca3af", "Graphics set to " + quality.toUpperCase() + " to keep the game smooth (change it in the menu)");
+        addChatLine("", "#9ca3af", () => t("msg.quality", { q: t("menu." + quality) }));
       }
       return;
     }
@@ -32119,18 +35199,19 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       }
     } else goodChecks = 0;
   }
+  var myProfile = () => ({ ...IU_NAME ? {} : { name: me.name }, color: me.color, quality, sens, outfit: me.outfit });
   var netStarted = false;
   function startGame(tutorial = false) {
     if (inGame) return;
-    Loader2.show(tutorial ? "TUTORIAL" : "LOADING", tutorial ? "Building the training roofs" : "Joining the rooftops");
+    Loader2.show(t(tutorial ? "load.tutorial" : "load.title"), t(tutorial ? "load.roofs" : "load.join"));
     sfx.init();
     closeWardrobe();
-    me.name = ($("nameInput").value.trim() || me.name).slice(0, 16);
+    me.name = IU_NAME ? iuName() : ($("nameInput").value.trim() || me.name).slice(0, 16);
     quality = $("quality").value;
     sens = parseFloat($("sens").value) || 1;
-    if (profileHere) saveProfile({ name: me.name, color: me.color, quality, sens, outfit: me.outfit });
+    if (profileHere) saveProfile(myProfile());
     me.avatar.setColor(me.color);
-    me.avatar.setInfo(me.name, me.hp, me.stats.maxHp);
+    me.avatar.setInfo(shownName(me.name), me.hp, me.stats.maxHp);
     vm.setColor(me.color);
     me.bulletColor = brighten(me.color);
     applyQuality();
@@ -32147,16 +35228,18 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     spawnEntity(me);
     if (touchMode) {
       $("touch").classList.remove("hidden");
-      try {
-        document.documentElement.requestFullscreen?.({ navigationUI: "hide" })?.then?.(() => screen.orientation?.lock?.("landscape")?.catch?.(() => {
-        }))?.catch?.(() => {
-        });
-      } catch (e) {
+      if (!fullNow()) {
+        autoFull = true;
+        try {
+          enterFull().catch(() => {
+          });
+        } catch (e) {
+        }
       }
     } else canvas.requestPointerLock()?.catch?.(() => {
     });
     renderOwned();
-    Loader2.set(0.5, "Warming up shaders");
+    Loader2.set(0.5, t("load.shaders"));
     warmUp().then(() => Loader2.hide(1100));
   }
   var warming = null;
@@ -32386,7 +35469,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       $("death").classList.add("hidden");
       if (free) {
         renderOwned();
-        announce("+5 FREE UPGRADES", "#4ade80");
+        announce(() => t("an.free"), "#4ade80");
       }
     }
   }
@@ -32498,42 +35581,42 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     const d1x = qx - px, d1y = qy - py, d1z = qz - pz, d2x = bx - ax, d2y = by - ay, d2z = bz - az;
     const rx = px - ax, ry = py - ay, rz = pz - az;
     const a2 = d1x * d1x + d1y * d1y + d1z * d1z, e = d2x * d2x + d2y * d2y + d2z * d2z, f = d2x * rx + d2y * ry + d2z * rz;
-    let s, t;
+    let s, t2;
     if (a2 <= 1e-9) {
       s = 0;
-      t = clamp3(f / e, 0, 1);
+      t2 = clamp3(f / e, 0, 1);
     } else {
       const c = d1x * rx + d1y * ry + d1z * rz;
       if (e <= 1e-9) {
-        t = 0;
+        t2 = 0;
         s = clamp3(-c / a2, 0, 1);
       } else {
         const b = d1x * d2x + d1y * d2y + d1z * d2z, den = a2 * e - b * b;
         s = den !== 0 ? clamp3((b * f - c * e) / den, 0, 1) : 0;
-        t = (b * s + f) / e;
-        if (t < 0) {
-          t = 0;
+        t2 = (b * s + f) / e;
+        if (t2 < 0) {
+          t2 = 0;
           s = clamp3(-c / a2, 0, 1);
-        } else if (t > 1) {
-          t = 1;
+        } else if (t2 > 1) {
+          t2 = 1;
           s = clamp3((b - c) / a2, 0, 1);
         }
       }
     }
-    const cx = px + d1x * s - (ax + d2x * t), cy = py + d1y * s - (ay + d2y * t), cz = pz + d1z * s - (az + d2z * t);
+    const cx = px + d1x * s - (ax + d2x * t2), cy = py + d1y * s - (ay + d2y * t2), cz = pz + d1z * s - (az + d2z * t2);
     _sr.d2 = cx * cx + cy * cy + cz * cz;
     _sr.s = s;
-    _sr.t = t;
+    _sr.t = t2;
     return _sr;
   }
-  function segHitsEntity(p, q, t, br) {
-    const s = t.scale || 1;
-    const r = segSeg(p.x, p.y, p.z, q.x, q.y, q.z, t.pos.x, t.pos.y + 0.45 * s, t.pos.z, t.pos.x, t.pos.y + 1.78 * s, t.pos.z);
+  function segHitsEntity(p, q, t2, br) {
+    const s = t2.scale || 1;
+    const r = segSeg(p.x, p.y, p.z, q.x, q.y, q.z, t2.pos.x, t2.pos.y + 0.45 * s, t2.pos.z, t2.pos.x, t2.pos.y + 1.78 * s, t2.pos.z);
     const rad = 0.55 * s + br;
     return r.d2 < rad * rad ? r : null;
   }
-  function center(t, out = new V3()) {
-    return out.set(t.pos.x, t.pos.y + 1 * (t.scale || 1), t.pos.z);
+  function center(t2, out = new V3()) {
+    return out.set(t2.pos.x, t2.pos.y + 1 * (t2.scale || 1), t2.pos.z);
   }
   function jitter(dir, s) {
     if (s <= 0) return dir.clone();
@@ -32556,9 +35639,9 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     const h = world.raycast(aimOrigin, aimDir, best);
     if (h) best = h.t;
     const far = aimOrigin.clone().addScaledVector(aimDir, best);
-    for (const t of targets) {
-      if (t === me) continue;
-      const r = segHitsEntity(aimOrigin, far, t, 0);
+    for (const t2 of targets) {
+      if (t2 === me) continue;
+      const r = segHitsEntity(aimOrigin, far, t2, 0);
       if (r && r.s * best < best) best = r.s * best;
     }
     aimPt.copy(aimOrigin).addScaledVector(aimDir, Math.max(best, 4));
@@ -32674,14 +35757,14 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
   function nearestTarget(p, owner, maxD, ahead) {
     let best = null, bd = maxD;
     const c = new V3();
-    for (const t of targets) {
-      if (t.id === owner || !t.alive) continue;
-      center(t, c);
+    for (const t2 of targets) {
+      if (t2.id === owner || !t2.alive) continue;
+      center(t2, c);
       const d = c.distanceTo(p);
       if (d < bd) {
         if (ahead && c.clone().sub(p).dot(ahead) < 0) continue;
         bd = d;
-        best = t;
+        best = t2;
       }
     }
     return best;
@@ -32708,9 +35791,9 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       g.lineTo(32 + Math.cos(a2) * l, 32 + Math.sin(a2) * l);
       g.stroke();
     }
-    const t = new CanvasTexture(c);
-    t.colorSpace = SRGBColorSpace;
-    return t;
+    const t2 = new CanvasTexture(c);
+    t2.colorSpace = SRGBColorSpace;
+    return t2;
   })();
   var holeMesh = new InstancedMesh(new PlaneGeometry(1, 1), new MeshStandardMaterial({
     map: holeTex,
@@ -32819,9 +35902,9 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       const sp = b.v.length();
       if (b.homing) {
         const dirN2 = _n.copy(b.v).divideScalar(sp);
-        const t = nearestTarget(b.p, b.owner, 45, dirN2);
-        if (t) {
-          center(t, _c2).sub(b.p).normalize();
+        const t2 = nearestTarget(b.p, b.owner, 45, dirN2);
+        if (t2) {
+          center(t2, _c2).sub(b.p).normalize();
           dirN2.lerp(_c2, Math.min(1, b.homing * dt)).normalize();
           b.v.copy(dirN2).multiplyScalar(sp);
         }
@@ -32859,12 +35942,12 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
         }
       }
       const br = 0.1 * b.size + 0.05;
-      for (const t of targets) {
-        if (t.id === b.owner || b.hitSet.has(t.id)) continue;
-        const r3 = segHitsEntity(b.p, next, t, br);
+      for (const t2 of targets) {
+        if (t2.id === b.owner || b.hitSet.has(t2.id)) continue;
+        const r3 = segHitsEntity(b.p, next, t2, br);
         if (r3 && r3.s * segLen < tHit) {
           tHit = r3.s * segLen;
-          hitEnt = t;
+          hitEnt = t2;
           head = r3.t > 0.8;
           hitN = null;
         }
@@ -32959,13 +36042,13 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     const st = e.stats;
     return 1 + (e.rushT > 0 ? st.killRage : 0) + (e.onGround ? 0 : st.airRate);
   }
-  function hitBonus(st, t, dmg, dist, n = 1) {
+  function hitBonus(st, t2, dmg, dist, n = 1) {
     let m = 1;
     if (st.nearDmg && dist < 10) m += st.nearDmg;
     if (st.farDmg && dist > 35) m += st.farDmg;
-    if (st.vsBurn && (t.burn || t.flags & 1)) m += st.vsBurn;
-    if (st.vsSlow && (t.slow || t.flags & 2)) m += st.vsSlow;
-    const mh = t.dummy ? 100 : t.stats ? t.stats.maxHp : t.maxHp || 100, hp = t.dummy ? 100 : t.hp || 0;
+    if (st.vsBurn && (t2.burn || t2.flags & 1)) m += st.vsBurn;
+    if (st.vsSlow && (t2.slow || t2.flags & 2)) m += st.vsSlow;
+    const mh = t2.dummy ? 100 : t2.stats ? t2.stats.maxHp : t2.maxHp || 100, hp = t2.dummy ? 100 : t2.hp || 0;
     if (st.opener && hp >= mh * 0.97) m += st.opener;
     return dmg * m + (st.hpDmg ? Math.min(hp, 500) * st.hpDmg * n : 0);
   }
@@ -32977,7 +36060,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     e.comboN = e.comboT > 0 ? Math.min(10, e.comboN + 1) : 1;
     e.comboT = 2.5;
   }
-  function bulletHitEntity(b, t, point, head) {
+  function bulletHitEntity(b, t2, point, head) {
     const st = b.st;
     const weak = botById(b.owner) ? botDmg() : 1;
     let dmg = st.dmg * b.dmgMult * weak * (1 + st.bounceDmg * b.bounced + st.pierceDmg * b.hits), crit = false;
@@ -32986,11 +36069,11 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       crit = true;
     }
     if (head) dmg *= st.headMult;
-    dmg = hitBonus(st, t, dmg, b.from.distanceTo(point), b.mini ? 0.3 : b.blast ? 1 / b.blast.n : 1);
+    dmg = hitBonus(st, t2, dmg, b.from.distanceTo(point), b.mini ? 0.3 : b.blast ? 1 / b.blast.n : 1);
     const d = b.v.clone().normalize(), kbs = st.kb * (b.mini ? 0.35 : 1) * weak;
     const kb = [d.x * kbs, Math.abs(kbs) * 0.3 + (st.lift ?? 1), d.z * kbs];
-    dealDamage(t.id, { dmg, kb, burn: st.burn, frz: st.freeze, from: b.owner, crit, head, how: head ? "head" : st.gun === SHOTGUN ? "shotgun" : st.gun === SNIPER ? "sniper" : "shot", ex: st.execute || void 0 });
-    if (crit && st.thunder && !b.mini) thunderStrike(t, st.thunder, b.owner);
+    dealDamage(t2.id, { dmg, kb, burn: st.burn, frz: st.freeze, from: b.owner, crit, head, how: head ? "head" : st.gun === SHOTGUN ? "shotgun" : st.gun === SNIPER ? "sniper" : "shot", ex: st.execute || void 0 });
+    if (crit && st.thunder && !b.mini) thunderStrike(t2, st.thunder, b.owner);
     const sh = entityById(b.owner);
     if (sh && isLocal(sh) && sh.alive) {
       comboHit(sh, b.blast);
@@ -33008,10 +36091,10 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     }
     fx.sparks(point, null, b.color, 14);
     if (st.chain > 0 && !b.mini) {
-      if (!b.blast) chainLightning(t, dmg * 0.6, st.chain, b.owner, b.color);
+      if (!b.blast) chainLightning(t2, dmg * 0.6, st.chain, b.owner, b.color);
       else if (!b.blast.zapped) {
         b.blast.zapped = true;
-        chainLightning(t, dmg * 0.6 * Math.sqrt(b.blast.n), st.chain, b.owner, b.color);
+        chainLightning(t2, dmg * 0.6 * Math.sqrt(b.blast.n), st.chain, b.owner, b.color);
       }
     }
   }
@@ -33021,12 +36104,12 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     let cur = from;
     for (let i = 0; i < n; i++) {
       let best = null, bd = 16;
-      for (const t of targets) {
-        if (hit.has(t.id)) continue;
-        const d = center(t).distanceTo(center(cur));
+      for (const t2 of targets) {
+        if (hit.has(t2.id)) continue;
+        const d = center(t2).distanceTo(center(cur));
         if (d < bd) {
           bd = d;
-          best = t;
+          best = t2;
         }
       }
       if (!best) break;
@@ -33113,25 +36196,25 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     sfx.boom(hearVol(p), r);
     fx.shake = Math.max(fx.shake, clamp3(1 - camera.position.distanceTo(p) / (r * 8 + 10), 0, 1) * 0.9);
     if (broadcast) net.send({ t: "fx", k: "boom", p: p.toArray().map(r2), r: r2(r), c: color });
-    for (const t of targets) {
-      const c = center(t);
-      const d = c.distanceTo(p), reach = r + 0.6 * t.scale;
+    for (const t2 of targets) {
+      const c = center(t2);
+      const d = c.distanceTo(p), reach = r + 0.6 * t2.scale;
       if (d > reach) continue;
       const f = 1 - d / (reach + 0.01);
       const dir = c.sub(p);
       if (dir.lengthSq() < 1e-4) dir.set(0, 1, 0);
       dir.normalize();
-      if (t.id === ownerId) {
-        if (isLocal(t)) {
-          t.vel.addScaledVector(dir, (8 + r * 2) * f);
-          t.vel.y += 5 * f;
+      if (t2.id === ownerId) {
+        if (isLocal(t2)) {
+          t2.vel.addScaledVector(dir, (8 + r * 2) * f);
+          t2.vel.y += 5 * f;
         }
         continue;
       }
       const dd = dmg * (0.4 + 0.6 * f);
-      dealDamage(t.id, { dmg: dd, kb: [dir.x * (5 + r * 1.5) * f, 4 * f + dir.y * 3, dir.z * (5 + r * 1.5) * f], from: ownerId, burn: burn * 0.5, how });
+      dealDamage(t2.id, { dmg: dd, kb: [dir.x * (5 + r * 1.5) * f, 4 * f + dir.y * 3, dir.z * (5 + r * 1.5) * f], from: ownerId, burn: burn * 0.5, how });
       if (ownerId === me.id) {
-        dmgNumber(center(t), dd, false, false);
+        dmgNumber(center(t2), dd, false, false);
         hitmarker(false);
       }
     }
@@ -33169,7 +36252,10 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       e.shieldHp = e.stats.shield;
       reviveFx(e.pos);
       net.send({ t: "fx", k: "revive", p: e.pos.toArray().map(r2) });
-      if (e === me) announce("EXTRA LIFE! (" + (e.stats.extraLife - e.livesUsed) + " left)", "#ffd23f");
+      if (e === me) {
+        const n = e.stats.extraLife - e.livesUsed;
+        announce(() => t("an.life", { n }), "#ffd23f");
+      }
       return;
     }
     e.alive = false;
@@ -33206,6 +36292,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     }
   }
   function onDeath(msg) {
+    if (msg.killer === me.id) msg.kn = me.name;
     const pos = new V3().fromArray(msg.p);
     fx.deathBurst(pos, msg.c, msg.sc || 1);
     sfx.death();
@@ -33225,7 +36312,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       }
     }
   }
-  var STREAKS = { 2: "DOUBLE KILL", 3: "TRIPLE KILL", 4: "RAMPAGE", 5: "UNSTOPPABLE", 7: "GODLIKE", 10: "ROOFTOP LEGEND" };
+  var STREAKS = [2, 3, 4, 5, 7, 10];
   function onKill(e, msg) {
     e.kills++;
     e.streak++;
@@ -33243,8 +36330,11 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       for (let i = 0; i < picks; i++) me.pending.push(rollChoices(5, 1 + Math.min(me.streak, 6) * 0.12));
       renderChoices();
       sfx.kill();
-      if (picks > 1) announce("GIANT SLAYER! +2 PICKS", "#b06bff");
-      else announce(STREAKS[me.streak] || (msg.how === "fell" ? "KNOCKED OFF!" : msg.how === "knife" ? "SLICED!" : msg.how === "shotgun" ? "BLASTED!" : msg.how === "sniper" ? "SNIPED!" : msg.how === "head" ? "HEADSHOT KILL" : "ELIMINATED " + msg.n), msg.how === "head" ? "#ffd23f" : "#ff4d6d");
+      if (picks > 1) announce(() => t("an.giant"), "#b06bff");
+      else {
+        const key = STREAKS.includes(me.streak) ? "an.s" + me.streak : ["fell", "knife", "shotgun", "sniper", "head"].includes(msg.how) ? "an." + msg.how : "an.elim";
+        announce(() => t(key, { name: shownName(msg.n) }), msg.how === "head" ? "#ffd23f" : "#ff4d6d");
+      }
     } else {
       for (let i = 0; i < picks; i++) {
         const c = rollChoices(3);
@@ -33357,7 +36447,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       const a2 = i / Math.max(1, e.stats.mine) * Math.PI * 2;
       dropMine(e, e.pos.clone().add(i ? new V3(Math.cos(a2) * 1.6, 0, Math.sin(a2) * 1.6) : new V3()));
     }
-    if (e === me) sfx.reload();
+    if (e === me) sfx.gunReload();
   }
   function dash(e) {
     const st = e.stats;
@@ -33409,7 +36499,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       }
       if (e.auraT <= 0) {
         e.auraT = 0.5;
-        for (const t of targets) if (t.id !== e.id && t.pos.distanceTo(e.pos) < 7) dealDamage(t.id, { dmg: 1, frz: st.coldAura, from: e.id, nt: 1, how: "aura" });
+        for (const t2 of targets) if (t2.id !== e.id && t2.pos.distanceTo(e.pos) < 7) dealDamage(t2.id, { dmg: 1, frz: st.coldAura, from: e.id, nt: 1, how: "aura" });
       }
     }
     if (st.fireTrail && e.onGround && e.moveSpeed > 4) {
@@ -33424,12 +36514,12 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       if (e.strikeT <= 0) {
         e.strikeT = 6;
         let best = null, bd = 70;
-        for (const t of targets) {
-          if (t.id === e.id || t.cloaked || t.flags & 8 || t.spawnProt > 0) continue;
-          const d = t.pos.distanceTo(e.pos);
+        for (const t2 of targets) {
+          if (t2.id === e.id || t2.cloaked || t2.flags & 8 || t2.spawnProt > 0) continue;
+          const d = t2.pos.distanceTo(e.pos);
           if (d < bd) {
             bd = d;
-            best = t;
+            best = t2;
           }
         }
         if (best) {
@@ -33447,16 +36537,16 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     if (e.dashHitT > 0) {
       e.dashHitT -= dt;
       const c0 = center(e);
-      for (const t of targets) {
-        if (t.id === e.id || e.dashHits.has(t.id) || center(t).distanceTo(c0) > 1.6 * (t.scale || 1) + 0.4) continue;
-        e.dashHits.add(t.id);
+      for (const t2 of targets) {
+        if (t2.id === e.id || e.dashHits.has(t2.id) || center(t2).distanceTo(c0) > 1.6 * (t2.scale || 1) + 0.4) continue;
+        e.dashHits.add(t2.id);
         const d = new V3(e.vel.x, 0, e.vel.z).normalize();
-        dealDamage(t.id, { dmg: st.dashHit * condMult(e), kb: [d.x * 20, 8, d.z * 20], from: e.id, how: "shot" });
-        fx.sparks(center(t), null, e.color, 20);
-        fx.ring(center(t), e.color, 0.3, 2.5, 0.25, d);
+        dealDamage(t2.id, { dmg: st.dashHit * condMult(e), kb: [d.x * 20, 8, d.z * 20], from: e.id, how: "shot" });
+        fx.sparks(center(t2), null, e.color, 20);
+        fx.ring(center(t2), e.color, 0.3, 2.5, 0.25, d);
         if (e === me) {
           hitmarker(true);
-          dmgNumber(center(t), st.dashHit, false, false);
+          dmgNumber(center(t2), st.dashHit, false, false);
           sfx.hit(true);
           fx.shake = Math.min(1, fx.shake + 0.3);
         }
@@ -33465,19 +36555,19 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     if (e.sdT > 0) tickSlashDash(e, dt);
     e.stompCd = Math.max(0, e.stompCd - dt);
     if (st.stomp && !e.onGround && e.vel.y < -3 && e.stompCd <= 0) {
-      for (const t of targets) {
-        if (t.id === e.id) continue;
-        const s = t.scale || 1, dy = e.pos.y - t.pos.y;
-        if (Math.hypot(t.pos.x - e.pos.x, t.pos.z - e.pos.z) > 0.6 * s + 0.45 || dy < 1.2 * s || dy > 2.5 * s) continue;
-        dealDamage(t.id, { dmg: st.stomp * condMult(e), kb: [0, -8, 0], from: e.id, how: "shot" });
+      for (const t2 of targets) {
+        if (t2.id === e.id) continue;
+        const s = t2.scale || 1, dy = e.pos.y - t2.pos.y;
+        if (Math.hypot(t2.pos.x - e.pos.x, t2.pos.z - e.pos.z) > 0.6 * s + 0.45 || dy < 1.2 * s || dy > 2.5 * s) continue;
+        dealDamage(t2.id, { dmg: st.stomp * condMult(e), kb: [0, -8, 0], from: e.id, how: "shot" });
         e.vel.y = 15;
         e.jumpsUsed = 0;
         e.stompCd = 0.3;
-        shockwave(e, t.pos.clone().add(new V3(0, 1.8 * s, 0)), 0, 0, "#ffd23f");
-        fx.debrisBurst(center(t), t.color || "#ffffff", 6, 6, 0.12);
+        shockwave(e, t2.pos.clone().add(new V3(0, 1.8 * s, 0)), 0, 0, "#ffd23f");
+        fx.debrisBurst(center(t2), t2.color || "#ffffff", 6, 6, 0.12);
         if (e === me) {
           hitmarker(true);
-          dmgNumber(center(t), st.stomp, true, false);
+          dmgNumber(center(t2), st.stomp, true, false);
           sfx.slam();
           floatText("STOMP!", "#ffd23f");
         }
@@ -33490,15 +36580,15 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     fx.burst(p, color, 24, 9, 0.3, 0.35, 0, 3);
     net.send({ t: "fx", k: "pulse", p: p.toArray().map(r2), c: color, r: Math.max(2, r) });
     if (!dmg) return;
-    for (const t of targets) {
-      if (t.id === e.id) continue;
-      const c = center(t), d = c.distanceTo(p);
+    for (const t2 of targets) {
+      if (t2.id === e.id) continue;
+      const c = center(t2), d = c.distanceTo(p);
       if (d > r) continue;
       const dir = c.sub(p).setY(0).normalize();
-      dealDamage(t.id, { dmg: dmg * condMult(e), kb: [dir.x * 16, 7, dir.z * 16], from: e.id, how: "shot" });
+      dealDamage(t2.id, { dmg: dmg * condMult(e), kb: [dir.x * 16, 7, dir.z * 16], from: e.id, how: "shot" });
       if (e === me) {
         hitmarker(false);
-        dmgNumber(center(t), dmg, false, false);
+        dmgNumber(center(t2), dmg, false, false);
       }
     }
     if (e === me) sfx.dash();
@@ -33510,13 +36600,13 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     fx.light(p, "#ffd23f", 20, 0.6, 12);
     sfx.spawn();
   }
-  function thunderStrike(t, dmg, owner) {
-    const c = center(t), top = c.clone().add(new V3(rand(-2, 2), 30, rand(-2, 2)));
+  function thunderStrike(t2, dmg, owner) {
+    const c = center(t2), top = c.clone().add(new V3(rand(-2, 2), 30, rand(-2, 2)));
     fx.zap([top, c], "#bfe0ff");
     fx.light(c, "#9fd8ff", 18, 0.2, 12);
     sfx.zap();
     net.send({ t: "fx", k: "zap", pts: [top, c].map((v) => v.toArray().map(r2)) });
-    dealDamage(t.id, { dmg, kb: [0, 4, 0], from: owner, how: "zap" });
+    dealDamage(t2.id, { dmg, kb: [0, 4, 0], from: owner, how: "zap" });
     if (owner === me.id) dmgNumber(c.clone().add(new V3(0, 0.6, 0)), dmg, true, false);
   }
   function strikeTele(p) {
@@ -33577,7 +36667,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       }
       let boom = M4.t > 40;
       if (M4.t > 1) {
-        for (const t of targets) if (t.id !== M4.owner && t.pos.distanceTo(M4.p) < 2.2 * (t.scale || 1)) boom = true;
+        for (const t2 of targets) if (t2.id !== M4.owner && t2.pos.distanceTo(M4.p) < 2.2 * (t2.scale || 1)) boom = true;
       }
       if (!boom) continue;
       removeMine(M4.id);
@@ -33601,11 +36691,11 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       if (Math.random() < 0.5 * fx.q) fx.glow.spawn(F.p.x + rand(-0.4, 0.4), F.p.y + 0.1, F.p.z + rand(-0.4, 0.4), 0, rand(1, 2.5), 0, 3, rand(0.6, 1.2), 0.15, rand(0.2, 0.4) * Math.min(1, F.t), rand(0.3, 0.5), -2, 1, 0);
       if (!F.local) continue;
       const now0 = now2();
-      for (const t of targets) {
-        if (t.id === F.owner || (F.cd[t.id] || 0) > now0) continue;
-        if (Math.hypot(t.pos.x - F.p.x, t.pos.z - F.p.z) > 1.1 || Math.abs(t.pos.y - F.p.y) > 1.5) continue;
-        F.cd[t.id] = now0 + 0.5;
-        dealDamage(t.id, { dmg: 2, burn: F.burn, from: F.owner, nt: 1, how: "burn" });
+      for (const t2 of targets) {
+        if (t2.id === F.owner || (F.cd[t2.id] || 0) > now0) continue;
+        if (Math.hypot(t2.pos.x - F.p.x, t2.pos.z - F.p.z) > 1.1 || Math.abs(t2.pos.y - F.p.y) > 1.5) continue;
+        F.cd[t2.id] = now0 + 0.5;
+        dealDamage(t2.id, { dmg: 2, burn: F.burn, from: F.owner, nt: 1, how: "burn" });
       }
     }
   }
@@ -33679,21 +36769,21 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       net.send({ t: "fx", k: "knife", o: e.id, h: 0, kk: e.knifeKind, sd: e.swingDir, p: e.pos.toArray().map(r2), f: fwd.toArray().map(r2), r: r2(reach), sc: e.scale, hp: [] });
       return;
     }
-    for (const t of targets) {
-      if (t.id === e.id || !t.alive) continue;
-      const c = center(t), d = c.clone().sub(c0), dist = d.length();
-      if (dist > reach + 0.55 * (t.scale || 1) * 1.2) continue;
+    for (const t2 of targets) {
+      if (t2.id === e.id || !t2.alive) continue;
+      const c = center(t2), d = c.clone().sub(c0), dist = d.length();
+      if (dist > reach + 0.55 * (t2.scale || 1) * 1.2) continue;
       if (dist > 0.7 && d.normalize().dot(fwd) < minDot) continue;
       let dmg = base, crit = false;
       if (Math.random() < st.crit + (st.knifeCrit || 0)) {
         dmg *= st.critMult;
         crit = true;
       }
-      dmg = hitBonus(st, t, dmg, dist);
+      dmg = hitBonus(st, t2, dmg, dist);
       if (isLocal(e)) comboHit(e, hitIds);
       const kd = K.spin ? new V3(c.x - c0.x, 0, c.z - c0.z).normalize() : flat;
       const kbs = (22 + st.knife * 0.06) * st.knifeKb * weak * (K.heavy ? 1.35 : 1);
-      dealDamage(t.id, { dmg, kb: [kd.x * kbs, 6 + 3 * st.knifeKb, kd.z * kbs], burn: st.burn, frz: st.freeze, from: e.id, crit, how: "knife" });
+      dealDamage(t2.id, { dmg, kb: [kd.x * kbs, 6 + 3 * st.knifeKb, kd.z * kbs], burn: st.burn, frz: st.freeze, from: e.id, crit, how: "knife" });
       const leech = (st.lifesteal || 0) + (st.knifeLeech || 0) + (K.leech || 0);
       if (isLocal(e) && e.alive && leech) {
         heal(e, dmg * leech);
@@ -33706,12 +36796,12 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       }
       knifeHitFx(c, K, fwd, e.swingDir);
       hitPts.push(c.toArray().map(r2));
-      hitIds.add(t.id);
+      hitIds.add(t2.id);
       const extra = K.saw ? [[90, 0.3], [180, 0.3]] : K.twin ? [[110, 0.6]] : [];
       for (const [ms, f] of extra) later(() => {
-        if (!t.alive || !e.alive) return;
-        const cc = center(t);
-        dealDamage(t.id, { dmg: dmg * f, kb: [flat.x * 3, 1, flat.z * 3], from: e.id, how: "knife" });
+        if (!t2.alive || !e.alive) return;
+        const cc = center(t2);
+        dealDamage(t2.id, { dmg: dmg * f, kb: [flat.x * 3, 1, flat.z * 3], from: e.id, how: "knife" });
         if (K.twin) knifeHitFx(cc, K, fwd, -e.swingDir);
         else {
           fx.sparks(cc, null, K.c, 14);
@@ -33722,22 +36812,22 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
           sfx.hit(false);
         }
       }, ms);
-      if (K.chain) chainZap(e, t, dmg * 0.45, K.chain);
+      if (K.chain) chainZap(e, t2, dmg * 0.45, K.chain);
       if (K.boom) explodeAt(c.clone(), 2.4, dmg * 0.45, e.id, K.c, 10, "knife");
-      if (K.thunder) thunderStrike(t, dmg * 0.6, e.id);
-      if (K.shards) crystalShards(e, t, dmg, K);
+      if (K.thunder) thunderStrike(t2, dmg * 0.6, e.id);
+      if (K.shards) crystalShards(e, t2, dmg, K);
     }
     if (K.blink && hitIds.size) blinkBehind(e, entityById([...hitIds][0]), flat);
     if (K.quake) {
       const p = e.pos.clone().addScaledVector(flat, 2.2);
-      for (const t of targets) {
-        if (t.id === e.id || !t.alive || hitIds.has(t.id)) continue;
-        const dx = t.pos.x - p.x, dz = t.pos.z - p.z, dd = Math.hypot(dx, dz);
-        if (dd > 4.5 || Math.abs(t.pos.y - p.y) > 2.5) continue;
-        dealDamage(t.id, { dmg: base * 0.5, kb: [dx / (dd || 1) * 10, 15, dz / (dd || 1) * 10], from: e.id, how: "knife" });
+      for (const t2 of targets) {
+        if (t2.id === e.id || !t2.alive || hitIds.has(t2.id)) continue;
+        const dx = t2.pos.x - p.x, dz = t2.pos.z - p.z, dd = Math.hypot(dx, dz);
+        if (dd > 4.5 || Math.abs(t2.pos.y - p.y) > 2.5) continue;
+        dealDamage(t2.id, { dmg: base * 0.5, kb: [dx / (dd || 1) * 10, 15, dz / (dd || 1) * 10], from: e.id, how: "knife" });
         if (e === me) {
           hitmarker(false);
-          dmgNumber(center(t), base * 0.5, false, false);
+          dmgNumber(center(t2), base * 0.5, false, false);
         }
       }
     }
@@ -33804,19 +36894,19 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     const c0 = center(e), d = e.sdDir;
     for (let i = 0; i < 4 * fx.q; i++) fx.trail(c0.clone().add(new V3(rand(-0.35, 0.35), rand(-0.8, 0.7), rand(-0.35, 0.35))), K.c, 0.45);
     fx.glow.spawn(c0.x, c0.y, c0.z, -d.x * 6 + rand(-2, 2), rand(-1, 2), -d.z * 6 + rand(-2, 2), 3, 2.8, 1.6, rand(0.1, 0.2), 0.3, 0, 2, 0);
-    for (const t of targets) {
-      if (t.id === e.id || !t.alive || e.sdHits.has(t.id)) continue;
-      const c = center(t);
-      if (c.distanceTo(c0) > 1.7 * (t.scale || 1) + 0.3) continue;
-      e.sdHits.add(t.id);
+    for (const t2 of targets) {
+      if (t2.id === e.id || !t2.alive || e.sdHits.has(t2.id)) continue;
+      const c = center(t2);
+      if (c.distanceTo(c0) > 1.7 * (t2.scale || 1) + 0.3) continue;
+      e.sdHits.add(t2.id);
       let dmg = e.sdBase * 1.3, crit = false;
       if (Math.random() < st.crit + (st.knifeCrit || 0)) {
         dmg *= st.critMult;
         crit = true;
       }
-      dmg = hitBonus(st, t, dmg, 1);
+      dmg = hitBonus(st, t2, dmg, 1);
       comboHit(e, e.sdHits);
-      dealDamage(t.id, { dmg, kb: [d.x * 14, 9, d.z * 14], burn: st.burn, frz: st.freeze, from: e.id, crit, how: "knife" });
+      dealDamage(t2.id, { dmg, kb: [d.x * 14, 9, d.z * 14], burn: st.burn, frz: st.freeze, from: e.id, crit, how: "knife" });
       const leech = (st.lifesteal || 0) + (st.knifeLeech || 0);
       if (isLocal(e) && leech) heal(e, dmg * leech);
       knifeHitFx(c, K, d, e.swingDir);
@@ -33850,16 +36940,16 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       fx.glow.spawn(p.x, p.y, p.z, vv.x, vv.y + 1, vv.z, 2.6, 0.15, 0.25, rand(0.08, 0.16), 0.45, 0, 0.3, 0);
     }
   }
-  function blinkBehind(e, t, flat) {
-    if (!t || !isLocal(e)) return;
-    const from = center(e), dest = t.pos.clone().addScaledVector(flat, 1.7);
+  function blinkBehind(e, t2, flat) {
+    if (!t2 || !isLocal(e)) return;
+    const from = center(e), dest = t2.pos.clone().addScaledVector(flat, 1.7);
     const dc = dest.clone();
     dc.y += 1;
     const dir = dc.clone().sub(from), dist = dir.length();
     if (world.raycast(from, dir.normalize(), dist)) return;
     e.pos.copy(dest);
     e.vel.set(0, 3, 0);
-    e.yaw = Math.atan2(t.pos.x - dest.x, t.pos.z - dest.z) + Math.PI;
+    e.yaw = Math.atan2(t2.pos.x - dest.x, t2.pos.z - dest.z) + Math.PI;
     fx.streak(from, center(e), "#9b5cff", 0.2, 0.3);
     fx.smokePuff(from, 6, 0.5, 0.8, 0.6, 0.2, 2);
     fx.burst(from, "#9b5cff", 24, 5, 0.3, 0.5, 0, 2);
@@ -33870,13 +36960,13 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       floatText("BLINK", "#c9a2ff");
     }
   }
-  function crystalShards(e, t, dmg, K) {
-    const c = center(t), dirs = [], n = K.shards, a0 = rand(0, 6.28), spec = { ...SHARD_WAVE };
+  function crystalShards(e, t2, dmg, K) {
+    const c = center(t2), dirs = [], n = K.shards, a0 = rand(0, 6.28), spec = { ...SHARD_WAVE };
     for (let i = 0; i < n; i++) {
       const a2 = a0 + i / n * Math.PI * 2, d = new V3(Math.cos(a2), rand(-0.1, 0.25), Math.sin(a2)).normalize();
       const W2 = { owner: e.id, local: true, p: c.clone(), d, kind: e.knifeKind, spec, dmg: dmg * spec.dmg, tilt: rand(-1, 1), st: e.stats };
       addWave(W2);
-      W2.hit.add(t.id);
+      W2.hit.add(t2.id);
       dirs.push(d.toArray().map(r2));
     }
     fx.burst(c, "#ffffff", 20, 8, 0.15, 0.3, 4, 2);
@@ -33887,12 +36977,12 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     let from = pts[0];
     for (let k = 0; k < n; k++) {
       let best = null, bd = 9;
-      for (const t of targets) {
-        if (done.has(t.id) || !t.alive) continue;
-        const d = center(t).distanceTo(from);
+      for (const t2 of targets) {
+        if (done.has(t2.id) || !t2.alive) continue;
+        const d = center(t2).distanceTo(from);
         if (d < bd) {
           bd = d;
-          best = t;
+          best = t2;
         }
       }
       if (!best) break;
@@ -34092,11 +37182,11 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       const half = sp.spin ? 1 : 0.9;
       _wb.copy(W2.p).addScaledVector(W2.right, -half * size);
       _wc.copy(W2.p).addScaledVector(W2.right, half * size);
-      for (const t of targets) {
-        if (t.id === W2.owner || !t.alive || W2.hit.has(t.id)) continue;
-        const c = center(t);
-        if (distToSeg(c, _wb, _wc) > 0.7 * (t.scale || 1) + 0.45) continue;
-        W2.hit.add(t.id);
+      for (const t2 of targets) {
+        if (t2.id === W2.owner || !t2.alive || W2.hit.has(t2.id)) continue;
+        const c = center(t2);
+        if (distToSeg(c, _wb, _wc) > 0.7 * (t2.scale || 1) + 0.45) continue;
+        W2.hit.add(t2.id);
         knifeHitFx(c, K, W2.d, W2.tilt > 0 ? 1 : -1);
         if (W2.local) {
           let kb;
@@ -34106,7 +37196,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
             kb = [d.x * 18, 5, d.z * 18];
           } else if (sp.push) kb = [W2.d.x * sp.push, sp.lift || 4, W2.d.z * sp.push];
           else kb = [W2.d.x * 14 * W2.st.knifeKb, 4, W2.d.z * 14 * W2.st.knifeKb];
-          dealDamage(t.id, { dmg: W2.dmg, kb, burn: (sp.burn || 0) + W2.st.burn, frz: Math.max(sp.frz || 0, W2.st.freeze), from: W2.owner, how: "knife" });
+          dealDamage(t2.id, { dmg: W2.dmg, kb, burn: (sp.burn || 0) + W2.st.burn, frz: Math.max(sp.frz || 0, W2.st.freeze), from: W2.owner, how: "knife" });
           if (W2.owner === me.id) {
             hitmarker(false);
             dmgNumber(c, W2.dmg, false, false);
@@ -34129,8 +37219,8 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
   function distToSeg(p, a2, b) {
     const abx = b.x - a2.x, aby = b.y - a2.y, abz = b.z - a2.z;
     const l2 = abx * abx + aby * aby + abz * abz || 1;
-    const t = clamp3(((p.x - a2.x) * abx + (p.y - a2.y) * aby + (p.z - a2.z) * abz) / l2, 0, 1);
-    return Math.hypot(p.x - (a2.x + abx * t), p.y - (a2.y + aby * t), p.z - (a2.z + abz * t));
+    const t2 = clamp3(((p.x - a2.x) * abx + (p.y - a2.y) * aby + (p.z - a2.z) * abz) / l2, 0, 1);
+    return Math.hypot(p.x - (a2.x + abx * t2), p.y - (a2.y + aby * t2), p.z - (a2.z + abz * t2));
   }
   var _tip = new V3();
   function knifeAuras(dt) {
@@ -34187,7 +37277,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
         T.p.addScaledVector(d, Math.max(0, h.t - 0.1));
         det = true;
       } else T.p.addScaledVector(T.v, dt);
-      for (const t of targets) if (t.id !== T.owner && center(t).distanceTo(T.p) < 1.4 * t.scale) det = true;
+      for (const t2 of targets) if (t2.id !== T.owner && center(t2).distanceTo(T.p) < 1.4 * t2.scale) det = true;
       T.mesh.position.copy(T.p);
       T.mesh.rotation.x += T.spin.x * dt;
       T.mesh.rotation.y += T.spin.y * dt;
@@ -34212,14 +37302,14 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     if (!e.stats.orbit || !e.alive) return;
     e.avatar.orbWorldPositions(_orbPos);
     const t0 = now2();
-    for (const op of _orbPos) for (const t of targets) {
-      if (t.id === e.id) continue;
-      if ((e.orbCd[t.id] || 0) > t0) continue;
-      if (center(t).distanceTo(op) < 0.35 + 0.7 * t.scale) {
-        e.orbCd[t.id] = t0 + 0.45;
+    for (const op of _orbPos) for (const t2 of targets) {
+      if (t2.id === e.id) continue;
+      if ((e.orbCd[t2.id] || 0) > t0) continue;
+      if (center(t2).distanceTo(op) < 0.35 + 0.7 * t2.scale) {
+        e.orbCd[t2.id] = t0 + 0.45;
         const dmg = 10 + e.stats.dmg * 0.3;
-        const dir = center(t).sub(e.pos).setY(0).normalize();
-        dealDamage(t.id, { dmg, kb: [dir.x * 4, 2, dir.z * 4], from: e.id, how: "orb" });
+        const dir = center(t2).sub(e.pos).setY(0).normalize();
+        dealDamage(t2.id, { dmg, kb: [dir.x * 4, 2, dir.z * 4], from: e.id, how: "orb" });
         fx.sparks(op, null, e.color, 10);
         if (e === me) {
           hitmarker(false);
@@ -34452,8 +37542,8 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
   var BOT_FOV = Math.cos(115 / 2 * Math.PI / 180);
   var BOT_SIGHT = 70;
   var BOT_HEAR = 32;
-  function botSees(b, head, t, d) {
-    const c = center(t), dx = c.x - b.pos.x, dz = c.z - b.pos.z, l = Math.hypot(dx, dz) || 1;
+  function botSees(b, head, t2, d) {
+    const c = center(t2), dx = c.x - b.pos.x, dz = c.z - b.pos.z, l = Math.hypot(dx, dz) || 1;
     const fx_ = -Math.sin(b.yaw), fz = -Math.cos(b.yaw);
     const dot = (dx * fx_ + dz * fz) / l;
     if (dot < BOT_FOV) return false;
@@ -34490,22 +37580,22 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     }
     if (b.think <= 0) {
       b.think = rand(0.3, 0.6);
-      const tn = now2();
-      for (const [id, exp] of b.aware) if (exp < tn) b.aware.delete(id);
+      const tn2 = now2();
+      for (const [id, exp] of b.aware) if (exp < tn2) b.aware.delete(id);
       for (const n of noises) {
-        if (n.id !== b.id && tn - n.t < 1.2 && n.p.distanceTo(b.pos) < BOT_HEAR) b.aware.set(n.id, Math.max(b.aware.get(n.id) || 0, tn + 5));
+        if (n.id !== b.id && tn2 - n.t < 1.2 && n.p.distanceTo(b.pos) < BOT_HEAR) b.aware.set(n.id, Math.max(b.aware.get(n.id) || 0, tn2 + 5));
       }
       let best = null, bd = BOT_SIGHT;
-      for (const t of targets) {
-        if (t === b || t.dummy || t.spawnProt > 0 || t.cloaked || t.flags & 8) continue;
-        const d = t.pos.distanceTo(b.pos);
+      for (const t2 of targets) {
+        if (t2 === b || t2.dummy || t2.spawnProt > 0 || t2.cloaked || t2.flags & 8) continue;
+        const d = t2.pos.distanceTo(b.pos);
         if (d >= bd) continue;
-        if (botSees(b, head, t, d)) {
-          b.aware.set(t.id, tn + 6);
-          best = t;
+        if (botSees(b, head, t2, d)) {
+          b.aware.set(t2.id, tn2 + 6);
+          best = t2;
           bd = d;
-        } else if (b.aware.has(t.id) && los(head, center(t))) {
-          best = t;
+        } else if (b.aware.has(t2.id) && los(head, center(t2))) {
+          best = t2;
           bd = d;
         }
       }
@@ -34737,7 +37827,8 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     }
     o.name = m.n;
     o.avatar.setEmote((m.em | 0) - 1);
-    o.avatar.setInfo(m.n, m.hp, m.mh, m.b ? "[BOT]" : m.u ? "\u2605" + m.u : "");
+    if (m.b) o.avatar.setInfo(t("sb.bot", { name: m.n }), m.hp, m.mh);
+    else o.avatar.setInfo(shownName(m.n), m.hp, m.mh, m.u ? "\u2605" + m.u : "");
     if (m.al && !o.alive && !(o.deadAt && now2() - o.deadAt < 1)) {
       o.alive = true;
       o.pos.copy(o.tpos);
@@ -34845,28 +37936,31 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
         break;
       case "chat": {
         const e = entityById(m.id);
-        if (e && e !== me && !botById(m.id) && typeof m.x === "string") showChat(e, m.x.replace(/\s+/g, " ").trim().slice(0, 80));
+        if (!e || e === me || botById(m.id) || typeof m.x !== "string") break;
+        const said = m.x.replace(/\s+/g, " ").trim().slice(0, 80);
+        if (typeof m.b === "string" && /^[kd][0-7]$/.test(m.b)) showChat(e, () => t("bot." + m.b));
+        else if (said) showChat(e, () => said);
         break;
       }
     }
   }
   var netState = "connecting";
-  var netText = "Connecting\u2026";
-  function onNetStatus(s, txt) {
+  var netText = ["net.connecting"];
+  function onNetStatus(s, key, params) {
     netState = s;
-    netText = txt;
+    netText = [key, params];
     botTimer = 0;
   }
   function updateOthers(dt) {
-    const t = now2();
+    const t2 = now2();
     for (const o of [...others.values()]) {
-      if (t - o.lastSeen > 4) {
+      if (t2 - o.lastSeen > 4) {
         removeOther(o.id);
         continue;
       }
       const k = 1 - Math.exp(-20 * dt);
       const prev = o.pos.clone();
-      const ahead = Math.min(0.2, t - (o.rxT || t) + 0.03);
+      const ahead = Math.min(0.2, t2 - (o.rxT || t2) + 0.03);
       const target = o.tpos.clone();
       target.x += o.vel.x * ahead;
       target.z += o.vel.z * ahead;
@@ -34948,6 +38042,13 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       $(id).textContent = v;
     }
   }
+  function setKey(id, key, a2, b, c, params) {
+    const k = key + a2 + "|" + b + "|" + c;
+    if (hudCache[id] !== k) {
+      hudCache[id] = k;
+      $(id).textContent = t(key, params());
+    }
+  }
   function setStyle(el, prop, v) {
     const k = el.id + prop;
     if (hudCache[k] !== v) {
@@ -34971,22 +38072,23 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       $("tG").classList.toggle("cool", me.swapT > 0);
     }
     setStyle($("hpFill"), "width", (clamp3(me.hp / st.maxHp, 0, 1) * 100).toFixed(1) + "%");
-    setText("hpText", Math.ceil(Math.max(0, me.hp)) + " / " + st.maxHp + (st.shield ? "  +" + Math.ceil(me.shieldHp) + " shield" : ""));
+    const hpNow = Math.ceil(Math.max(0, me.hp)), shNow = st.shield ? Math.ceil(me.shieldHp) : -1;
+    setKey("hpText", shNow < 0 ? "hud.hp" : "hud.hpShield", hpNow, st.maxHp, shNow, () => ({ hp: hpNow, max: st.maxHp, sh: shNow }));
     $("cloakTag").classList.toggle("hidden", !(me.cloaked && me.alive));
     setStyle($("stFill"), "width", (clamp3(me.stamina / st.stam, 0, 1) * 100).toFixed(1) + "%");
     $("stBar").classList.toggle("exhausted", me.exhausted);
     setText("ammoNum", me.knifeOut ? "" : me.reload > 0 ? "\xB7\xB7" : String(me.ammo));
     const gs = gst(me);
-    setText("ammoMax", me.knifeOut ? (KNIVES[me.knifeKind] || KNIVES[0]).n.toUpperCase() : "/ " + (gs.mag > 900 ? "\u221E" : gs.mag));
+    setText("ammoMax", me.knifeOut ? upper(tn((KNIVES[me.knifeKind] || KNIVES[0]).n)) : "/ " + (gs.mag > 900 ? "\u221E" : gs.mag));
     drawWeapons();
     setStyle($("reloadFill"), "width", me.reload > 0 ? ((1 - me.reload / gs.reload) * 100).toFixed(1) + "%" : "0%");
     const ab = [];
-    if (st.throwN > 0) ab.push(["Q", "gun", me.throwCd / st.throwCd, "Throw gun \xD7" + st.throwN]);
-    if (st.dash > 0) ab.push(["E", "rocket", me.dashCd / (2.4 / (1 + (st.dash - 1) * 0.6)), "Dash"]);
-    if (st.slam > 0) ab.push(["C", "boom", 0, "Ground pound"]);
-    if (st.knife > 0) ab.push(["F", me.knifeOut ? "gun" : "knife", me.swapT > 0 ? me.swapT / (0.5 * st.knifeSwap) : me.knifeOut ? me.knifeCd / st.knifeCd : 0, me.knifeOut ? "Gun" : "Knife"]);
-    if (st.glide > 0) ab.push(["\u2423", "feather", 0, "Glide (hold)"]);
-    const abKey = ab.map((a2) => a2[0] + a2[1]).join("");
+    if (st.throwN > 0) ab.push(["Q", "gun", me.throwCd / st.throwCd, t("hud.throw", { n: st.throwN })]);
+    if (st.dash > 0) ab.push(["E", "rocket", me.dashCd / (2.4 / (1 + (st.dash - 1) * 0.6)), t("hud.dash")]);
+    if (st.slam > 0) ab.push(["C", "boom", 0, t("hud.slam")]);
+    if (st.knife > 0) ab.push(["F", me.knifeOut ? "gun" : "knife", me.swapT > 0 ? me.swapT / (0.5 * st.knifeSwap) : me.knifeOut ? me.knifeCd / st.knifeCd : 0, t(me.knifeOut ? "hud.gun" : "hud.knife")]);
+    if (st.glide > 0) ab.push(["\u2423", "feather", 0, t("hud.glide")]);
+    const abKey = ab.map((a2) => a2[0] + a2[1] + a2[3]).join("");
     if (hudCache.abKey !== abKey) {
       hudCache.abKey = abKey;
       $("abilities").innerHTML = ab.map((a2) => `<div class="ab" data-k="${a2[0]}"><img src="${iconURL(a2[1], "r", 64)}"><span>${a2[0]}</span><div class="cd"></div><em>${a2[3]}</em></div>`).join("");
@@ -35003,10 +38105,10 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     setStyle($("crosshair"), "display", me.alive ? "block" : "none");
     let players = 1;
     for (const o of others.values()) if (!o.bot) players++;
-    setText("netText", netText);
-    setText("netCount", players + (players === 1 ? " player" : " players") + (bots.length || [...others.values()].some((o) => o.bot) ? " + bots" : ""));
+    setKey("netText", netText[0], netText[1]?.n, 0, 0, () => netText[1]);
+    setKey("netCount", bots.length || [...others.values()].some((o) => o.bot) ? "hud.playersBots" : "hud.players", players, 0, 0, () => ({ n: players }));
     $("netDot").className = "dot " + netState;
-    setText("kd", me.kills + " K \xB7 " + me.deaths + " D");
+    setKey("kd", "hud.kd", me.kills, me.deaths, 0, () => ({ k: me.kills, d: me.deaths }));
     damageFlash = Math.max(0, damageFlash - dt * 1.6);
     speedFx += ((me.sprinting && me.alive ? 1 : 0) + me.dashFov - speedFx) * (1 - Math.exp(-6 * dt));
     finalPass.uniforms.uSpeed.value = clamp3(speedFx, 0, 1.3);
@@ -35023,7 +38125,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       hudCache.weapons = key;
       $("weapons").innerHTML = l.length < 2 ? "" : l.map((w) => {
         const K = w === KNIFE_SLOT ? KNIVES[me.knifeKind] || KNIVES[0] : gunInfo(w, me.gunKinds[w]);
-        return `<div class="wp${w === now0 ? " on" : ""}" style="--wc:${K.c}"><kbd>${w + 1}</kbd>${SVG[["gun", "shotgun", "sniper", "knife"][w]]}<span>${esc(K.n)}</span></div>`;
+        return `<div class="wp${w === now0 ? " on" : ""}" style="--wc:${K.c}"><kbd>${w + 1}</kbd>${SVG[["gun", "shotgun", "sniper", "knife"][w]]}<span>${esc(tn(K.n))}</span></div>`;
       }).join("");
       if (touchMode) $("tG").innerHTML = SVG[["gun", "shotgun", "sniper"][me.gun]];
     }
@@ -35089,22 +38191,30 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
   function addKillfeed(m) {
     const el = document.createElement("div");
     el.className = "kf";
-    if (m.join) el.innerHTML = `<b style="color:${esc(m.c)}">${esc(m.n)}</b> <span class="sys">joined the rooftops</span>`;
-    else if (m.left) el.innerHTML = `<b style="color:${esc(m.c)}">${esc(m.n)}</b> <span class="sys">left</span>`;
-    else if (m.killer) {
-      const ic = m.how === "fell" ? SVG.fell : SVG[m.how] || SVG.gun;
-      el.innerHTML = `<b style="color:${esc(m.kc || "#fff")}">${esc(m.kn || "???")}</b> <i class="ic${m.how === "head" ? " hs" : ""}">${ic}</i> <b style="color:${esc(m.c)}">${esc(m.n)}</b>`;
-      if (m.killer === me.id || m.id === me.id) el.classList.add("mine");
-    } else el.innerHTML = `<b style="color:${esc(m.c)}">${esc(m.n)}</b> <i class="ic">${m.how === "burn" ? SVG.burn : SVG.fell}</i> <span class="sys">${m.how === "burn" ? "burned up" : "fell off the roof"}</span>`;
+    el.redraw = () => writeKillfeed(el, m);
+    el.redraw();
     $("killfeed").prepend(el);
     setTimeout(() => el.classList.add("fade"), 5e3);
     setTimeout(() => el.remove(), 5600);
     while ($("killfeed").children.length > 7) $("killfeed").lastChild.remove();
   }
+  function writeKillfeed(el, m) {
+    const who = `<b style="color:${esc(m.c)}"><bdi>${esc(shownName(m.n))}</bdi></b>`;
+    if (m.join) el.innerHTML = `${who} <span class="sys">${t("kf.join")}</span>`;
+    else if (m.left) el.innerHTML = `${who} <span class="sys">${t("kf.left")}</span>`;
+    else if (m.killer) {
+      const ic = m.how === "fell" ? SVG.fell : SVG[m.how] || SVG.gun;
+      el.innerHTML = `<b style="color:${esc(m.kc || "#fff")}"><bdi>${esc(shownName(m.kn))}</bdi></b> <i class="ic${m.how === "head" ? " hs" : ""}">${ic}</i> ${who}`;
+      if (m.killer === me.id || m.id === me.id) el.classList.add("mine");
+    } else el.innerHTML = `${who} <i class="ic">${m.how === "burn" ? SVG.burn : SVG.fell}</i> <span class="sys">${t(m.how === "burn" ? "kf.burn" : "kf.fell")}</span>`;
+  }
   var annT = null;
   function announce(text, color) {
     const a2 = $("announce");
-    a2.textContent = text;
+    a2.redraw = () => {
+      a2.textContent = text();
+    };
+    a2.redraw();
     a2.style.color = color;
     a2.classList.remove("show");
     void a2.offsetWidth;
@@ -35113,17 +38223,24 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     annT = setTimeout(() => a2.classList.remove("show"), 1800);
   }
   var deathPos = null;
+  var deathShown = null;
   function showDeath(msg, lost) {
     deathPos = new V3().fromArray(msg.p);
-    const d = $("death");
-    const by = msg.killer ? `<div class="by">eliminated by <b style="color:${esc(msg.kc)}">${esc(msg.kn)}</b>${msg.how === "fell" ? " (knocked off the roof)" : msg.how === "head" ? " (headshot)" : { knife: " (knifed)", shotgun: " (shotgun)", sniper: " (sniped)" }[msg.how] || ""}</div>` : `<div class="by">${msg.how === "burn" ? "you burned to a crisp" : "you fell off the roof"}</div>`;
+    deathShown = [msg, lost];
+    $("death").classList.remove("still");
+    drawDeath();
+    $("death").classList.remove("hidden");
+  }
+  function drawDeath() {
+    if (!deathShown || me.alive) return;
+    const [msg, lost] = deathShown;
+    const by = msg.killer ? th(["fell", "head", "knife", "shotgun", "sniper"].includes(msg.how) ? "death." + msg.how : "death.by", { name: { html: `<b style="color:${esc(msg.kc)}"><bdi>${esc(shownName(msg.kn))}</bdi></b>` } }) : th(msg.how === "burn" ? "death.burned" : "death.fellOff");
     const icons = lost.slice(0, 18).map((id) => `<img src="${iconURL(UPGRADES[id].icon, UPGRADES[id].rarity, 64)}">`).join("");
-    d.innerHTML = `<h1>ELIMINATED</h1>${by}<div class="lost">${lost.length ? `<span>${lost.length} upgrade${lost.length > 1 ? "s" : ""} lost</span><div class="icons">${icons}</div>` : ""}</div><div class="resp">respawning in <b id="deathTimer">5</b></div>`;
-    d.classList.remove("hidden");
+    $("death").innerHTML = `<h1 data-iu-i18n="death.title">${th("death.title")}</h1><div class="by">${by}</div><div class="lost">${lost.length ? `<span>${th("death.lost", { n: lost.length })}</span><div class="icons">${icons}</div>` : ""}</div><div class="resp">${th("death.resp", { t: { html: `<b id="deathTimer">${Math.ceil(me.respawnT)}</b>` } })}</div>`;
   }
   function newWeapon(u) {
-    const w = [["shotgun", "SHOTGUN"], ["sniper", "SNIPER"], ["knife", "KNIFE"]].filter(([k]) => !(me.stats[k] > 0) && u.mods.some((x) => x[0] === k && x[2] > 0)).map((x) => x[1]);
-    return w.length ? `<div class="nw">NEW: ${w.join(" + ")}</div>` : "";
+    const w = ["shotgun", "sniper", "knife"].filter((k) => !(me.stats[k] > 0) && u.mods.some((x) => x[0] === k && x[2] > 0)).map((k) => t("wp." + k));
+    return w.length ? `<div class="nw">${th("card.new", { list: { html: esc(w.join(" + ")) } })}</div>` : "";
   }
   function renderChoices() {
     const c = $("choices");
@@ -35133,9 +38250,9 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       return;
     }
     const ids = me.pending[0];
-    c.innerHTML = `<div class="ctitle">CHOOSE AN UPGRADE ${me.pending.length > 1 ? `<span>+${me.pending.length - 1} more</span>` : ""}</div><div class="cards">` + ids.map((id, i) => {
+    c.innerHTML = `<div class="ctitle"><em data-iu-i18n="card.choose">${t("card.choose")}</em> ${me.pending.length > 1 ? `<span>${th("card.more", { n: me.pending.length - 1 })}</span>` : ""}</div><div class="cards">` + ids.map((id, i) => {
       const u = UPGRADES[id], R = RARITY[u.rarity];
-      return `<div class="card r-${u.rarity}" style="--rc:${R.color}" data-i="${i}"><div class="key">${i + 1}</div><img src="${iconURL(u.icon, u.rarity, 128)}"><div class="rar">${R.name}</div>${newWeapon(u)}<div class="nm">${esc(u.name)}</div><div class="ds">${esc(u.desc)}</div></div>`;
+      return `<div class="card r-${u.rarity}" style="--rc:${R.color}" data-i="${i}"><div class="key">${i + 1}</div><img src="${iconURL(u.icon, u.rarity, 128)}"><div class="rar">${t("rar." + u.rarity)}</div>${newWeapon(u)}<div class="nm">${esc(tn(u.name))}</div><div class="ds">${esc(upText(u))}</div></div>`;
     }).join("") + "</div>";
     c.classList.add("show");
     c.querySelectorAll(".card").forEach((el) => el.addEventListener("click", () => pickUpgrade(+el.dataset.i)));
@@ -35148,15 +38265,15 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     me.upgrades.push(id);
     const had = me.gunSt || [];
     applyStats(me);
-    const gotGun = [SHOTGUN, SNIPER].filter((g) => me.gunSt[g] && !had[g]).map((g) => gunInfo(g, me.gunKinds[g]).n).join(" and a ");
+    const gotGun = [SHOTGUN, SNIPER].filter((g) => me.gunSt[g] && !had[g]).map((g) => gunInfo(g, me.gunKinds[g]).n);
     const u = UPGRADES[id], R = RARITY[u.rarity];
     sfx.pick(R.idx);
-    if (gotGun) addChatLine("", "#ffd23f", `You got a ${gotGun}! ${touchMode ? "Tap the gun button" : "Mouse wheel, X or 1-4"} to switch weapons`);
+    if (gotGun.length) addChatLine("", "#ffd23f", () => t(touchMode ? "msg.gotGunTap" : "msg.gotGun", { gun: joinList(gotGun.map(tn)) }));
     fx.burst(center(me), R.color, 40 + R.idx * 20, 6, 0.3, 0.8, -3, 2);
     fx.ring(me.pos.clone().add(new V3(0, 0.1, 0)), R.color, 0.3, 4 + R.idx, 0.6);
     if (R.idx >= 3) {
       fx.confetti(center(me), 40);
-      announce(R.name.toUpperCase() + "!", R.color);
+      announce(() => t("an.rarity", { rarity: upper(t("rar." + u.rarity)) }), R.color);
     }
     renderChoices();
     renderOwned();
@@ -35167,20 +38284,20 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     const list = [...counts.entries()].sort((a2, b) => RARITY[UPGRADES[b[0]].rarity].idx - RARITY[UPGRADES[a2[0]].rarity].idx);
     $("owned").innerHTML = list.map(([id, n]) => {
       const u = UPGRADES[id];
-      return `<div class="own" style="--rc:${RARITY[u.rarity].color}"><img src="${iconURL(u.icon, u.rarity, 64)}">${n > 1 ? `<b>\xD7${n}</b>` : ""}<span>${esc(u.name)}</span></div>`;
+      return `<div class="own" style="--rc:${RARITY[u.rarity].color}"><img src="${iconURL(u.icon, u.rarity, 64)}">${n > 1 ? `<b>\xD7${n}</b>` : ""}<span>${esc(tn(u.name))}</span></div>`;
     }).join("");
   }
   function renderScoreboard() {
-    const rows = [{ name: me.name, color: me.color, k: me.kills, d: me.deaths, u: me.upgrades.length, me: true }];
-    for (const b of bots) rows.push({ name: b.name + " [BOT]", color: b.color, k: b.kills, d: b.deaths, u: b.upgrades.length });
-    for (const o of others.values()) rows.push({ name: o.name + (o.bot ? " [BOT]" : ""), color: o.color, k: o.kills, d: o.deaths, u: o.ups });
+    const rows = [{ name: shownName(me.name), color: me.color, k: me.kills, d: me.deaths, u: me.upgrades.length, me: true }];
+    for (const b of bots) rows.push({ name: t("sb.bot", { name: b.name }), color: b.color, k: b.kills, d: b.deaths, u: b.upgrades.length });
+    for (const o of others.values()) rows.push({ name: o.bot ? t("sb.bot", { name: o.name }) : shownName(o.name), color: o.color, k: o.kills, d: o.deaths, u: o.ups });
     rows.sort((a2, b) => b.k - a2.k || a2.d - b.d);
-    $("scoreboard").innerHTML = `<h2>ROOFTOP FREE-FOR-ALL</h2><table><tr><th></th><th>Player</th><th>Kills</th><th>Deaths</th><th>Upgrades</th></tr>` + rows.map((r, i) => `<tr class="${r.me ? "me" : ""}"><td>${i + 1}</td><td><i style="background:${esc(r.color)}"></i>${esc(r.name)}</td><td>${r.k}</td><td>${r.d}</td><td>${r.u}</td></tr>`).join("") + "</table>";
+    $("scoreboard").innerHTML = `<h2 data-iu-i18n="sb.title">${t("sb.title")}</h2><table><tr><th></th>${["player", "kills", "deaths", "ups"].map((k) => `<th data-iu-i18n="sb.${k}">${t("sb." + k)}</th>`).join("")}</tr>` + rows.map((r, i) => `<tr class="${r.me ? "me" : ""}"><td>${i + 1}</td><td><i style="background:${esc(r.color)}"></i><bdi>${esc(r.name)}</bdi></td><td>${r.k}</td><td>${r.d}</td><td>${r.u}</td></tr>`).join("") + "</table>";
   }
   var mm = $("minimap");
   var mg = mm.getContext("2d");
   function drawMinimap() {
-    const W2 = mm.width, S3 = 0.75;
+    const W2 = mm.width, S2 = 0.75;
     mg.clearRect(0, 0, W2, W2);
     mg.save();
     mg.beginPath();
@@ -35190,7 +38307,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     mg.fillRect(0, 0, W2, W2);
     mg.translate(W2 / 2, W2 / 2);
     mg.rotate(me.yaw);
-    mg.scale(S3, S3);
+    mg.scale(S2, S2);
     mg.translate(-me.pos.x, -me.pos.z);
     for (const R of world.roofs) {
       mg.fillStyle = "rgba(150,130,210,.45)";
@@ -35245,10 +38362,11 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     botD = 0.35;
     topUps = 0;
     netState = "host";
-    netText = "Tutorial (only you)";
+    netText = ["net.tutorial"];
+    labelCanvas();
     $("minimap").classList.add("hidden");
     $("tutExit").classList.remove("hidden");
-    later(() => announce("TUTORIAL", "#22d3ee"), 400);
+    later(() => announce(() => t("an.tutorial"), "#22d3ee"), 400);
   }
   function exitTutorial() {
     if (!tut) return;
@@ -35261,6 +38379,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     tut.map.hide();
     [netState, netText] = tut.net;
     tut = null;
+    labelCanvas();
     botTimer = noBotsT = botD = topUps = 0;
     while (bullets.length) removeBullet(bullets.length - 1);
     outShots.clear();
@@ -35287,7 +38406,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     $("stickKnob").style.transform = "";
     $("touch").querySelectorAll(".press, .on").forEach((el) => el.classList.remove("press", "on"));
     if (document.pointerLockElement) document.exitPointerLock();
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {
+    if (autoFull && fullNow()) leaveFull().catch(() => {
     });
     aimK = recoilKick = damageFlash = speedFx = headBob = dmgDirT = 0;
     deathPos = null;
@@ -35324,7 +38443,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     if (!me.alive) return;
     if (!T.duel) {
       if (me.onGround) {
-        for (const P3 of M4.checkpoints) if (me.pos.x > P3.x0 && me.pos.x < P3.x1 && me.pos.z > P3.z0 && me.pos.z < P3.z1 && me.pos.y > P3.y - 0.5) T.cp = P3;
+        for (const P4 of M4.checkpoints) if (me.pos.x > P4.x0 && me.pos.x < P4.x1 && me.pos.z > P4.z0 && me.pos.z < P4.z1 && me.pos.y > P4.y - 0.5) T.cp = P4;
       }
       if (onPad(M4.upPad) && !me.pending.length && T.padCd <= 0) {
         me.pending.push(rollChoices(5));
@@ -35341,7 +38460,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
         if (me.knifeOut) toggleKnife(me);
         renderOwned();
         renderChoices();
-        announce("UPGRADES RESET", "#94a3b8");
+        announce(() => t("an.reset"), "#94a3b8");
         T.padCd = 1.5;
       }
       if (onPad(M4.duelPad) && T.padCd <= 0) startDuel();
@@ -35381,8 +38500,8 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       D.t = 3.2;
       D.bot = b;
       D.shown = 4;
-      const names = b.upgrades.map((id) => UPGRADES[id].name).join(", ");
-      addChatLine("DUEL", "#ff4d6d", b.name + " picked: " + names);
+      const got = b.upgrades.map((id) => UPGRADES[id].name);
+      addChatLine(() => t("msg.duel"), "#ff4d6d", () => t("msg.botPicked", { name: b.name, list: joinList(got.map(tn)) }));
       return;
     }
     if (D.phase === "count") {
@@ -35390,12 +38509,12 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       const n = Math.ceil(D.t);
       if (n !== D.shown && n > 0) {
         D.shown = n;
-        announce(String(n), "#ffd23f");
+        announce(() => t("an.count", { n }), "#ffd23f");
         sfx.click();
       }
       if (D.t <= 0) {
         D.phase = "fight";
-        announce("FIGHT!", "#ff4d6d");
+        announce(() => t("an.fight"), "#ff4d6d");
       }
       return;
     }
@@ -35404,7 +38523,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
         D.phase = "end";
         D.t = 3;
         D.lost = false;
-        later(() => announce("YOU WIN THE DUEL!", "#4ade80"), 700);
+        later(() => announce(() => t("an.duelWon"), "#4ade80"), 700);
         fx.confetti(center(me), 80);
       }
       return;
@@ -35413,7 +38532,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       D.t -= dt;
       if (D.lost && !D.said) {
         D.said = true;
-        announce("DUEL LOST", "#ff4d6d");
+        announce(() => t("an.duelLost"), "#ff4d6d");
       }
       if (D.t <= 0) endDuel();
     }
@@ -35429,7 +38548,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     for (let i = 0; i < 5; i++) me.pending.push(rollChoices(5));
     renderChoices();
     renderOwned();
-    announce("PICK 5 UPGRADES", "#ff4d6d");
+    announce(() => t("an.pick5"), "#ff4d6d");
   }
   function endDuel() {
     const D = tut.duel;
@@ -35450,7 +38569,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     }
   }
   function makeDummy(i, p) {
-    const d = makeEntity("dummy-" + i, "DUMMY", "#d9b382", true);
+    const d = makeEntity("dummy-" + i, "dummy", "#d9b382", true);
     d.dummy = true;
     d.pos.copy(p);
     d.yaw = Math.PI / 2;
@@ -35478,7 +38597,9 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     return d;
   }
   function drawDummy(d, dps, kbs, idle) {
+    d.redraw = () => drawDummy(d, dps, kbs, idle);
     const g = d.statCv.getContext("2d");
+    setDir(g, t("dm.title"));
     g.clearRect(0, 0, 512, 176);
     g.fillStyle = "rgba(10,6,22,.78)";
     g.beginPath();
@@ -35489,45 +38610,49 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     g.stroke();
     g.textBaseline = "middle";
     if (idle) {
+      let px = 46;
+      do
+        g.font = `800 ${px -= 2}px Rubik, Arial, sans-serif`;
+      while (g.measureText(t("dm.title")).width > 456);
       g.fillStyle = "#ffffff";
-      g.font = "800 44px Rubik, Arial, sans-serif";
       g.textAlign = "center";
-      g.fillText("TRAINING DUMMY", 256, 62);
+      g.fillText(t("dm.title"), 256, 62);
       g.fillStyle = "rgba(255,255,255,.65)";
       g.font = "600 32px Rubik, Arial, sans-serif";
-      g.fillText("hit me!", 256, 118);
+      g.fillText(t("dm.hit"), 256, 118);
     } else {
-      g.textAlign = "left";
+      const rtl = g.direction === "rtl", x0 = rtl ? 480 : 32, x1 = rtl ? 32 : 480;
+      g.textAlign = rtl ? "right" : "left";
       g.font = "600 34px Rubik, Arial, sans-serif";
       g.fillStyle = "#ff8fa3";
-      g.fillText("DAMAGE / s", 32, 58);
+      g.fillText(t("dm.dps"), x0, 58);
       g.fillStyle = "#7ee8fa";
-      g.fillText("KNOCKBACK / s", 32, 118);
-      g.textAlign = "right";
+      g.fillText(t("dm.kbs"), x0, 118);
+      g.textAlign = rtl ? "left" : "right";
       g.font = '44px "Russo One", Arial, sans-serif';
       g.fillStyle = "#ffffff";
-      g.fillText(dps.toFixed(1), 480, 60);
-      g.fillText(kbs.toFixed(1), 480, 120);
+      g.fillText(dps.toFixed(1), x1, 60);
+      g.fillText(kbs.toFixed(1), x1, 120);
     }
     d.statTex.needsUpdate = true;
   }
   function dummyHit(d, p) {
-    const t = now2();
-    if (!d.hits.length || t - d.hits[d.hits.length - 1].t > 3) d.streak0 = t;
+    const t2 = now2();
+    if (!d.hits.length || t2 - d.hits[d.hits.length - 1].t > 3) d.streak0 = t2;
     const kb = p.kb ? Math.hypot(p.kb[0], p.kb[1], p.kb[2]) : 0;
-    d.hits.push({ t, dmg: Math.max(0, p.dmg || 0), kb });
+    d.hits.push({ t: t2, dmg: Math.max(0, p.dmg || 0), kb });
     d.wob = Math.min(0.35, d.wob + 0.06 + kb * 4e-3);
     d.statT = 0;
   }
   function updateDummies(dt) {
-    const t = now2();
+    const t2 = now2();
     for (const d of tut.dummies) {
-      while (d.hits.length && t - d.hits[0].t > 3) d.hits.shift();
+      while (d.hits.length && t2 - d.hits[0].t > 3) d.hits.shift();
       d.statT -= dt;
       if (d.statT <= 0) {
         d.statT = 0.2;
         if (d.hits.length) {
-          const span = clamp3(t - Math.max(d.streak0, t - 3), 1, 3);
+          const span = clamp3(t2 - Math.max(d.streak0, t2 - 3), 1, 3);
           let dm = 0, kb = 0;
           for (const h of d.hits) {
             dm += h.dmg;
@@ -35542,13 +38667,13 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       }
       d.wob *= Math.exp(-5 * dt);
       d.avatar.update(dt, { pos: d.pos, yaw: d.yaw, pitch: 0, speed: 0, onGround: true, sprint: false, gunAway: true, shield: false, knifeOut: false, kind: 0, swap: 0.3 });
-      d.avatar.inner.rotation.z = Math.sin(t * 22) * d.wob;
+      d.avatar.inner.rotation.z = Math.sin(t2 * 22) * d.wob;
     }
   }
   var chatOpen = false;
   var lastChatT = 0;
-  var BOT_KILL_LINES = ["gg", "good fight!", "nice try!", "oops, sorry", "get off my roof!", "pew pew", "close one!", "better luck next time"];
-  var BOT_DEATH_LINES = ["nice shot", "gg", "how?!", "I lagged", "rematch?", "ouch", "not fair!", "wp"];
+  var BOT_KILL_LINES = "k";
+  var BOT_DEATH_LINES = "d";
   var safeColor = (c) => /^#[0-9a-f]{3,8}$/i.test(c) ? c : "#ffffff";
   function setupChat() {
     const inp = $("chatInput");
@@ -35584,27 +38709,29 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     txt = String(txt).replace(/\s+/g, " ").trim().slice(0, 80);
     if (!txt || now2() - lastChatT < 0.7) return;
     lastChatT = now2();
-    showChat(me, txt);
+    showChat(me, () => txt);
     if (!tut) net.send({ t: "chat", id: me.id, x: txt });
   }
   function botSay(b, lines) {
-    const txt = lines[Math.random() * lines.length | 0];
+    const code = lines + (Math.random() * 8 | 0);
     later(() => {
-      showChat(b, txt);
-      if (!tut) net.send({ t: "chat", id: b.id, x: txt });
+      showChat(b, () => t("bot." + code));
+      if (!tut) net.send({ t: "chat", id: b.id, x: DICT.en["bot." + code], b: code });
     }, 400 + Math.random() * 900);
   }
   function showChat(e, txt) {
-    if (!txt) return;
-    e.avatar.say(txt);
-    addChatLine(e.name + (e.isBot || e.bot ? " [BOT]" : ""), e.color, txt);
+    e.avatar.say(txt());
+    addChatLine(() => e.isBot || e.bot ? t("sb.bot", { name: e.name }) : shownName(e.name), e.color, txt);
     if (e !== me) sfx.click();
   }
   function addChatLine(name, color, txt) {
     const log = $("chatLog");
     const d = document.createElement("div");
     d.className = "cl";
-    d.innerHTML = `<b style="color:${safeColor(color)}">${esc(name)}</b> ${esc(txt)}`;
+    d.redraw = () => {
+      d.innerHTML = `<b style="color:${safeColor(color)}"><bdi>${esc(name ? name() : "")}</bdi></b> <bdi>${esc(txt())}</bdi>`;
+    };
+    d.redraw();
     log.appendChild(d);
     while (log.children.length > 7) log.firstChild.remove();
     setTimeout(() => d.classList.add("fade"), 14e3);
@@ -35614,7 +38741,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
   var emoteCam = { yaw: 0, d: 1.2 };
   function buildEmoteMenu() {
     const m = $("emoteMenu");
-    m.innerHTML = '<div class="emTitle">EMOTES <small>press a key or click \xB7 B closes</small></div><div class="emGrid">' + EMOTES.map((e, i) => `<div class="em${e.dance ? " dance" : ""}" data-i="${i}"><kbd>${EMOTE_LABELS[i]}</kbd><span>${e.name}</span>${e.dance ? "<i>dance</i>" : ""}</div>`).join("") + "</div>";
+    m.innerHTML = `<div class="emTitle"><span data-iu-i18n="em.title">${t("em.title")}</span> <small data-iu-i18n="em.hint">${t("em.hint")}</small></div><div class="emGrid">` + EMOTES.map((e, i) => `<div class="em${e.dance ? " dance" : ""}" data-i="${i}"><kbd>${EMOTE_LABELS[i]}</kbd><span>${tn(e.name)}</span>${e.dance ? `<i>${t("em.dance")}</i>` : ""}</div>`).join("") + "</div>";
     m.querySelectorAll(".em").forEach((el) => {
       const go = (ev) => {
         ev.preventDefault();
@@ -35656,11 +38783,11 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
   addEventListener("resize", onResize);
   var last = performance.now();
   var mmT = 0;
-  function frame(t) {
+  function frame(t2) {
     requestAnimationFrame(frame);
-    const rawMs = t - last;
+    const rawMs = t2 - last;
     const dt = clamp3(rawMs / 1e3, 0, 0.05) * (window.__ts ?? 1);
-    last = t;
+    last = t2;
     if (inGame) adaptResolution(rawMs, dt);
     targets = [];
     if (me.alive) {
@@ -35729,9 +38856,9 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     sun.target.position.copy(focus);
     sky.position.copy(camera.position);
     sunAnchor.position.copy(camera.position).addScaledVector(SUN_DIR, 1500);
-    skyMat.uniforms.uTime.value = t / 1e3;
+    skyMat.uniforms.uTime.value = t2 / 1e3;
     updateCases(dt);
-    finalPass.uniforms.uTime.value = t / 1e3;
+    finalPass.uniforms.uTime.value = t2 / 1e3;
     fx.setScale(renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)));
     if (inGame) {
       updateHUD(dt);
@@ -35745,6 +38872,8 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     if (shown3D) composer.render();
   }
   buildMenu();
+  drawLanguage();
+  onLang(drawLanguage);
   window.__game = { renderer, scene, warmUp, net, setLook: (e, m) => {
     e.avatar.setLook(m);
     if (e === me) vm.setLook(m);
@@ -35757,7 +38886,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
   var profileReady = Promise.resolve(loadedProfile).then((p) => {
     if (profileHere) return;
     profileHere = true;
-    if (p.name) {
+    if (p.name && !IU_NAME) {
       me.name = p.name;
       $("nameInput").value = p.name;
     }
@@ -35795,7 +38924,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     }
     if (startAsked) return;
     startAsked = true;
-    Loader2.show("LOADING", "Getting your profile");
+    Loader2.show(t("load.title"), t("load.profile"));
     Promise.race([profileReady, new Promise((r) => setTimeout(r, 8e3))]).then(() => {
       startAsked = false;
       go();
@@ -35809,19 +38938,30 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     if (document.readyState === "complete") warmUp();
     else addEventListener("load", () => warmUp(), { once: true });
   } else {
-    Loader2.set(0.6, "Warming up shaders");
+    Loader2.set(0.6, t("load.shaders"));
     requestAnimationFrame(() => warmUp().then(() => Loader2.hide(1200)));
   }
   globalThis.IUArenaTest = {
     state: () => tut ? "tutorial" : inGame ? me.alive ? "game" : "dead" : ward && ward.open ? "wardrobe" : "menu",
     save: async () => {
       await profileReady;
-      await saveProfile({ name: me.name, color: me.color, quality, sens, outfit: me.outfit });
+      await saveProfile(myProfile());
       return true;
     },
     progress: async () => {
       await profileReady;
-      return [me.outfit | 0, me.color, me.name].join("|");
+      return [me.outfit | 0, me.color, ...IU_NAME ? [] : [me.name]].join("|");
+    },
+    // Opens the real pause screen (in the menu: the menu itself), switches the language like the player's choice does,
+    // only without saving it, and resolves once the new texts are drawn.
+    setLanguage: async (code) => {
+      while (Loader2.active) await new Promise((r) => setTimeout(r, 50));
+      openPause();
+      Lang.apply(code);
+      await loadFonts();
+      drawWorldTexts();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      return document.documentElement.lang;
     },
     join: () => typeof net.join === "function" ? net.join() : false,
     send: () => typeof net.sendNow === "function" ? net.sendNow(stateMsg(me)) : false,

@@ -25,6 +25,8 @@ import { arcQuat } from './fx.js';
 import { EMOTES, EMOTE_KEYS, EMOTE_LABELS } from './emotes.js';
 import { buildTutorial } from './tutorial.js';
 import { loadProfile, saveProfile } from './store.js';
+import { DICT } from './lang/text.js';
+import { Lang, onLang, t as tr, th, tn, upText, upper, num, joinList, applyDom, loadFonts, fitFont, setDir, esc } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -33,7 +35,6 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const now = () => performance.now() / 1000;
 const r2 = (x) => Math.round(x * 100) / 100;
 const UP = new V3(0, 1, 0);
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const angLerp = (a, b, k) => { let d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return a + d * k; };
 
 // ---------------------------------------------------------------- renderer
@@ -234,7 +235,13 @@ function brighten(c) { return '#' + new THREE.Color(c).lerp(new THREE.Color('#ff
 // saved profile: localStorage on the website, IUArena.storage ("progress.v1") in IU Arena
 const loadedProfile = DEMO ? {} : loadProfile(); // a recording neither reads nor writes the player's profile
 const saved = typeof loadedProfile.then === 'function' ? {} : loadedProfile;
-const me = makeEntity('p' + Math.random().toString(36).slice(2, 10), saved.name || 'Player' + ((Math.random() * 900 + 100) | 0), saved.color || COLORS[(Math.random() * 8) | 0]);
+// In IU Arena the name is the nickname of the player's IU profile: no random name, no renaming, not saved by the game.
+// On the website the player types a name as before. An unknown name is shown as "Player" in the reader's language.
+const IU_NAME = !DEMO && !!globalThis.IUArena;
+const iuName = () => (typeof globalThis.IUArena.playerName === 'string' ? globalThis.IUArena.playerName.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 32) : '');
+const shownName = (n) => n || tr('player.anon');
+const ownName = (p) => (IU_NAME ? iuName() : p.name || 'Player' + ((Math.random() * 900 + 100) | 0));
+const me = makeEntity('p' + Math.random().toString(36).slice(2, 10), ownName(saved), saved.color || COLORS[(Math.random() * 8) | 0]);
 me.avatar.inner.visible = false; // first person: hide own body (others still see it)
 me.outfit = saved.outfit | 0; me.avatar.setOutfit(me.outfit); vm.setOutfit(me.outfit);
 const others = new Map();
@@ -256,7 +263,7 @@ function later(fn, ms) {
 function cancelRoundTimers() { for (const id of roundTimers) clearTimeout(id); roundTimers.clear(); }
 // <html data-iu-playing>: "true" while a round is being played, "false" in the menu, while the player has
 // freed the mouse (CLICK TO RESUME) and while the page is hidden. IU Arena counts play time from it.
-let mouseFreed = false;
+let mouseFreed = false; // paused: the resume screen is up (Esc on a computer, the pause button on a phone)
 function markPlaying() { document.documentElement.dataset.iuPlaying = String(inGame && !mouseFreed && !document.hidden); }
 markPlaying();
 document.addEventListener('visibilitychange', markPlaying);
@@ -271,7 +278,7 @@ function entityById(id) {
 }
 const botById = (id) => bots.find((b) => b.id === id);
 const isLocal = (e) => e === me || (e && e.isBot && bots.includes(e));
-function nameOf(id) { const e = entityById(id); return e ? e.name : '???'; }
+function nameOf(id) { const e = entityById(id); return e ? shownName(e.name) : shownName(''); }
 function colorOf(id) { const e = entityById(id); return e ? e.color : '#fff'; }
 
 // ---------------------------------------------------------------- input
@@ -333,7 +340,18 @@ addEventListener('mousemove', (e) => {
   me.pitch = clamp(me.pitch - e.movementY * s, -1.45, 1.45);
 });
 canvas.addEventListener('click', () => { if (inGame && !locked) canvas.requestPointerLock()?.catch?.(() => {}); });
-$('clickToPlay').addEventListener('click', () => { if (inGame) canvas.requestPointerLock()?.catch?.(() => {}); });
+// the pause screen: resume with a click anywhere except on the language choice
+$('clickToPlay').addEventListener('click', (e) => {
+  if (!inGame || e.target.closest('.langRow, .fullBtn')) return;
+  if (touchMode) { mouseFreed = false; $('clickToPlay').classList.add('hidden'); markPlaying(); } else canvas.requestPointerLock()?.catch?.(() => {});
+});
+function openPause() {
+  if (!inGame) return;
+  if (document.pointerLockElement) document.exitPointerLock();
+  mouseFreed = true; mouseDown = false;
+  $('clickToPlay').classList.remove('hidden');
+  markPlaying();
+}
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
   if (!locked) { mouseDown = false; aimHold = false; aimToggle = false; }
@@ -343,6 +361,28 @@ document.addEventListener('pointerlockchange', () => {
 });
 // the browser may refuse to take the mouse (for example right after Esc): say that a click brings it back
 document.addEventListener('pointerlockerror', () => { if (inGame && !locked) $('clickToPlay').classList.remove('hidden'); });
+// ---------------------------------------------------------------- full screen
+//  A button in the menu and in the pause. It is not shown where the browser cannot do it (iPhone, or a page that
+//  shows the game in a frame without allowing full screen). Esc leaves full screen, as in every browser.
+const rootEl = document.documentElement;
+const fullNow = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+let autoFull = false; // full screen that PLAY / TUTORIAL asked for on a phone, not the player
+function enterFull() {
+  const ask = rootEl.requestFullscreen || rootEl.webkitRequestFullscreen;
+  return Promise.resolve(ask.call(rootEl, { navigationUI: 'hide' })).then(() => { if (touchMode) return screen.orientation?.lock?.('landscape'); });
+}
+const leaveFull = () => Promise.resolve((document.exitFullscreen || document.webkitExitFullscreen).call(document));
+function drawFull() {
+  const key = fullNow() ? 'full.off' : 'full.on';
+  document.querySelectorAll('.fullBtn').forEach((b) => { b.dataset.iuI18n = key; b.textContent = tr(key); });
+}
+if (document.fullscreenEnabled || document.webkitFullscreenEnabled) {
+  document.querySelectorAll('.fullBtn').forEach((b) => {
+    b.classList.remove('hidden');
+    b.addEventListener('click', () => { autoFull = false; try { (fullNow() ? leaveFull() : enterFull()).catch(() => {}); } catch (e) {} });
+  });
+  for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, drawFull);
+}
 // ---------------------------------------------------------------- touch controls
 const touch = { moveId: null, ox: 0, oy: 0, mx: 0, my: 0, lookId: null, fireId: null, last: new Map() };
 function touchLook(t) {
@@ -369,7 +409,7 @@ function setupTouch() {
     }
   }, { passive: false });
   addEventListener('touchmove', (e) => {
-    if (!inGame) return;
+    if (!inGame || mouseFreed) return;
     e.preventDefault();
     for (const t of e.changedTouches) {
       if (t.identifier === touch.moveId) {
@@ -407,14 +447,59 @@ function setupTouch() {
   btn('tG', () => cycleGun(me));
   btn('tChat', () => openChat());
   btn('tEmote', () => toggleEmotes());
+  btn('tPause', () => openPause());
   btn('tScore', () => { const sb = $('scoreboard'); sb.classList.toggle('hidden'); if (!sb.classList.contains('hidden')) renderScoreboard(); });
 }
 if (touchMode) setupTouch();
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseDown = false; });
 
+// ---------------------------------------------------------------- language
+const galleryCards = [];
+// everything on the screen again in the current language (at the start and after every change)
+function drawLanguage() {
+  applyDom();
+  document.querySelectorAll('.langSel').forEach((s) => {
+    s.innerHTML = [['auto', tr('lang.auto')], ['ru', 'Русский'], ['en', 'English'], ['ar', 'العربية'], ['es', 'Español']].map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
+    s.value = Lang.choice;
+  });
+  // menu
+  if (!me.name) $('nameInput').value = shownName('');
+  const n = num(UPGRADES.length);
+  $('galleryTitle').innerHTML = esc(tr('menu.gallery', { n: UPGRADES.length })).replace(n, `<b>${n}</b>`);
+  for (const [d, u] of galleryCards) d.innerHTML = `<img src="${iconURL(u.icon, u.rarity, 96)}"><b>${esc(tn(u.name))}</b><i>${tr('rar.' + u.rarity)}</i>`;
+  buildEmoteMenu();
+  if (ward) renderWardrobe();
+  // HUD: what is on the screen now
+  for (const k in hudCache) delete hudCache[k];
+  renderChoices(); renderOwned(); drawDeath(); $('death').classList.add('still'); // (the title does not fly in again)
+  if (!$('scoreboard').classList.contains('hidden')) renderScoreboard();
+  for (const id of ['killfeed', 'chatLog']) for (const el of $(id).children) if (el.redraw) el.redraw();
+  if ($('announce').redraw) $('announce').redraw();
+  drawTags();
+  drawWorldTexts();
+  loadFonts().then(drawWorldTexts); // (again once this language's letters are here)
+}
+// the name above your head (the others are written again with their next message)
+function drawTags() {
+  me.avatar.setInfo(shownName(me.name), me.avatar.hp, me.avatar.maxHp, me.avatar.tag);
+}
+// signs and billboards inside the 3D world. The label of the canvas says exactly what is written on them.
+function drawWorldTexts() {
+  world.drawTexts();
+  if (tutKit) { tutKit.map.drawTexts(); for (const d of tutKit.dummies) d.redraw(); }
+  labelCanvas();
+}
+function labelCanvas() {
+  const l = tut ? [...tut.map.texts(), tr('dm.title') + ' ' + tr('dm.hit')] : world.texts();
+  canvas.setAttribute('aria-label', l.join(' · '));
+  canvas.dataset.iuI18n = tut ? 'sign.welcome' : 'bb.1.a';
+}
+document.addEventListener('change', (e) => { if (e.target.classList.contains('langSel')) Lang.set(e.target.value); });
+
 // ---------------------------------------------------------------- menu
 function buildMenu() {
-  $('nameInput').value = me.name;
+  $('nameInput').value = shownName(me.name);
+  $('nameInput').readOnly = IU_NAME;
   const sw = $('swatches');
   COLORS.forEach((c) => {
     const d = document.createElement('div');
@@ -425,22 +510,20 @@ function buildMenu() {
   });
   $('quality').value = quality;
   $('sens').value = sens;
-  $('upCount').textContent = UPGRADES.length;
   const gal = $('gallery');
   const pool = [...UPGRADES].sort(() => Math.random() - 0.5).slice(0, 14).sort((a, b) => RARITY[b.rarity].idx - RARITY[a.rarity].idx);
   for (const u of pool) {
     const d = document.createElement('div');
     d.className = 'gcard';
     d.style.setProperty('--rc', RARITY[u.rarity].color);
-    d.innerHTML = `<img src="${iconURL(u.icon, u.rarity, 96)}"><b>${esc(u.name)}</b><i>${RARITY[u.rarity].name}</i>`;
     gal.appendChild(d);
+    galleryCards.push([d, u]);
   }
   $('playBtn').onclick = () => withProfile(() => startGame(false));
   $('tutBtn').onclick = () => withProfile(() => startGame(true));
   $('custBtn').onclick = openWardrobe;
   $('tutExit').onclick = exitTutorial;
   $('nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') withProfile(() => startGame(false)); });
-  buildEmoteMenu();
   setupChat();
   drawPreview();
 }
@@ -496,9 +579,9 @@ function wardLoop(t) {
 }
 function renderWardrobe() {
   const sel = decodeOutfit(me.outfit);
-  $('wardTabs').innerHTML = CATS.map((c, i) => `<button class="${i === ward.tab ? 'on' : ''}" data-t="${i}">${c.name}${sel[i] ? ' •' : ''}</button>`).join('');
+  $('wardTabs').innerHTML = CATS.map((c, i) => `<button class="${i === ward.tab ? 'on' : ''}" data-t="${i}">${tn(c.name)}${sel[i] ? ' •' : ''}</button>`).join('');
   const cat = CATS[ward.tab];
-  $('wardItems').innerHTML = ['None', ...cat.items.map((it) => it.n)].map((n, i) => `<button class="witem${sel[ward.tab] === i ? ' on' : ''}" data-i="${i}">${esc(n)}</button>`).join('');
+  $('wardItems').innerHTML = [tr('ward.none'), ...cat.items.map((it) => tn(it.n))].map((n, i) => `<button class="witem${sel[ward.tab] === i ? ' on' : ''}" data-i="${i}">${esc(n)}</button>`).join('');
   $('wardTabs').querySelectorAll('button').forEach((b) => b.onclick = () => { ward.tab = +b.dataset.t; renderWardrobe(); });
   $('wardItems').querySelectorAll('button').forEach((b) => b.onclick = () => {
     const s2 = decodeOutfit(me.outfit); s2[ward.tab] = +b.dataset.i;
@@ -551,7 +634,7 @@ function adaptResolution(rawMs, dt) {
       saveProfile({ quality });
       applyQuality();
       frameMs = 16.7; goodChecks = 0;
-      addChatLine('', '#9ca3af', 'Graphics set to ' + quality.toUpperCase() + ' to keep the game smooth (change it in the menu)');
+      addChatLine('', '#9ca3af', () => tr('msg.quality', { q: tr('menu.' + quality) }));
     }
     return;
   }
@@ -560,17 +643,19 @@ function adaptResolution(rawMs, dt) {
   else goodChecks = 0;
 }
 
+// what is saved: in IU Arena without the name (it belongs to the IU profile)
+const myProfile = () => ({ ...(IU_NAME ? {} : { name: me.name }), color: me.color, quality, sens, outfit: me.outfit });
 let netStarted = false;
 function startGame(tutorial = false) {
   if (inGame) return;
-  Loader.show(tutorial ? 'TUTORIAL' : 'LOADING', tutorial ? 'Building the training roofs' : 'Joining the rooftops');
+  Loader.show(tr(tutorial ? 'load.tutorial' : 'load.title'), tr(tutorial ? 'load.roofs' : 'load.join'));
   sfx.init();
   closeWardrobe();
-  me.name = ($('nameInput').value.trim() || me.name).slice(0, 16);
+  me.name = IU_NAME ? iuName() : ($('nameInput').value.trim() || me.name).slice(0, 16);
   quality = $('quality').value;
   sens = parseFloat($('sens').value) || 1;
-  if (profileHere) saveProfile({ name: me.name, color: me.color, quality, sens, outfit: me.outfit });
-  me.avatar.setColor(me.color); me.avatar.setInfo(me.name, me.hp, me.stats.maxHp); vm.setColor(me.color);
+  if (profileHere) saveProfile(myProfile());
+  me.avatar.setColor(me.color); me.avatar.setInfo(shownName(me.name), me.hp, me.stats.maxHp); vm.setColor(me.color);
   me.bulletColor = brighten(me.color);
   applyQuality();
   $('menu').classList.add('hidden');
@@ -581,10 +666,10 @@ function startGame(tutorial = false) {
   spawnEntity(me);
   if (touchMode) {
     $('touch').classList.remove('hidden');
-    try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.then?.(() => screen.orientation?.lock?.('landscape')?.catch?.(() => {}))?.catch?.(() => {}); } catch (e) {}
+    if (!fullNow()) { autoFull = true; try { enterFull().catch(() => {}); } catch (e) {} }
   } else canvas.requestPointerLock()?.catch?.(() => {});
   renderOwned();
-  Loader.set(0.5, 'Warming up shaders');
+  Loader.set(0.5, tr('load.shaders'));
   warmUp().then(() => Loader.hide(1100));
 }
 
@@ -749,7 +834,7 @@ function spawnEntity(e) {
   fx.spawnBeam(e.pos, e.color);
   if (e === me) {
     sfx.spawn(); $('death').classList.add('hidden');
-    if (free) { renderOwned(); announce('+5 FREE UPGRADES', '#4ade80'); }
+    if (free) { renderOwned(); announce(() => tr('an.free'), '#4ade80'); }
   }
 }
 
@@ -1322,7 +1407,7 @@ function killEntity(e, killerId, how) {
   if (isLocal(e) && how !== 'fell' && e.livesUsed < e.stats.extraLife) { // extra life: back up with half HP
     e.livesUsed++; e.hp = e.stats.maxHp * 0.5; e.spawnProt = 1.5; e.burn = null; e.shieldHp = e.stats.shield;
     reviveFx(e.pos); net.send({ t: 'fx', k: 'revive', p: e.pos.toArray().map(r2) });
-    if (e === me) announce('EXTRA LIFE! (' + (e.stats.extraLife - e.livesUsed) + ' left)', '#ffd23f');
+    if (e === me) { const n = e.stats.extraLife - e.livesUsed; announce(() => tr('an.life', { n }), '#ffd23f'); }
     return;
   }
   e.alive = false; e.hp = 0; e.deaths++; e.streak = 0; e.respawnT = tut ? 2.5 : 5; e.emote = -1;
@@ -1348,6 +1433,7 @@ function killEntity(e, killerId, how) {
   }
 }
 function onDeath(msg) {
+  if (msg.killer === me.id) msg.kn = me.name;
   const pos = new V3().fromArray(msg.p);
   fx.deathBurst(pos, msg.c, msg.sc || 1);
   sfx.death();
@@ -1360,7 +1446,7 @@ function onDeath(msg) {
     else { const b = botById(msg.killer); if (b) onKill(b, msg); }
   }
 }
-const STREAKS = { 2: 'DOUBLE KILL', 3: 'TRIPLE KILL', 4: 'RAMPAGE', 5: 'UNSTOPPABLE', 7: 'GODLIKE', 10: 'ROOFTOP LEGEND' };
+const STREAKS = [2, 3, 4, 5, 7, 10]; // texts an.s2 ... an.s10
 function onKill(e, msg) {
   e.kills++; e.streak++;
   if (!e.alive) return;
@@ -1377,8 +1463,11 @@ function onKill(e, msg) {
     for (let i = 0; i < picks; i++) me.pending.push(rollChoices(5, 1 + Math.min(me.streak, 6) * 0.12));
     renderChoices();
     sfx.kill();
-    if (picks > 1) announce('GIANT SLAYER! +2 PICKS', '#b06bff');
-    else announce(STREAKS[me.streak] || (msg.how === 'fell' ? 'KNOCKED OFF!' : msg.how === 'knife' ? 'SLICED!' : msg.how === 'shotgun' ? 'BLASTED!' : msg.how === 'sniper' ? 'SNIPED!' : msg.how === 'head' ? 'HEADSHOT KILL' : 'ELIMINATED ' + msg.n), msg.how === 'head' ? '#ffd23f' : '#ff4d6d');
+    if (picks > 1) announce(() => tr('an.giant'), '#b06bff');
+    else {
+      const key = STREAKS.includes(me.streak) ? 'an.s' + me.streak : ['fell', 'knife', 'shotgun', 'sniper', 'head'].includes(msg.how) ? 'an.' + msg.how : 'an.elim';
+      announce(() => tr(key, { name: shownName(msg.n) }), msg.how === 'head' ? '#ffd23f' : '#ff4d6d');
+    }
   } else {
     for (let i = 0; i < picks; i++) { const c = rollChoices(3); e.upgrades.push(c[(Math.random() * c.length) | 0]); }
     applyStats(e);
@@ -1469,7 +1558,7 @@ function startReload(e) {
   e.reload = st.reload;
   if (e.stats.reloadNova) fireRing(e, e.stats.reloadNova);
   for (let i = 0; i < e.stats.mine; i++) { const a = (i / Math.max(1, e.stats.mine)) * Math.PI * 2; dropMine(e, e.pos.clone().add(i ? new V3(Math.cos(a) * 1.6, 0, Math.sin(a) * 1.6) : new V3())); }
-  if (e === me) sfx.reload();
+  if (e === me) sfx.gunReload();
 }
 function dash(e) {
   const st = e.stats;
@@ -2503,7 +2592,7 @@ function onState(m) {
   if ((m.bl || 0) !== o.bodyLook) { o.bodyLook = m.bl || 0; o.avatar.setBodyLook(o.bodyLook); }
   o.name = m.n;
   o.avatar.setEmote((m.em | 0) - 1);
-  o.avatar.setInfo(m.n, m.hp, m.mh, m.b ? '[BOT]' : m.u ? '★' + m.u : '');
+  if (m.b) o.avatar.setInfo(tr('sb.bot', { name: m.n }), m.hp, m.mh); else o.avatar.setInfo(shownName(m.n), m.hp, m.mh, m.u ? '★' + m.u : '');
   if (m.al && !o.alive && !(o.deadAt && now() - o.deadAt < 1)) {
     o.alive = true; o.pos.copy(o.tpos); o.avatar.setVisible(true); fx.spawnBeam(o.pos, o.color);
   } else if (!m.al && o.alive) { o.alive = false; o.avatar.setVisible(false); }
@@ -2555,13 +2644,16 @@ function onMessage(m) {
     case 'leave': removeOther(m.id); break;
     case 'chat': {
       const e = entityById(m.id);
-      if (e && e !== me && !botById(m.id) && typeof m.x === 'string') showChat(e, m.x.replace(/\s+/g, ' ').trim().slice(0, 80));
+      if (!e || e === me || botById(m.id) || typeof m.x !== 'string') break;
+      const said = m.x.replace(/\s+/g, ' ').trim().slice(0, 80);
+      if (typeof m.b === 'string' && /^[kd][0-7]$/.test(m.b)) showChat(e, () => tr('bot.' + m.b)); // a bot: its line in this player's language
+      else if (said) showChat(e, () => said);
       break;
     }
   }
 }
-let netState = 'connecting', netText = 'Connecting…';
-function onNetStatus(s, txt) { netState = s; netText = txt; botTimer = 0; }
+let netState = 'connecting', netText = ['net.connecting'];
+function onNetStatus(s, key, params) { netState = s; netText = [key, params]; botTimer = 0; }
 
 // ---------------------------------------------------------------- remote avatars
 function updateOthers(dt) {
@@ -2641,6 +2733,8 @@ function updateCamera(dt) {
 // ---------------------------------------------------------------- HUD
 const hudCache = {};
 function setText(id, v) { if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; } }
+// a translated text, written again only when one of its values changed
+function setKey(id, key, a, b, c, params) { const k = key + a + '|' + b + '|' + c; if (hudCache[id] !== k) { hudCache[id] = k; $(id).textContent = tr(key, params()); } }
 function setStyle(el, prop, v) { const k = el.id + prop; if (hudCache[k] !== v) { hudCache[k] = v; el.style.setProperty(prop, v); } }
 let speedFx = 0;
 function updateHUD(dt) {
@@ -2658,23 +2752,24 @@ function updateHUD(dt) {
     $('tG').classList.toggle('cool', me.swapT > 0);
   }
   setStyle($('hpFill'), 'width', (clamp(me.hp / st.maxHp, 0, 1) * 100).toFixed(1) + '%');
-  setText('hpText', Math.ceil(Math.max(0, me.hp)) + ' / ' + st.maxHp + (st.shield ? '  +' + Math.ceil(me.shieldHp) + ' shield' : ''));
+  const hpNow = Math.ceil(Math.max(0, me.hp)), shNow = st.shield ? Math.ceil(me.shieldHp) : -1;
+  setKey('hpText', shNow < 0 ? 'hud.hp' : 'hud.hpShield', hpNow, st.maxHp, shNow, () => ({ hp: hpNow, max: st.maxHp, sh: shNow }));
   $('cloakTag').classList.toggle('hidden', !(me.cloaked && me.alive));
   setStyle($('stFill'), 'width', (clamp(me.stamina / st.stam, 0, 1) * 100).toFixed(1) + '%');
   $('stBar').classList.toggle('exhausted', me.exhausted);
   setText('ammoNum', me.knifeOut ? '' : me.reload > 0 ? '··' : String(me.ammo));
   const gs = gst(me);
-  setText('ammoMax', me.knifeOut ? (KNIVES[me.knifeKind] || KNIVES[0]).n.toUpperCase() : '/ ' + (gs.mag > 900 ? '∞' : gs.mag));
+  setText('ammoMax', me.knifeOut ? upper(tn((KNIVES[me.knifeKind] || KNIVES[0]).n)) : '/ ' + (gs.mag > 900 ? '∞' : gs.mag));
   drawWeapons();
   setStyle($('reloadFill'), 'width', me.reload > 0 ? ((1 - me.reload / gs.reload) * 100).toFixed(1) + '%' : '0%');
   // abilities
   const ab = [];
-  if (st.throwN > 0) ab.push(['Q', 'gun', me.throwCd / st.throwCd, 'Throw gun ×' + st.throwN]);
-  if (st.dash > 0) ab.push(['E', 'rocket', me.dashCd / (2.4 / (1 + (st.dash - 1) * 0.6)), 'Dash']);
-  if (st.slam > 0) ab.push(['C', 'boom', 0, 'Ground pound']);
-  if (st.knife > 0) ab.push(['F', me.knifeOut ? 'gun' : 'knife', me.swapT > 0 ? me.swapT / (0.5 * st.knifeSwap) : me.knifeOut ? me.knifeCd / st.knifeCd : 0, me.knifeOut ? 'Gun' : 'Knife']);
-  if (st.glide > 0) ab.push(['␣', 'feather', 0, 'Glide (hold)']);
-  const abKey = ab.map((a) => a[0] + a[1]).join('');
+  if (st.throwN > 0) ab.push(['Q', 'gun', me.throwCd / st.throwCd, tr('hud.throw', { n: st.throwN })]);
+  if (st.dash > 0) ab.push(['E', 'rocket', me.dashCd / (2.4 / (1 + (st.dash - 1) * 0.6)), tr('hud.dash')]);
+  if (st.slam > 0) ab.push(['C', 'boom', 0, tr('hud.slam')]);
+  if (st.knife > 0) ab.push(['F', me.knifeOut ? 'gun' : 'knife', me.swapT > 0 ? me.swapT / (0.5 * st.knifeSwap) : me.knifeOut ? me.knifeCd / st.knifeCd : 0, tr(me.knifeOut ? 'hud.gun' : 'hud.knife')]);
+  if (st.glide > 0) ab.push(['␣', 'feather', 0, tr('hud.glide')]);
+  const abKey = ab.map((a) => a[0] + a[1] + a[3]).join('');
   if (hudCache.abKey !== abKey) {
     hudCache.abKey = abKey;
     $('abilities').innerHTML = ab.map((a) => `<div class="ab" data-k="${a[0]}"><img src="${iconURL(a[1], 'r', 64)}"><span>${a[0]}</span><div class="cd"></div><em>${a[3]}</em></div>`).join('');
@@ -2690,10 +2785,10 @@ function updateHUD(dt) {
   // net status
   let players = 1;
   for (const o of others.values()) if (!o.bot) players++;
-  setText('netText', netText);
-  setText('netCount', players + (players === 1 ? ' player' : ' players') + (bots.length || [...others.values()].some((o) => o.bot) ? ' + bots' : ''));
+  setKey('netText', netText[0], netText[1]?.n, 0, 0, () => netText[1]);
+  setKey('netCount', bots.length || [...others.values()].some((o) => o.bot) ? 'hud.playersBots' : 'hud.players', players, 0, 0, () => ({ n: players }));
   $('netDot').className = 'dot ' + netState;
-  setText('kd', me.kills + ' K · ' + me.deaths + ' D');
+  setKey('kd', 'hud.kd', me.kills, me.deaths, 0, () => ({ k: me.kills, d: me.deaths }));
   // post fx
   damageFlash = Math.max(0, damageFlash - dt * 1.6);
   speedFx += ((me.sprinting && me.alive ? 1 : 0) + me.dashFov - speedFx) * (1 - Math.exp(-6 * dt));
@@ -2713,7 +2808,7 @@ function drawWeapons() {
     hudCache.weapons = key;
     $('weapons').innerHTML = l.length < 2 ? '' : l.map((w) => {
       const K = w === KNIFE_SLOT ? KNIVES[me.knifeKind] || KNIVES[0] : gunInfo(w, me.gunKinds[w]);
-      return `<div class="wp${w === now0 ? ' on' : ''}" style="--wc:${K.c}"><kbd>${w + 1}</kbd>${SVG[['gun', 'shotgun', 'sniper', 'knife'][w]]}<span>${esc(K.n)}</span></div>`;
+      return `<div class="wp${w === now0 ? ' on' : ''}" style="--wc:${K.c}"><kbd>${w + 1}</kbd>${SVG[['gun', 'shotgun', 'sniper', 'knife'][w]]}<span>${esc(tn(K.n))}</span></div>`;
     }).join('');
     if (touchMode) $('tG').innerHTML = SVG[['gun', 'shotgun', 'sniper'][me.gun]];
   }
@@ -2768,48 +2863,62 @@ SVG.shot = SVG.gun; SVG.orb = SVG.zap; SVG.thorns = SVG.boom;
 function addKillfeed(m) {
   const el = document.createElement('div');
   el.className = 'kf';
-  if (m.join) el.innerHTML = `<b style="color:${esc(m.c)}">${esc(m.n)}</b> <span class="sys">joined the rooftops</span>`;
-  else if (m.left) el.innerHTML = `<b style="color:${esc(m.c)}">${esc(m.n)}</b> <span class="sys">left</span>`;
-  else if (m.killer) {
-    const ic = m.how === 'fell' ? SVG.fell : SVG[m.how] || SVG.gun;
-    el.innerHTML = `<b style="color:${esc(m.kc || '#fff')}">${esc(m.kn || '???')}</b> <i class="ic${m.how === 'head' ? ' hs' : ''}">${ic}</i> <b style="color:${esc(m.c)}">${esc(m.n)}</b>`;
-    if (m.killer === me.id || m.id === me.id) el.classList.add('mine');
-  } else el.innerHTML = `<b style="color:${esc(m.c)}">${esc(m.n)}</b> <i class="ic">${m.how === 'burn' ? SVG.burn : SVG.fell}</i> <span class="sys">${m.how === 'burn' ? 'burned up' : 'fell off the roof'}</span>`;
+  el.redraw = () => writeKillfeed(el, m);
+  el.redraw();
   $('killfeed').prepend(el);
   setTimeout(() => el.classList.add('fade'), 5000);
   setTimeout(() => el.remove(), 5600);
   while ($('killfeed').children.length > 7) $('killfeed').lastChild.remove();
 }
+function writeKillfeed(el, m) {
+  const who = `<b style="color:${esc(m.c)}"><bdi>${esc(shownName(m.n))}</bdi></b>`;
+  if (m.join) el.innerHTML = `${who} <span class="sys">${tr('kf.join')}</span>`;
+  else if (m.left) el.innerHTML = `${who} <span class="sys">${tr('kf.left')}</span>`;
+  else if (m.killer) {
+    const ic = m.how === 'fell' ? SVG.fell : SVG[m.how] || SVG.gun;
+    el.innerHTML = `<b style="color:${esc(m.kc || '#fff')}"><bdi>${esc(shownName(m.kn))}</bdi></b> <i class="ic${m.how === 'head' ? ' hs' : ''}">${ic}</i> ${who}`;
+    if (m.killer === me.id || m.id === me.id) el.classList.add('mine');
+  } else el.innerHTML = `${who} <i class="ic">${m.how === 'burn' ? SVG.burn : SVG.fell}</i> <span class="sys">${tr(m.how === 'burn' ? 'kf.burn' : 'kf.fell')}</span>`;
+}
 let annT = null;
+// text: a function, so it can be written again when the language changes while it is on the screen
 function announce(text, color) {
   const a = $('announce');
-  a.textContent = text; a.style.color = color;
+  a.redraw = () => { a.textContent = text(); };
+  a.redraw(); a.style.color = color;
   a.classList.remove('show'); void a.offsetWidth; a.classList.add('show');
   clearTimeout(annT); annT = setTimeout(() => a.classList.remove('show'), 1800);
 }
 let deathPos = null;
+let deathShown = null; // [message, lost upgrades] of the screen that is up
 function showDeath(msg, lost) {
   deathPos = new V3().fromArray(msg.p);
-  const d = $('death');
+  deathShown = [msg, lost];
+  $('death').classList.remove('still');
+  drawDeath();
+  $('death').classList.remove('hidden');
+}
+function drawDeath() {
+  if (!deathShown || me.alive) return;
+  const [msg, lost] = deathShown;
   const by = msg.killer
-    ? `<div class="by">eliminated by <b style="color:${esc(msg.kc)}">${esc(msg.kn)}</b>${msg.how === 'fell' ? ' (knocked off the roof)' : msg.how === 'head' ? ' (headshot)' : ({ knife: ' (knifed)', shotgun: ' (shotgun)', sniper: ' (sniped)' })[msg.how] || ''}</div>`
-    : `<div class="by">${msg.how === 'burn' ? 'you burned to a crisp' : 'you fell off the roof'}</div>`;
+    ? th(['fell', 'head', 'knife', 'shotgun', 'sniper'].includes(msg.how) ? 'death.' + msg.how : 'death.by', { name: { html: `<b style="color:${esc(msg.kc)}"><bdi>${esc(shownName(msg.kn))}</bdi></b>` } })
+    : th(msg.how === 'burn' ? 'death.burned' : 'death.fellOff');
   const icons = lost.slice(0, 18).map((id) => `<img src="${iconURL(UPGRADES[id].icon, UPGRADES[id].rarity, 64)}">`).join('');
-  d.innerHTML = `<h1>ELIMINATED</h1>${by}<div class="lost">${lost.length ? `<span>${lost.length} upgrade${lost.length > 1 ? 's' : ''} lost</span><div class="icons">${icons}</div>` : ''}</div><div class="resp">respawning in <b id="deathTimer">5</b></div>`;
-  d.classList.remove('hidden');
+  $('death').innerHTML = `<h1 data-iu-i18n="death.title">${th('death.title')}</h1><div class="by">${by}</div><div class="lost">${lost.length ? `<span>${th('death.lost', { n: lost.length })}</span><div class="icons">${icons}</div>` : ''}</div><div class="resp">${th('death.resp', { t: { html: `<b id="deathTimer">${Math.ceil(me.respawnT)}</b>` } })}</div>`;
 }
 // a card that would give you a gun you don't have yet says so
 function newWeapon(u) {
-  const w = [['shotgun', 'SHOTGUN'], ['sniper', 'SNIPER'], ['knife', 'KNIFE']].filter(([k]) => !(me.stats[k] > 0) && u.mods.some((x) => x[0] === k && x[2] > 0)).map((x) => x[1]);
-  return w.length ? `<div class="nw">NEW: ${w.join(' + ')}</div>` : '';
+  const w = ['shotgun', 'sniper', 'knife'].filter((k) => !(me.stats[k] > 0) && u.mods.some((x) => x[0] === k && x[2] > 0)).map((k) => tr('wp.' + k));
+  return w.length ? `<div class="nw">${th('card.new', { list: { html: esc(w.join(' + ')) } })}</div>` : '';
 }
 function renderChoices() {
   const c = $('choices');
   if (!me.pending.length || !me.alive) { c.innerHTML = ''; c.classList.remove('show'); return; }
   const ids = me.pending[0];
-  c.innerHTML = `<div class="ctitle">CHOOSE AN UPGRADE ${me.pending.length > 1 ? `<span>+${me.pending.length - 1} more</span>` : ''}</div><div class="cards">` + ids.map((id, i) => {
+  c.innerHTML = `<div class="ctitle"><em data-iu-i18n="card.choose">${tr('card.choose')}</em> ${me.pending.length > 1 ? `<span>${th('card.more', { n: me.pending.length - 1 })}</span>` : ''}</div><div class="cards">` + ids.map((id, i) => {
     const u = UPGRADES[id], R = RARITY[u.rarity];
-    return `<div class="card r-${u.rarity}" style="--rc:${R.color}" data-i="${i}"><div class="key">${i + 1}</div><img src="${iconURL(u.icon, u.rarity, 128)}"><div class="rar">${R.name}</div>${newWeapon(u)}<div class="nm">${esc(u.name)}</div><div class="ds">${esc(u.desc)}</div></div>`;
+    return `<div class="card r-${u.rarity}" style="--rc:${R.color}" data-i="${i}"><div class="key">${i + 1}</div><img src="${iconURL(u.icon, u.rarity, 128)}"><div class="rar">${tr('rar.' + u.rarity)}</div>${newWeapon(u)}<div class="nm">${esc(tn(u.name))}</div><div class="ds">${esc(upText(u))}</div></div>`;
   }).join('') + '</div>';
   c.classList.add('show');
   c.querySelectorAll('.card').forEach((el) => el.addEventListener('click', () => pickUpgrade(+el.dataset.i)));
@@ -2822,13 +2931,13 @@ function pickUpgrade(i) {
   me.upgrades.push(id);
   const had = me.gunSt || [];
   applyStats(me);
-  const gotGun = [SHOTGUN, SNIPER].filter((g) => me.gunSt[g] && !had[g]).map((g) => gunInfo(g, me.gunKinds[g]).n).join(' and a ');
+  const gotGun = [SHOTGUN, SNIPER].filter((g) => me.gunSt[g] && !had[g]).map((g) => gunInfo(g, me.gunKinds[g]).n);
   const u = UPGRADES[id], R = RARITY[u.rarity];
   sfx.pick(R.idx);
-  if (gotGun) addChatLine('', '#ffd23f', `You got a ${gotGun}! ${touchMode ? 'Tap the gun button' : 'Mouse wheel, X or 1-4'} to switch weapons`);
+  if (gotGun.length) addChatLine('', '#ffd23f', () => tr(touchMode ? 'msg.gotGunTap' : 'msg.gotGun', { gun: joinList(gotGun.map(tn)) }));
   fx.burst(center(me), R.color, 40 + R.idx * 20, 6, 0.3, 0.8, -3, 2);
   fx.ring(me.pos.clone().add(new V3(0, 0.1, 0)), R.color, 0.3, 4 + R.idx, 0.6);
-  if (R.idx >= 3) { fx.confetti(center(me), 40); announce(R.name.toUpperCase() + '!', R.color); }
+  if (R.idx >= 3) { fx.confetti(center(me), 40); announce(() => tr('an.rarity', { rarity: upper(tr('rar.' + u.rarity)) }), R.color); }
   renderChoices(); renderOwned();
 }
 function renderOwned() {
@@ -2837,16 +2946,16 @@ function renderOwned() {
   const list = [...counts.entries()].sort((a, b) => RARITY[UPGRADES[b[0]].rarity].idx - RARITY[UPGRADES[a[0]].rarity].idx);
   $('owned').innerHTML = list.map(([id, n]) => {
     const u = UPGRADES[id];
-    return `<div class="own" style="--rc:${RARITY[u.rarity].color}"><img src="${iconURL(u.icon, u.rarity, 64)}">${n > 1 ? `<b>×${n}</b>` : ''}<span>${esc(u.name)}</span></div>`;
+    return `<div class="own" style="--rc:${RARITY[u.rarity].color}"><img src="${iconURL(u.icon, u.rarity, 64)}">${n > 1 ? `<b>×${n}</b>` : ''}<span>${esc(tn(u.name))}</span></div>`;
   }).join('');
 }
 function renderScoreboard() {
-  const rows = [{ name: me.name, color: me.color, k: me.kills, d: me.deaths, u: me.upgrades.length, me: true }];
-  for (const b of bots) rows.push({ name: b.name + ' [BOT]', color: b.color, k: b.kills, d: b.deaths, u: b.upgrades.length });
-  for (const o of others.values()) rows.push({ name: o.name + (o.bot ? ' [BOT]' : ''), color: o.color, k: o.kills, d: o.deaths, u: o.ups });
+  const rows = [{ name: shownName(me.name), color: me.color, k: me.kills, d: me.deaths, u: me.upgrades.length, me: true }];
+  for (const b of bots) rows.push({ name: tr('sb.bot', { name: b.name }), color: b.color, k: b.kills, d: b.deaths, u: b.upgrades.length });
+  for (const o of others.values()) rows.push({ name: o.bot ? tr('sb.bot', { name: o.name }) : shownName(o.name), color: o.color, k: o.kills, d: o.deaths, u: o.ups });
   rows.sort((a, b) => b.k - a.k || a.d - b.d);
-  $('scoreboard').innerHTML = `<h2>ROOFTOP FREE-FOR-ALL</h2><table><tr><th></th><th>Player</th><th>Kills</th><th>Deaths</th><th>Upgrades</th></tr>` +
-    rows.map((r, i) => `<tr class="${r.me ? 'me' : ''}"><td>${i + 1}</td><td><i style="background:${esc(r.color)}"></i>${esc(r.name)}</td><td>${r.k}</td><td>${r.d}</td><td>${r.u}</td></tr>`).join('') + '</table>';
+  $('scoreboard').innerHTML = `<h2 data-iu-i18n="sb.title">${tr('sb.title')}</h2><table><tr><th></th>${['player', 'kills', 'deaths', 'ups'].map((k) => `<th data-iu-i18n="sb.${k}">${tr('sb.' + k)}</th>`).join('')}</tr>` +
+    rows.map((r, i) => `<tr class="${r.me ? 'me' : ''}"><td>${i + 1}</td><td><i style="background:${esc(r.color)}"></i><bdi>${esc(r.name)}</bdi></td><td>${r.k}</td><td>${r.d}</td><td>${r.u}</td></tr>`).join('') + '</table>';
 }
 // minimap
 const mm = $('minimap'), mg = mm.getContext('2d');
@@ -2882,10 +2991,11 @@ function startTutorial() {
   for (const d of dummies) { scene.add(d.avatar.root); d.hits.length = 0; d.streak0 = d.statT = d.wob = 0; d.idle = false; }
   tut = { map, cp: map.checkpoints[0], dummies, duel: null, padCd: 0, net: [netState, netText] };
   botD = 0.35; topUps = 0;
-  netState = 'host'; netText = 'Tutorial (only you)';
+  netState = 'host'; netText = ['net.tutorial'];
+  labelCanvas();
   $('minimap').classList.add('hidden');
   $('tutExit').classList.remove('hidden');
-  later(() => announce('TUTORIAL', '#22d3ee'), 400);
+  later(() => announce(() => tr('an.tutorial'), '#22d3ee'), 400);
 }
 // EXIT TUTORIAL: back to the menu inside the same page. Ends this training round only: its roofs, dummies, duel bot,
 // shots, timers and HUD. The page, the compiled shaders, the sound and the player's saved profile are left alone.
@@ -2898,7 +3008,7 @@ function exitTutorial() {
   for (const d of tut.dummies) scene.remove(d.avatar.root);
   tut.map.hide();
   [netState, netText] = tut.net;
-  tut = null;
+  tut = null; labelCanvas();
   botTimer = noBotsT = botD = topUps = 0;
   // everything still flying, lying or burning
   while (bullets.length) removeBullet(bullets.length - 1);
@@ -2922,7 +3032,7 @@ function exitTutorial() {
   $('stick').classList.remove('on'); $('stickKnob').style.transform = '';
   $('touch').querySelectorAll('.press, .on').forEach((el) => el.classList.remove('press', 'on'));
   if (document.pointerLockElement) document.exitPointerLock();
-  if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); // PLAY / TUTORIAL ask for it again on phones
+  if (autoFull && fullNow()) leaveFull().catch(() => {}); // PLAY / TUTORIAL ask for it again on phones; the player's own choice stays
   // camera and screen effects
   aimK = recoilKick = damageFlash = speedFx = headBob = dmgDirT = 0; deathPos = null;
   fovCur = camera.fov = 75; camera.updateProjectionMatrix();
@@ -2957,7 +3067,7 @@ function tutTick(dt) {
       me.upgrades = []; me.pending = []; applyStats(me);
       me.hp = me.stats.maxHp; refillGuns(me);
       if (me.knifeOut) toggleKnife(me);
-      renderOwned(); renderChoices(); announce('UPGRADES RESET', '#94a3b8'); T.padCd = 1.5;
+      renderOwned(); renderChoices(); announce(() => tr('an.reset'), '#94a3b8'); T.padCd = 1.5;
     }
     if (onPad(M.duelPad) && T.padCd <= 0) startDuel();
     return;
@@ -2978,28 +3088,28 @@ function tutTick(dt) {
     me.hp = me.stats.maxHp; refillGuns(me); me.shieldHp = me.stats.shield; me.spawnProt = 3.2;
     fx.spawnBeam(me.pos, me.color); fx.spawnBeam(b.pos, b.color);
     D.phase = 'count'; D.t = 3.2; D.bot = b; D.shown = 4;
-    const names = b.upgrades.map((id) => UPGRADES[id].name).join(', ');
-    addChatLine('DUEL', '#ff4d6d', b.name + ' picked: ' + names);
+    const got = b.upgrades.map((id) => UPGRADES[id].name);
+    addChatLine(() => tr('msg.duel'), '#ff4d6d', () => tr('msg.botPicked', { name: b.name, list: joinList(got.map(tn)) }));
     return;
   }
   if (D.phase === 'count') {
     D.t -= dt;
     const n = Math.ceil(D.t);
-    if (n !== D.shown && n > 0) { D.shown = n; announce(String(n), '#ffd23f'); sfx.click(); }
-    if (D.t <= 0) { D.phase = 'fight'; announce('FIGHT!', '#ff4d6d'); }
+    if (n !== D.shown && n > 0) { D.shown = n; announce(() => tr('an.count', { n }), '#ffd23f'); sfx.click(); }
+    if (D.t <= 0) { D.phase = 'fight'; announce(() => tr('an.fight'), '#ff4d6d'); }
     return;
   }
   if (D.phase === 'fight') {
     if (!D.bot.alive) {
       D.phase = 'end'; D.t = 3; D.lost = false;
-      later(() => announce('YOU WIN THE DUEL!', '#4ade80'), 700);
+      later(() => announce(() => tr('an.duelWon'), '#4ade80'), 700);
       fx.confetti(center(me), 80);
     }
     return;
   }
   if (D.phase === 'end') {
     D.t -= dt;
-    if (D.lost && !D.said) { D.said = true; announce('DUEL LOST', '#ff4d6d'); }
+    if (D.lost && !D.said) { D.said = true; announce(() => tr('an.duelLost'), '#ff4d6d'); }
     if (D.t <= 0) endDuel();
   }
 }
@@ -3011,7 +3121,7 @@ function startDuel() {
   if (me.knifeOut) toggleKnife(me);
   for (let i = 0; i < 5; i++) me.pending.push(rollChoices(5));
   renderChoices(); renderOwned();
-  announce('PICK 5 UPGRADES', '#ff4d6d');
+  announce(() => tr('an.pick5'), '#ff4d6d');
 }
 function endDuel() {
   const D = tut.duel;
@@ -3022,7 +3132,7 @@ function endDuel() {
 }
 // ---- training dummies: never move, never die, show your average damage and knockback per second
 function makeDummy(i, p) {
-  const d = makeEntity('dummy-' + i, 'DUMMY', '#d9b382', true);
+  const d = makeEntity('dummy-' + i, 'dummy', '#d9b382', true);
   d.dummy = true; d.pos.copy(p); d.yaw = Math.PI / 2; d.alive = true; d.hp = 1e9;
   d.avatar.setVisible(true); d.avatar.label.visible = false;
   d.hits = []; d.streak0 = 0; d.statT = 0; d.wob = 0; d.idle = false;
@@ -3034,21 +3144,25 @@ function makeDummy(i, p) {
   return d;
 }
 function drawDummy(d, dps, kbs, idle) {
+  d.redraw = () => drawDummy(d, dps, kbs, idle);
   const g = d.statCv.getContext('2d');
+  setDir(g, tr('dm.title'));
   g.clearRect(0, 0, 512, 176);
   g.fillStyle = 'rgba(10,6,22,.78)'; g.beginPath(); g.roundRect(8, 8, 496, 160, 22); g.fill();
   g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 3; g.stroke();
   g.textBaseline = 'middle';
   if (idle) {
-    g.fillStyle = '#ffffff'; g.font = '800 44px Rubik, Arial, sans-serif'; g.textAlign = 'center';
-    g.fillText('TRAINING DUMMY', 256, 62);
-    g.fillStyle = 'rgba(255,255,255,.65)'; g.font = '600 32px Rubik, Arial, sans-serif'; g.fillText('hit me!', 256, 118);
+    let px = 46; do g.font = `800 ${px -= 2}px Rubik, Arial, sans-serif`; while (g.measureText(tr('dm.title')).width > 456);
+    g.fillStyle = '#ffffff'; g.textAlign = 'center';
+    g.fillText(tr('dm.title'), 256, 62);
+    g.fillStyle = 'rgba(255,255,255,.65)'; g.font = '600 32px Rubik, Arial, sans-serif'; g.fillText(tr('dm.hit'), 256, 118);
   } else {
-    g.textAlign = 'left'; g.font = '600 34px Rubik, Arial, sans-serif';
-    g.fillStyle = '#ff8fa3'; g.fillText('DAMAGE / s', 32, 58);
-    g.fillStyle = '#7ee8fa'; g.fillText('KNOCKBACK / s', 32, 118);
-    g.textAlign = 'right'; g.font = '44px "Russo One", Arial, sans-serif';
-    g.fillStyle = '#ffffff'; g.fillText(dps.toFixed(1), 480, 60); g.fillText(kbs.toFixed(1), 480, 120);
+    const rtl = g.direction === 'rtl', x0 = rtl ? 480 : 32, x1 = rtl ? 32 : 480; // names on the reading side, numbers opposite
+    g.textAlign = rtl ? 'right' : 'left'; g.font = '600 34px Rubik, Arial, sans-serif';
+    g.fillStyle = '#ff8fa3'; g.fillText(tr('dm.dps'), x0, 58);
+    g.fillStyle = '#7ee8fa'; g.fillText(tr('dm.kbs'), x0, 118);
+    g.textAlign = rtl ? 'left' : 'right'; g.font = '44px "Russo One", Arial, sans-serif';
+    g.fillStyle = '#ffffff'; g.fillText(dps.toFixed(1), x1, 60); g.fillText(kbs.toFixed(1), x1, 120);
   }
   d.statTex.needsUpdate = true;
 }
@@ -3083,8 +3197,7 @@ function updateDummies(dt) {
 
 // ---------------------------------------------------------------- chat
 let chatOpen = false, lastChatT = 0;
-const BOT_KILL_LINES = ['gg', 'good fight!', 'nice try!', 'oops, sorry', 'get off my roof!', 'pew pew', 'close one!', 'better luck next time'];
-const BOT_DEATH_LINES = ['nice shot', 'gg', 'how?!', 'I lagged', 'rematch?', 'ouch', 'not fair!', 'wp'];
+const BOT_KILL_LINES = 'k', BOT_DEATH_LINES = 'd'; // bot.k0 ... bot.k7 and bot.d0 ... bot.d7 in lang/text.js
 const safeColor = (c) => (/^#[0-9a-f]{3,8}$/i.test(c) ? c : '#ffffff');
 function setupChat() {
   const inp = $('chatInput');
@@ -3113,24 +3226,26 @@ function sendChat(txt) {
   txt = String(txt).replace(/\s+/g, ' ').trim().slice(0, 80);
   if (!txt || now() - lastChatT < 0.7) return;
   lastChatT = now();
-  showChat(me, txt);
+  showChat(me, () => txt);
   if (!tut) net.send({ t: 'chat', id: me.id, x: txt });
 }
+// a bot's line travels as a code, so everybody reads it in their own language (x: for players with an older version)
 function botSay(b, lines) {
-  const txt = lines[(Math.random() * lines.length) | 0];
-  later(() => { showChat(b, txt); if (!tut) net.send({ t: 'chat', id: b.id, x: txt }); }, 400 + Math.random() * 900);
+  const code = lines + ((Math.random() * 8) | 0);
+  later(() => { showChat(b, () => tr('bot.' + code)); if (!tut) net.send({ t: 'chat', id: b.id, x: DICT.en['bot.' + code], b: code }); }, 400 + Math.random() * 900);
 }
 function showChat(e, txt) {
-  if (!txt) return;
-  e.avatar.say(txt);
-  addChatLine(e.name + (e.isBot || e.bot ? ' [BOT]' : ''), e.color, txt);
+  e.avatar.say(txt());
+  addChatLine(() => (e.isBot || e.bot ? tr('sb.bot', { name: e.name }) : shownName(e.name)), e.color, txt);
   if (e !== me) sfx.click();
 }
+// name and txt are functions: written again when the language changes
 function addChatLine(name, color, txt) {
   const log = $('chatLog');
   const d = document.createElement('div');
   d.className = 'cl';
-  d.innerHTML = `<b style="color:${safeColor(color)}">${esc(name)}</b> ${esc(txt)}`;
+  d.redraw = () => { d.innerHTML = `<b style="color:${safeColor(color)}"><bdi>${esc(name ? name() : '')}</bdi></b> <bdi>${esc(txt())}</bdi>`; };
+  d.redraw();
   log.appendChild(d);
   while (log.children.length > 7) log.firstChild.remove();
   setTimeout(() => d.classList.add('fade'), 14000);
@@ -3142,8 +3257,8 @@ let emoteOpen = false;
 const emoteCam = { yaw: 0, d: 1.2 };
 function buildEmoteMenu() {
   const m = $('emoteMenu');
-  m.innerHTML = '<div class="emTitle">EMOTES <small>press a key or click · B closes</small></div><div class="emGrid">' +
-    EMOTES.map((e, i) => `<div class="em${e.dance ? ' dance' : ''}" data-i="${i}"><kbd>${EMOTE_LABELS[i]}</kbd><span>${e.name}</span>${e.dance ? '<i>dance</i>' : ''}</div>`).join('') + '</div>';
+  m.innerHTML = `<div class="emTitle"><span data-iu-i18n="em.title">${tr('em.title')}</span> <small data-iu-i18n="em.hint">${tr('em.hint')}</small></div><div class="emGrid">` +
+    EMOTES.map((e, i) => `<div class="em${e.dance ? ' dance' : ''}" data-i="${i}"><kbd>${EMOTE_LABELS[i]}</kbd><span>${tn(e.name)}</span>${e.dance ? `<i>${tr('em.dance')}</i>` : ''}</div>`).join('') + '</div>';
   m.querySelectorAll('.em').forEach((el) => {
     const go = (ev) => { ev.preventDefault(); ev.stopPropagation(); startEmote(me, +el.dataset.i); };
     el.addEventListener('click', go);
@@ -3250,13 +3365,15 @@ function frame(t) {
 }
 
 buildMenu();
+drawLanguage();
+onLang(drawLanguage);
 window.__game = { renderer, scene, warmUp, net, setLook: (e, m) => { e.avatar.setLook(m); if (e === me) vm.setLook(m); }, setBodyLook: (e, m) => e.avatar.setBodyLook(m), setAim: (v) => { aiming = v; }, fire: () => shoot(me, muzzlePos(me), aimDirFromMuzzle()), holeMesh, caseMesh, vm, me, bots, others, bullets, shoot, onKill, pickUpgrade, applyStats, explodeAt, throwGun, killEntity, UPGRADES, toggleKnife, selectWeapon, cycleWeapon, gst, renderChoices, refillGuns, rollChoices, knifeSwipe, thrown, holes, fires, waves, roundTimers, fx, mines, receiveHit, startReload, world, startEmote, sendChat, get tut() { return tut; } };
 // IUArena.storage may answer later: put the saved profile on the menu once it arrives (unless a game already started)
 let profileHere = typeof loadedProfile.then !== 'function';
 const profileReady = Promise.resolve(loadedProfile).then((p) => {
   if (profileHere) return;
   profileHere = true;
-  if (p.name) { me.name = p.name; $('nameInput').value = p.name; }
+  if (p.name && !IU_NAME) { me.name = p.name; $('nameInput').value = p.name; }
   if (p.color) { me.color = p.color; $('swatches').querySelectorAll('.swatch').forEach((x) => x.classList.toggle('on', x.dataset.c === p.color)); drawPreview(); me.avatar.setColor(p.color); vm.setColor(p.color); me.bulletColor = brighten(p.color); }
   if (p.outfit !== undefined) { me.outfit = p.outfit; me.avatar.setOutfit(p.outfit); vm.setOutfit(p.outfit); if (ward) ward.av.setOutfit(p.outfit); }
   if (p.quality) { quality = p.quality; $('quality').value = quality; applyQuality(); }
@@ -3269,7 +3386,7 @@ function withProfile(go) {
   if (profileHere) { go(); return; }
   if (startAsked) return;
   startAsked = true;
-  Loader.show('LOADING', 'Getting your profile');
+  Loader.show(tr('load.title'), tr('load.profile'));
   Promise.race([profileReady, new Promise((r) => setTimeout(r, 8000))]).then(() => { startAsked = false; go(); });
 }
 requestAnimationFrame(frame);
@@ -3278,14 +3395,25 @@ applyQuality(); // so the menu already uses the shaders the match will use
 // IU Arena build: the menu is usable at once and the shaders build behind it; PLAY / TUTORIAL still show the
 // loading screen until they are ready (startGame waits for the same warm-up)
 if (ARENA_BUILD) { $('loader').classList.add('out'); Loader.hide(0); if (document.readyState === 'complete') warmUp(); else addEventListener('load', () => warmUp(), { once: true }); }
-else { Loader.set(0.6, 'Warming up shaders'); requestAnimationFrame(() => warmUp().then(() => Loader.hide(1200))); }
+else { Loader.set(0.6, tr('load.shaders')); requestAnimationFrame(() => warmUp().then(() => Loader.hide(1200))); }
 
 // ---------------------------------------------------------------- IU Arena checks
 // Read-only views of the game plus calls into its normal functions (no shortcuts): screen, saved profile, network room.
 globalThis.IUArenaTest = {
   state: () => (tut ? 'tutorial' : inGame ? (me.alive ? 'game' : 'dead') : ward && ward.open ? 'wardrobe' : 'menu'),
-  save: async () => { await profileReady; await saveProfile({ name: me.name, color: me.color, quality, sens, outfit: me.outfit }); return true; },
-  progress: async () => { await profileReady; return [me.outfit | 0, me.color, me.name].join('|'); },
+  save: async () => { await profileReady; await saveProfile(myProfile()); return true; },
+  progress: async () => { await profileReady; return [me.outfit | 0, me.color, ...(IU_NAME ? [] : [me.name])].join('|'); },
+  // Opens the real pause screen (in the menu: the menu itself), switches the language like the player's choice does,
+  // only without saving it, and resolves once the new texts are drawn.
+  setLanguage: async (code) => {
+    while (Loader.active) await new Promise((r) => setTimeout(r, 50));
+    openPause();
+    Lang.apply(code);
+    await loadFonts();
+    drawWorldTexts();
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    return document.documentElement.lang;
+  },
   join: () => (typeof net.join === 'function' ? net.join() : false),
   send: () => (typeof net.sendNow === 'function' ? net.sendNow(stateMsg(me)) : false),
   received: () => net.received || 0,

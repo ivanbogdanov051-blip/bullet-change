@@ -90,7 +90,7 @@ export class Sfx {
   dash() { this.noise(0.3, 0.35, 600, 'bandpass', 4000, 1.5); this.tone('sawtooth', 200, 800, 0.2, 0.08); }
   pick(r = 0) { [523, 659, 784, 1046, 1318, 1568].slice(0, 3 + r).forEach((f, i) => this.tone('triangle', f, f, 0.16, 0.14, i * 0.05)); }
   death() { this.tone('sawtooth', 400, 60, 0.6, 0.2); this.noise(0.5, 0.4, 1500, 'lowpass', 100); }
-  reload() { this.tone('square', 300, 280, 0.04, 0.06); this.tone('square', 500, 480, 0.04, 0.06, 0.12); }
+  gunReload() { this.tone('square', 300, 280, 0.04, 0.06); this.tone('square', 500, 480, 0.04, 0.06, 0.12); }
   empty() { this.tone('square', 180, 160, 0.04, 0.08); }
   zap() { this.noise(0.18, 0.25, 3000, 'bandpass', 8000, 4); this.tone('sawtooth', 1500, 300, 0.15, 0.08); }
   slash(v = 1, hit = false) {
