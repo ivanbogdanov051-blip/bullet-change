@@ -1,7 +1,7 @@
 # BULLET CHANGE — Rooftop Free-For-All
 
 A 3D multiplayer browser shooter on the roofs of a neon skyscraper city.
-Every kill fully heals you and lets you pick **1 of 5 random gun upgrades** (2240 upgrades, 6 rarities). Kill someone who has more upgrades than you and you get **2 picks** instead of 1. Once anyone has **20+ upgrades**, everyone who spawns starts with **5 free upgrades**.
+Every kill fully heals you and lets you pick **1 of 5 random gun upgrades** (2282 upgrades, 6 rarities). Kill someone who has more upgrades than you and you get **2 picks** instead of 1. Once anyone has **20+ upgrades**, everyone who spawns starts with **5 free upgrades**.
 Die and you lose them all. Fall off a roof and you die.
 Go 5 seconds without taking damage and you heal back to full.
 Strong upgrades show on you: your gun gets parts like scopes and drum mags, and your body gets wings, horns, a crown, a halo, flame hair, a jetpack, a cape and more.
@@ -83,7 +83,14 @@ Bots with these upgrades use them too: shotgun up close, sniper from far away.
 
 **New mechanics (pack 8):** landmines dropped on reload, overshield, dodge, damage reflect, extra lives, execute (finish off low-HP enemies), stomping on heads, air-jump shockwaves, dash hits, momentum (more damage per kill this life), adrenaline speed boosts, cloak (stand still to turn invisible), orbital laser strikes, black holes on kill, lightning on crits, a slowing cold aura, a fire trail, a huge every-5th shot, instant reload on kill and bullets that pull enemies toward you.
 
-**Customization:** press **CUSTOMIZATION** on the start screen to pick a hat, shirt, shoes, gloves and an accessory. Your outfit is saved on your device and everyone in the lobby sees it. Bots wear random outfits.
+**Customization:** press **CUSTOMIZATION** on the start screen to pick a hat, shirt, shoes, gloves, an accessory, something for your back (capes, wings, a jetpack, a teddy bear), a **skin** (many are animated: lava, galaxy, digital rain, lightning), a **trail** you leave while running, an **effect** around you and a **gun style**. There are 159 items. Your outfit is saved on your device and everyone in the lobby sees it. Bots wear random outfits.
+
+**Moves everyone has from the start:**
+- **Slide (C on the ground):** a fast, low slide in the direction you run. You are harder to hit, and jumping out of it keeps the speed.
+- **Leap (V):** throws you high up and forward and gives your air jumps back. Ready again after 7 seconds.
+- **Block (G):** an energy shield in front of you for about a second. Shots from the front do nothing, you cannot shoot meanwhile, and it takes 12 seconds to come back. Shots from behind still hurt.
+
+Upgrades make them faster, longer or stronger (slide into enemies, a shockwave when you leap, blocked shots that go back to the shooter). **Teleport bullets** (Blink Bullets, Portal Ammo…) jump to an enemy ahead or out of the other side of a wall, and with Teleport Round the last bullet of the magazine takes you where it lands. **Thorns** are only a small extra: they send back a small part of the damage, and there is a limit however many cards you stack.
 
 **Tutorial:** press **TUTORIAL** on the start screen to play alone on a separate row of rooftops. Glowing signs teach the basics (moving, running, jumping, double jumping, a big running jump, shooting, upgrades, the knife, shotgun and sniper, and abilities). If you fall you come back at the last roof you reached. The weapons range has training dummies that don't move or die and show your average **damage per second** and **knockback per second** over their heads. Stand on the green pad for upgrade cards, or the grey pad to reset your upgrades. The red pad starts a **duel**: you pick 5 upgrades, a bot gets 5 random ones, and you fight 1 on 1 in an arena after a 3-second countdown. Nobody else is in the tutorial and no other bots spawn. Press Esc and click **EXIT TUTORIAL** to go back to the menu; the page is not reloaded, so you can start the tutorial or a match again right away.
 
@@ -114,7 +121,9 @@ Bots with these upgrades use them too: shotgun up close, sniper from far away.
 | 1 – 4 | rifle, shotgun, sniper, knife (when no upgrade cards are on screen) |
 | Q | throw your gun (needs a throw upgrade) |
 | E | dash (needs a dash upgrade) |
-| C | ground-pound in mid-air (needs a slam upgrade) |
+| C | slide on the ground; ground-pound in mid-air (needs a slam upgrade) |
+| V | leap up and forward |
+| G | block shots from the front for a moment |
 | F | put the gun on your back and draw the knife, or back to the gun (needs a knife upgrade); click swings the knife |
 | Tab | scoreboard |
 | Enter / T | chat |
@@ -122,7 +131,7 @@ Bots with these upgrades use them too: shotgun up close, sniper from far away.
 
 ## On phones and tablets
 
-Touch controls appear automatically: drag on the left side to move, drag on the right side to look, and use the buttons for fire, zoom, jump, run, reload, knife, changing guns and abilities. The speech-bubble button on the left opens the chat and the smiley button opens the emotes. Play in landscape. Pick **Low** graphics on older phones.
+Touch controls appear automatically: drag on the left side to move and on the right side to look. All fight buttons sit in a grid around the fire button on the right: block, slide, jump, run, leap, zoom, reload, change gun, knife and abilities. Chat, emotes, scores and pause are small buttons at the top. The left side below the middle is always free for the joystick, whichever way you hold the phone. Upgrade cards open when your thumbs are off the screen; in the middle of a fight they wait behind the **star button**, and **LATER** puts them away again. Works upright and turned, on small phones and on tablets. Pick **Low** graphics on older phones.
 
 The game lowers its resolution by itself when the frame rate drops, so it stays smooth.
 
@@ -143,7 +152,7 @@ It uses [PeerJS](https://peerjs.com) (WebRTC) with the free public PeerJS signal
 - The host fills the lobby with bots up to about 9 fighters (8 bots when you are alone, always at least 2), so there is always someone to shoot.
 - Bots adapt: they start out weak and get more accurate, faster and harder-hitting as the best player racks up kills and upgrades. If someone runs away with lots of upgrades, the bots power up too so they can fight back.
 - Bots only fight someone they have seen (in front of them, about a 115° view), heard shooting nearby, or who hit them. Sneak up from behind and you can knife them quietly.
-- Bots in danger (low health, or a big chunk of health lost in a few seconds) run away zig-zagging, only shooting back now and then, and come back once they have healed.
+- Bots are careful: they look where they step, brake at the edge of a roof and jump back if they are knocked off. In danger (low health, reloading, a big chunk of health lost) they hide behind the nearest cover and peek out to shoot, they step or slide out of the way of bullets and sometimes block.
 
 There is no game server to run: it is a static website. Some strict networks (corporate or school firewalls, some mobile carriers) block WebRTC without a TURN relay.
 
@@ -187,10 +196,11 @@ Then open http://localhost:8000 (open it in 2 tabs to test multiplayer).
 - `js/lang/text.js`: every text of the game, the four languages side by side
 - `js/lang/names.js`: names of upgrades, weapons, outfits and emotes in the four languages
 - `js/site-store.js`: browser storage for the website only (left out of the Arena build)
-- `js/cosmetics.js`: hats, shirts, shoes, gloves and accessories for the CUSTOMIZATION menu
+- `js/cosmetics.js`: the CUSTOMIZATION menu: hats, shirts, shoes, gloves, accessories, back items and effects
+- `js/styles.js`: skins, gun styles, trails and particle effects
 - `manifest.webmanifest`, `sw.js`, `icons/`: what makes the game installable (app info, offline cache, app icons)
 - `js/upgrades.js`: 1240 upgrades and the stat system
-- `js/upgrades2.js`: 1000 more upgrades (their descriptions are written from their effects)
+- `js/upgrades2.js`: 1042 more upgrades (their descriptions are written from their effects)
 - `js/icons.js`: hand-drawn canvas icons for upgrades (no emoji)
 - `js/net.js`: PeerJS lobby, relay and host migration
 - `js/audio.js`: synthesized sound effects
@@ -208,7 +218,7 @@ npm install
 npx playwright install chromium
 npm run build:arena          # rebuild arena/ after changing js/ or css/
 npm run test:i18n            # the four dictionaries: keys, parameters, plural forms, names, every upgrade description
-npm run test:arena           # build + dictionaries, launch, fonts offline, languages, full screen, progress, network (local IU simulation), leaving the tutorial, parity with the site, pointer lock
+npm run test:arena           # build + dictionaries, launch, fonts offline, languages, full screen, phone and tablet layout, moves, progress, network (local IU simulation), leaving the tutorial, parity with the site, pointer lock
 node tools/record-demo.mjs --verify   # the trailer demo: two runs must give the same frames
 ```
 

@@ -55,7 +55,7 @@ for (const k of keys) if (!used(k)) bad('text that nothing uses: ' + k);
 
 // 3. names of every upgrade, weapon, outfit and emote
 const need = new Set([...UPGRADES.map((u) => u.name), ...EMOTES.map((e) => e.name)]);
-for (const m of read('js/cosmetics.js').matchAll(/\bn(?:ame)?: '((?:[^'\\]|\\.)+)'/g)) need.add(m[1].replace(/\\'/g, "'"));
+for (const m of (read('js/cosmetics.js') + read('js/styles.js')).matchAll(/\bn(?:ame)?: '((?:[^'\\]|\\.)+)'/g)) need.add(m[1].replace(/\\'/g, "'"));
 for (const n of need) {
   const v = NAMES.get(n);
   if (!v) { bad('no translated name: ' + n); continue; }

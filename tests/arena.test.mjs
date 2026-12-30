@@ -331,14 +331,14 @@ await group('progress', async () => {
   const other = makeHub(), D = await open('Second', other);
   const p4 = await D.page.evaluate(() => IUArenaTest.progress());
   await D.page.locator('#swatches .swatch').nth(1).click(); await tapOrClick(D.page, '#custBtn', false); await tapOrClick(D.page, '#wardItems button >> nth=2', false); await sleep(300); await D.ctx.close();
-  assert(p4 !== p1 && p4.startsWith('0|') && hub.store.get('progress.v1') === savedText && other.store.get('progress.v1') !== savedText, 'accounts are not separate: ' + p4);
+  assert(p4 !== p1 && p4.startsWith('0000000000|') && hub.store.get('progress.v1') === savedText && other.store.get('progress.v1') !== savedText, 'accounts are not separate: ' + p4);
   // the same account open twice: the older tab saves one thing and must not bring back its old values of the rest
   const old = await open(), fresh = await open();
-  await tapOrClick(fresh.page, '#custBtn', false); await tapOrClick(fresh.page, '#wardItems button >> nth=' + ((+p1.split('|')[0] & 15) === 4 ? 5 : 4), false); await sleep(300);
+  await tapOrClick(fresh.page, '#custBtn', false); await tapOrClick(fresh.page, '#wardItems button >> nth=' + (p1[0] === '4' ? 5 : 4), false); await sleep(300);
   const outfit = JSON.parse(hub.store.get('progress.v1')).outfit;
   await old.page.selectOption('#quality', 'low'); await tapOrClick(old.page, '#playBtn', false); await waitInGame(old.page);
   const both = JSON.parse(hub.store.get('progress.v1'));
-  assert(outfit !== +p1.split('|')[0] && both.outfit === outfit && both.quality === 'low', 'old tab: ' + JSON.stringify(both) + ', outfit of the new tab ' + outfit);
+  assert(/^[0-9a-z]{10}$/.test(outfit) && outfit !== p1.split('|')[0] && both.outfit === outfit && both.quality === 'low', 'old tab: ' + JSON.stringify(both) + ', outfit of the new tab ' + outfit);
   // and a profile written by a later version of the game is left alone
   const later = JSON.stringify({ v: 2, outfit: 5, gems: 7 }); hub.store.set('progress.v1', later);
   await old.page.evaluate(() => IUArenaTest.save()); assert(hub.store.get('progress.v1') === later, 'a newer save was overwritten');
@@ -356,9 +356,13 @@ await group('progress', async () => {
   const ls = await page.evaluate(() => localStorage.length + '|' + __game.me.name);
   await ctx.close();
   assert(ls === '0|NoIU' && !errs.length, 'profile without IUArena: ' + ls + ' ' + errs.join(';'));
+  // an outfit saved by the version before the new customization slots (one number) still looks the same
+  const was = makeHub(); was.store.set('progress.v1', JSON.stringify({ v: 1, color: '#a855f7', outfit: 0x54321 }));
+  const O5 = await open('Old', was); const p5 = await O5.page.evaluate(() => IUArenaTest.progress()); await O5.ctx.close();
+  assert(p5.startsWith('1234500000|'), 'an outfit of the older version was not taken over: ' + p5);
   // storage that answers late: PLAY pressed before the answer must not write the defaults over the saved profile
   const slow = makeHub();
-  const kept = { v: 1, name: 'Keeper', color: '#a855f7', quality: 'medium', sens: 1.5, outfit: 3 };
+  const kept = { v: 1, name: 'Keeper', color: '#a855f7', quality: 'medium', sens: 1.5, outfit: '3000500020' };
   slow.store.set('progress.v1', JSON.stringify(kept));
   for (const touch of [false, true]) { // the same account on a computer, then on a phone
     const c2 = await browser.newContext({ viewport: touch ? { width: 390, height: 844 } : { width: 1280, height: 720 }, hasTouch: touch, isMobile: touch, offline: true, serviceWorkers: 'block' });
@@ -532,6 +536,109 @@ await group('full', async () => {
   assert(!shown[0] && !shown[1], 'button in a frame without full screen: ' + shown);
 });
 
+// ------------------------------------------------------------------ 4b. phones and tablets: nothing covers anything
+await group('layout', async () => {
+  const phones = [[320, 568], [360, 640], [375, 667], [360, 780], [390, 844], [412, 915], [430, 932], [280, 653]], tablets = [[600, 960], [768, 1024], [820, 1180], [1024, 1366]];
+  const sizes = [...phones, ...tablets].flatMap(([w, h]) => [[w, h], [h, w]]);
+  const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, offline: true, serviceWorkers: 'block' });
+  await serve(ctx, 'arena.local', ARENA);
+  const page = await ctx.newPage(); const errs = [], bad = []; page.on('pageerror', (e) => errs.push(e.message));
+  // the size is set by the test, so the game must not switch the test browser to its own full-screen size
+  await page.addInitScript(() => { Element.prototype.requestFullscreen = () => Promise.reject(Error('sized by the test')); });
+  await page.goto('http://arena.local/index.html'); await waitMenu(page);
+  await page.selectOption('#quality', 'low');
+  // the busiest screen there is: every button, a full kill feed, a full chat, a long message, many upgrades, cards waiting
+  const fill = (tut) => page.evaluate((tut) => {
+    const g = __game, S = g.me.stats;
+    if (!window.__full) {
+      window.__full = setInterval(() => { g.me.spawnProt = 2; }, 50);
+      for (const n of ['Pocket Knife', 'Sawed-Off', 'Longwatch']) g.me.upgrades.push(g.UPGRADES.findIndex((u) => u.name === n));
+      for (let i = 0; i < 30; i++) g.me.upgrades.push(i * 7);
+      g.applyStats(g.me);
+    }
+    Object.assign(g.me.stats, { throwN: 3, dash: 1, slam: 1 }); g.me.pending = [[0, 1, 2, 3, 4], [5, 6, 7, 8, 9]]; g.openCards(false); g.renderOwned();
+    const line = (cls, html) => Array.from({ length: 6 }, () => `<div class="${cls}">${html}</div>`).join('');
+    document.getElementById('killfeed').innerHTML = line('kf', '<b>WWWWWWWWWWWWWWWW</b><span>→</span><b>WWWWWWWWWWWWWWWW</b>');
+    document.getElementById('chatLog').innerHTML = line('cl', '<b>WWWWWWWWWW</b>: a long line of chat that has to wrap somewhere');
+    const an = document.getElementById('announce'); an.textContent = 'EXTRA LIFE! (2 left)'; an.style.opacity = 1; an.classList.add('show');
+    document.getElementById('cloakTag').style.setProperty('display', 'block', 'important');
+    document.getElementById('tutExit').classList.toggle('hidden', !tut);
+    document.getElementById('minimap').classList.toggle('hidden', tut); // as in the real tutorial
+  }, tut);
+  const measure = (tut) => page.evaluate((tut) => {
+    const W = innerWidth, H = innerHeight, out = [], box = {};
+    const btns = ['tFire', 'tAim', 'tJump', 'tRun', 'tReload', 'tQ', 'tE', 'tC', 'tV', 'tB', 'tCards', 'tK', 'tG', 'tChat', 'tEmote', 'tScore', 'tPause']; // every button there is
+    for (const id of [...btns, 'minimap', 'netStatus', 'hpBar', 'stBar', 'ammo', 'owned', 'killfeed', 'chatLog', 'announce', 'cloakTag', ...(tut ? ['tutExit'] : [])]) {
+      const e = document.getElementById(id), r = e.getBoundingClientRect(), v = e.checkVisibility({ visibilityProperty: true });
+      if (!v) { if (btns.includes(id) || id === 'tutExit' || (id === 'minimap' && !tut)) out.push(id + ' is not visible'); continue; }
+      if (r.left < -1 || r.top < -1 || r.right > W + 1 || r.bottom > H + 1) out.push(id + ' leaves the screen');
+      if (btns.includes(id) && Math.min(r.width, r.height) < 34) out.push(id + ' is only ' + r.width.toFixed() + ' px');
+      if (btns.includes(id)) { const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); if (!e.contains(t)) out.push(id + ' is covered by ' + (t && (t.id || t.className))); }
+      box[id] = r;
+    }
+    const ids = Object.keys(box);
+    ids.forEach((a, i) => ids.slice(i + 1).forEach((b) => { const p = box[a], q = box[b], x = Math.min(p.right, q.right) - Math.max(p.left, q.left), y = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top); if (x > 1.5 && y > 1.5) out.push(`${a} covers ${b} by ${x.toFixed()}x${y.toFixed()}`); }));
+    // the left thumb: 40% of the width, the lower 42% of the height, belongs to the joystick alone
+    const zone = { r: W * 0.4, t: H * 0.58 };
+    for (const id of ids) if (box[id].left < zone.r - 1 && box[id].bottom > zone.t + 1) out.push(id + ' is in the joystick area');
+    for (const fx of [0.08, 0.2, 0.32]) for (const fy of [0.62, 0.78, 0.94]) { const t = document.elementFromPoint(W * fx, H * fy); if (!t || t.closest('.tb, button, input')) out.push('something takes the touch in the joystick area: ' + (t && t.id)); }
+    return out;
+  }, tut);
+  await tapOrClick(page, '#playBtn', true); await waitInGame(page);
+  for (const [w, h] of sizes) for (const tut of [false, true]) {
+    await page.setViewportSize({ width: w, height: h }); await sleep(250); await fill(tut); await sleep(60);
+    const m = await measure(tut); if (m.length) bad.push(`${w}x${h}${tut ? ' tutorial' : ''}: ${m.join(', ')}`);
+    if (!tut) await page.screenshot({ path: path.join(OUT, `layout-${w}x${h}.png`), timeout: 90000 });
+  }
+  // the thumb really moves the player on a turned phone, and cards that wait do not take the joystick away
+  await page.setViewportSize({ width: 844, height: 390 }); await sleep(300); await fill(false);
+  const cdp = await ctx.newCDPSession(page), touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  let ran = false;
+  for (const [dx, dy] of [[0, -45], [0, 45], [45, 0]]) { // (a wall may be right in front of the starting place)
+    await touch('touchStart', 150, 280); await touch('touchMove', 150 + dx, 280 + dy);
+    ran = ran || await page.waitForFunction(() => document.getElementById('stick').classList.contains('on') && Math.hypot(__game.me.vel.x, __game.me.vel.z) > 3, null, { timeout: 2000 }).then(() => true, () => false);
+    await touch('touchEnd');
+  }
+  assert(ran, 'the joystick does not move the player');
+  await tapOrClick(page, '#tCards', true); await sleep(200);
+  assert(await page.locator('#choices .card').first().isVisible(), 'the star does not open the cards');
+  await tapOrClick(page, '#cardsLater', true); await sleep(200);
+  assert(!(await page.locator('#choices .card').first().isVisible()) && await page.locator('#tCards').isVisible(), 'LATER does not put the cards away');
+  // the upgrade cards and the customization menu fit as well (Russian and Spanish have the longest words)
+  await page.evaluate(() => { __game.me.pending = []; __game.openCards(false); });
+  const inside = (sels) => page.evaluate((sels) => sels.flatMap((s) => { const l = [...document.querySelectorAll(s)]; return (l.length ? [] : [s + ' is missing']).concat(l.flatMap((e, i) => { const r = e.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1 ? [s + ' ' + i + ' leaves the screen'] : e.contains(t) ? [] : [s + ' ' + i + ' is covered by ' + (t && (t.id || t.className || t.tagName))]; })); }), sels);
+  for (const lang of ['ru', 'es']) {
+    await page.evaluate((l) => IUArenaTest.setLanguage(l), lang); await page.evaluate(() => document.getElementById('clickToPlay').classList.add('hidden'));
+    for (const [w, h] of sizes) {
+      await page.setViewportSize({ width: w, height: h }); await sleep(120);
+      await page.evaluate(() => { const g = __game, id = (n) => g.UPGRADES.findIndex((u) => u.name === n); g.me.pending = [['Unbreakable Wall', 'Wormhole Magazine', 'Hunting Season', 'Ninja School', 'Machete'].map(id), [1, 2, 3, 4, 5]]; g.openCards(true); });
+      await sleep(400); const m = await inside(['#choices .card', '#cardsLater', '#choices .ctitle']); if (m.length) bad.push(`${w}x${h} cards ${lang}: ${m.join(', ')}`);
+      if (lang === 'ru') await page.screenshot({ path: path.join(OUT, `layout-cards-${w}x${h}.png`), timeout: 90000 });
+      await page.evaluate(() => { __game.me.pending = []; __game.openCards(false); });
+    }
+  }
+  await page.evaluate(() => IUArenaTest.setLanguage('en')); await page.evaluate(() => document.getElementById('clickToPlay').classList.add('hidden'));
+  const menu = await ctx.newPage(); menu.on('pageerror', (e) => errs.push(e.message));
+  await menu.goto('http://arena.local/index.html'); await waitMenu(menu); await menu.evaluate(() => IUArenaTest.setLanguage('ru')); await menu.locator('#custBtn').scrollIntoViewIfNeeded(); await tapOrClick(menu, '#custBtn', true); await menu.waitForFunction(() => document.querySelectorAll('#wardTabs button').length === 10, null, { timeout: 8000 });
+  for (const [w, h] of sizes) {
+    await menu.setViewportSize({ width: w, height: h }); await sleep(150);
+    const m = await menu.evaluate(() => {
+      const out = [], W = innerWidth;
+      for (const s of ['#wardDone', '#wardRandom', '#wardCanvas', ...Array.from({ length: 10 }, (_, i) => `#wardTabs button:nth-child(${i + 1})`), '#wardItems button:nth-child(1)', '#wardItems button:last-child']) {
+        const e = document.querySelector(s); if (!e) { out.push(s + ' is missing'); continue; }
+        e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        if (r.left < -1 || r.right > W + 1 || r.width < 30 || r.height < 24) out.push(s + ' does not fit'); else if (!e.contains(t)) out.push(s + ' is covered by ' + (t && (t.id || t.className)));
+      }
+      return out;
+    });
+    if (m.length) bad.push(`${w}x${h} customization: ${m.join(', ')}`);
+    await menu.screenshot({ path: path.join(OUT, `layout-ward-${w}x${h}.png`), timeout: 90000 });
+  }
+  await ctx.close(); assert(!errs.length, 'page errors: ' + errs.join('; '));
+  assert(!bad.length, bad.length + ' layouts with something covered:\n   ' + bad.join('\n   '));
+  console.log(`   ${sizes.length} screen sizes, with and without the tutorial button: nothing covers anything, the joystick area is free`);
+});
+
 // ------------------------------------------------------------------ 5. two players in a (simulated) IU room
 await group('net', async () => {
   const hub = makeHub();
@@ -689,6 +796,84 @@ await group('weapons', async () => {
     assert(end.gun === 0 && end.ammo === end.mag, tag + ' after death: ' + JSON.stringify(end));
     assert(!errs.length, tag + ' page errors: ' + errs.join('; '));
     await ctx.close();
+  }
+});
+
+// ------------------------------------------------------------------ 5b. slide, leap, block, teleporting bullets, thorns
+await group('moves', async () => {
+  for (const touch of [false, true]) {
+    const tag = touch ? 'touch' : 'desktop';
+    const ctx = await browser.newContext({ viewport: touch ? { width: 844, height: 390 } : { width: 1280, height: 720 }, hasTouch: touch, isMobile: touch, offline: true, serviceWorkers: 'block' });
+    await serve(ctx, 'arena.local', ARENA);
+    const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 200)); });
+    await page.goto('http://arena.local/index.html'); await waitMenu(page);
+    await page.selectOption('#quality', 'low');
+    await tapOrClick(page, '#playBtn', touch); await waitInGame(page);
+    // the bots wait in the sky, so that nobody else decides how the test ends
+    await page.evaluate(() => {
+      const g = __game, m = g.me;
+      window.__calm = setInterval(() => { for (const b of g.bots) if (b !== window.__foe) { b.pos.y = 900; b.vel.set(0, 0, 0); } }, 16);
+      window.__safe = setInterval(() => { if (!window.__open) m.spawnProt = 2; }, 16);
+      // the longest free way over a roof near here: that is where the player runs
+      const W = g.world; let best = [0];
+      for (let dx = -40; dx <= 40; dx += 2) for (let dz = -40; dz <= 40; dz += 2) {
+        const x = m.pos.x + dx, z = m.pos.z + dz, y = W.groundBelow(x, m.pos.y + 3, z, 12); if (!(y > -1e6) || Math.abs(y - m.pos.y) > 4) continue;
+        for (let a = 0; a < 8; a++) {
+          const ux = Math.sin(a * Math.PI / 4), uz = Math.cos(a * Math.PI / 4); let d = 0;
+          while (d < 40) { const px = x + ux * d, pz = z + uz * d; if (Math.abs(W.groundBelow(px, y + 1, pz, 3) - y) > 0.05 || W.overlap(px - 0.6, y + 0.1, pz - 0.6, px + 0.6, y + 2, pz + 0.6)) break; d += 0.5; }
+          if (d > best[0]) best = [d, x, y, z, Math.atan2(-ux, -uz)];
+        }
+      }
+      window.__run = best;
+      window.__home = () => { m.pos.set(best[1], best[2] + 0.02, best[3]); m.vel.set(0, 0, 0); m.yaw = best[4]; m.pitch = 0; m.slideCd = m.leapCd = m.guardCd = m.slideT = m.guardT = 0; m.stamina = 100; };
+      window.__peak = (ms) => new Promise((done) => { const o = { v: 0, y: 0, eye: 9, slid: false }, t = performance.now(), y0 = m.pos.y; (function f() { o.v = Math.max(o.v, Math.hypot(m.vel.x, m.vel.z)); o.y = Math.max(o.y, m.pos.y - y0); o.eye = Math.min(o.eye, g.camera.position.y - m.pos.y); o.slid = o.slid || m.slideT > 0; performance.now() - t < ms ? requestAnimationFrame(f) : done(o); })(); });
+    });
+    const press = (key, btn) => (touch ? tapOrClick(page, btn, true) : page.keyboard.press(key));
+    const room = await page.evaluate(() => { __home(); return __run[0]; }); assert(room > 12, 'no free way to run: ' + room); await sleep(600);
+    // walking speed first, then the slide: faster and lower
+    const walk = await page.evaluate(async () => { const s = setInterval(() => { __game.me.vel.x *= 1; }, 50); const o = await __peak(100); clearInterval(s); return o; });
+    let peak = page.evaluate(() => __peak(900)); await press('KeyC', '#tC'); const sl = await peak;
+    assert(sl.slid && sl.v > 13, tag + ' slide: ' + JSON.stringify(sl));
+    assert(sl.eye < walk.eye - 0.3, tag + ' the view does not go down in a slide: ' + walk.eye + ' > ' + sl.eye);
+    // the leap: high and far, then it has to recharge
+    await sleep(500); await page.evaluate(() => __home()); await sleep(500);
+    peak = page.evaluate(() => __peak(1300)); await press('KeyV', '#tV'); const le = await peak;
+    assert(le.y > 4 && le.v > 12, tag + ' leap: ' + JSON.stringify(le));
+    const cd = await page.evaluate(() => [__game.me.leapCd, __game.leap(__game.me)]); assert(cd[0] > 3 && cd[1] === false, tag + ' leap has no cooldown: ' + cd);
+    // the block: a shot from the front does nothing, one from behind hurts, and it takes long to come back
+    await sleep(900); await page.evaluate(() => __home()); await sleep(400);
+    await press('KeyG', '#tB'); await page.waitForFunction(() => __game.me.guardT > 0, null, { timeout: 4000 });
+    const gd = await page.evaluate(() => {
+      const g = __game, m = g.me, b = g.bots[0], f = [-Math.sin(m.yaw), -Math.cos(m.yaw)]; window.__foe = b; window.__open = true; m.spawnProt = 0; m.hp = m.stats.maxHp; m.guardT = 1;
+      const hit = (s) => { b.alive = true; b.pos.set(m.pos.x + f[0] * 8 * s, m.pos.y, m.pos.z + f[1] * 8 * s); g.receiveHit(m, { dmg: 20, from: b.id, how: 'shot', kb: [0, 0, 0] }); return m.hp; };
+      const a = hit(1), t = document.getElementById('announce').textContent, c = hit(-1), out = { max: m.stats.maxHp, front: a, back: c, cd: m.guardCd, text: t };
+      window.__open = false; window.__foe = null; m.hp = m.stats.maxHp; return out;
+    });
+    assert(gd.front === gd.max && gd.back < gd.max && gd.cd > 9 && gd.text === 'BLOCKED!', tag + ' block: ' + JSON.stringify(gd));
+    // teleporting bullets: aimed a little beside the target, the bullet arrives anyway
+    const wp = await page.evaluate(async () => {
+      const g = __game, m = g.me, b = g.bots[0], f = [-Math.sin(m.yaw), -Math.cos(m.yaw)]; window.__foe = b; m.guardT = 0; const res = {};
+      for (const warp of [0, 1]) {
+        b.alive = true; b.spawnProt = 0; b.guardT = 0; b.hp = b.stats.maxHp = 100; b.stats.dodge = 0; const at = [m.pos.x + f[0] * 11 - f[1] * 1.3, m.pos.y, m.pos.z + f[1] * 11 + f[0] * 1.3];
+        const hold = setInterval(() => { b.pos.set(...at); b.vel.set(0, 0, 0); b.slideT = b.guardT = 0; }, 4); b.pos.set(...at);
+        m.stats.warp = warp; const p = m.pos.clone(); p.y += 1.2; const d = p.clone().set(f[0], 0, f[1]);
+        g.makeBullet(m, p, d, 1, {}); await new Promise((r) => setTimeout(r, 900)); clearInterval(hold); res[warp] = b.hp; b.alive = true;
+      }
+      m.stats.warp = 0; window.__foe = null; return res;
+    });
+    assert(wp[0] === 100 && wp[1] < 100, tag + ' teleporting bullet: ' + JSON.stringify(wp));
+    // the last bullet takes you along
+    const tp = await page.evaluate(() => { const g = __game, m = g.me; __home(); const a = m.pos.clone(), f = [-Math.sin(m.yaw), -Math.cos(m.yaw)]; const to = a.clone(); to.x += f[0] * 10; to.z += f[1] * 10; const ok = g.blinkTo(m, to, [0, 1, 0], a.clone().set(f[0], 0, f[1])); return [ok, a.distanceTo(m.pos)]; });
+    assert(tp[0] && tp[1] > 7, tag + ' teleport to the last bullet: ' + tp);
+    // thorns are weak now, even with every thorn card there is
+    const th = await page.evaluate(() => {
+      const g = __game, m = g.me, b = g.bots[1]; const cards = g.UPGRADES.map((u, i) => [u, i]).filter(([u]) => u.mods.some((x) => ['thorns', 'reflect', 'thornDmg'].includes(x[0]))).map((x) => x[1]);
+      m.upgrades.push(...cards); g.applyStats(m); const s = m.stats, all = { cards: cards.length, thorns: s.thorns, reflect: s.reflect, flat: s.thornDmg }; m.upgrades.length = 0; g.applyStats(m); return all;
+    });
+    assert(th.cards > 10 && th.thorns <= 0.4 && th.reflect <= 0.35 && th.flat <= 12, tag + ' thorns: ' + JSON.stringify(th));
+    await page.screenshot({ path: path.join(OUT, `moves-${tag}.png`) });
+    await ctx.close(); assert(!errs.length, 'page errors: ' + errs.join('; '));
+    console.log(`   ${tag}: slide ${sl.v.toFixed(1)} m/s, leap ${le.y.toFixed(1)} m high, block front ${gd.front} back ${gd.back}, warp ${wp[1]}, last bullet ${tp[1].toFixed(1)} m, all ${th.cards} thorn cards: ${th.thorns}/${th.reflect}/${th.flat}`);
   }
 });
 

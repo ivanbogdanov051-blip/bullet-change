@@ -123,6 +123,11 @@ export class Sfx {
   slam() { this.tone('sine', 120, 30, 0.5, 0.6); this.noise(0.4, 0.6, 900, 'lowpass', 80); }
   hole() { this.tone('sine', 200, 30, 1.2, 0.35); this.noise(1.2, 0.2, 400, 'lowpass', 60); }
   spawn() { this.tone('sine', 300, 1200, 0.35, 0.15); this.tone('triangle', 600, 2400, 0.35, 0.08, 0.05); }
+  slide(v = 1) { if (v < 0.02) return; this.noise(0.5, 0.3 * v, 900, 'bandpass', 300, 1.2); this.noise(0.25, 0.12 * v, 4000, 'highpass', 1500); }
+  leap(v = 1) { if (v < 0.02) return; this.noise(0.4, 0.3 * v, 400, 'bandpass', 3500, 1.4); this.tone('sine', 220, 880, 0.3, 0.16 * v); }
+  guard(v = 1) { if (v < 0.02) return; this.tone('triangle', 330, 660, 0.18, 0.16 * v); this.tone('sine', 990, 1320, 0.35, 0.07 * v, 0.05); }
+  blocked(v = 1) { this.tone('triangle', 1400, 700, 0.12, 0.16 * v); this.noise(0.08, 0.18 * v, 5000, 'bandpass', 2500, 3); }
+  warp(v = 1) { if (v > 0.01) this.tone('sine', 1700, 500, 0.12, 0.09 * v); }
   click() { this.tone('square', 800, 800, 0.03, 0.06); }
   casing() { const f = 3800 + Math.random() * 900; this.tone('sine', f, f * 0.97, 0.05, 0.025); this.tone('sine', f * 1.5, f * 1.45, 0.04, 0.015, 0.01); }
 }

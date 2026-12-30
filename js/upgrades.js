@@ -1,5 +1,5 @@
 // ============================================================
-//  UPGRADES — 2240 gun / body modifications with rarities (packs 1-9 here, pack 10 in upgrades2.js)
+//  UPGRADES — 2282 gun / body modifications with rarities (packs 1-9 here, pack 10 in upgrades2.js)
 //  Format: [name, rarity, icon, English description, mods] (other languages: written from the mods, see upText() in i18n.js)
 //  mods: "stat*mult stat+add stat=value" (applied in pick order)
 // ============================================================
@@ -39,6 +39,9 @@ export const BASE = {
   // pack 10 mechanics
   combo: 0, bounceDmg: 0, pierceDmg: 0, vsBurn: 0, vsSlow: 0, hpDmg: 0, nearDmg: 0, farDmg: 0, killSpeed: 0, killRage: 0, killShield: 0,
   echo: 0, refund: 0, opener: 0, lowAmmo: 0, swapDmg: 0, kbRes: 0, calmFast: 0, airRate: 0,
+  // pack 11: slide (C), leap (V) and block (G) are base moves, these make them better; teleport bullets
+  slide: 1, slideCd: 1, slideDmg: 0, leap: 1, leapCd: 1, leapBoom: 0, guard: 1.1, guardCd: 1, parry: 0, guardHeal: 0, warp: 0, tpLast: 0,
+  thornDmg: 0, // fixed damage per hit taken (thorns = a share of the damage)
 };
 
 const RAW = [
@@ -216,8 +219,8 @@ const RAW = [
   ['Kevlar Vest', 'c', 'shield', 'Take 10% less damage', 'armor+0.1'],
   ['Riot Shield', 'u', 'shield', 'Take 20% less damage', 'armor+0.2'],
   ['Fortress', 'e', 'shield', 'Take 35% less damage', 'armor+0.35'],
-  ['Cactus Suit', 'u', 'saw', 'Reflect 25% of damage taken', 'thorns+0.25'],
-  ['Porcupine', 'r', 'saw', 'Reflect 60% of damage taken', 'thorns+0.6'],
+  ['Cactus Suit', 'u', 'saw', 'Reflect 8% of damage taken', 'thorns+0.08'],
+  ['Porcupine', 'r', 'saw', 'Reflect 18% of damage taken', 'thorns+0.18'],
   ['Shrink Ray', 'u', 'feather', 'You are 25% smaller (harder to hit)', 'scale*0.75'],
   ['Ant Mode', 'e', 'feather', '50% smaller, +20% speed', 'scale*0.5 move*1.2'],
   ['Featherweight', 'u', 'feather', '+20% speed, -20% gravity, -20 max HP', 'move*1.2 grav*0.8 maxHp+-20'],
@@ -364,7 +367,7 @@ const RAW = [
   ['Bubble Shield', 'u', 'shield', '12% damage reduction, +15 max HP', 'armor+0.12 maxHp+15'],
   ['Lunar Sneakers', 'u', 'moon', '-30% gravity, +15% jump', 'grav*0.7 jump*1.15'],
   ['Sticky Fingers', 'u', 'bomb', 'Sticky mini-bombs, +4 magazine', 'sticky+1 explode+1 mag+4'],
-  ['Revenge Plot', 'u', 'skull', 'Reflect 20% damage, +35% damage below 40% HP', 'thorns+0.2 berserk+0.35'],
+  ['Revenge Plot', 'u', 'skull', 'Reflect 6% damage, +35% damage below 40% HP', 'thorns+0.06 berserk+0.35'],
   ['Rooftop Runner', 'u', 'boot', '+30% damage while sprinting, +8% speed', 'sprintDmg+0.3 move*1.08'],
   ['Patient Sniper', 'u', 'sniper', '+50% damage while still, +25% bullet speed', 'stillDmg+0.5 speed*1.25'],
   ['Fortune Cookie', 'u', 'clover', '15% chance to fire 4 bonus bullets, +5% crit', 'luck+0.15 crit+0.05'],
@@ -384,7 +387,7 @@ const RAW = [
   ['Railgun', 'r', 'sniper', 'x2 bullet speed, pierce 4, +40% damage, -40% fire rate', 'speed*2 pierce+4 dmg*1.4 rate*0.6'],
   ['Kangaroo Legs', 'r', 'spring', '+2 air jumps, +30% jump', 'jumps+2 jump*1.3'],
   ['Jet Sneakers', 'r', 'rocket', 'Dash (E), ground pound (C), +1 air jump', 'dash+1 slam+1 jumps+1'],
-  ['Trash Can Lid', 'r', 'shield', '25% damage reduction, reflect 20%', 'armor+0.25 thorns+0.2'],
+  ['Trash Can Lid', 'r', 'shield', '25% damage reduction, reflect 6%', 'armor+0.25 thorns+0.06'],
   ['Hydra Blood', 'r', 'drop', 'Heal 15% of damage, hits heal 2 HP', 'lifesteal+0.15 hpOnHit+2'],
   ['Pocket Galaxy', 'r', 'orbit', '+4 orbs', 'orbit+4'],
   ['Shotgun Wedding', 'r', 'shotgun', '+6 pellets, +80% spread, -40% damage, +40% knockback', 'pellets+6 spread+0.06 dmg*0.6 kb*1.4'],
@@ -417,7 +420,7 @@ const RAW = [
   ['Infinite Ammo Glitch', 'l', 'gun', '+80 magazine, -70% reload, x1.5 fire rate', 'mag+80 reload*0.3 rate*1.5'],
   ['Superhero Cape', 'l', 'wing', 'Glide, +4 air jumps, dash, +80% damage in the air', 'glide+1 jumps+4 dash+1 airDmg+0.8'],
   ['Wyvern Roar', 'l', 'fire', '+10 fire bullets in a fan, burn 25/s', 'pellets+10 fan+1 burn+25 dmg*0.6'],
-  ['Walking Castle', 'l', 'shield', '+200 HP, 40% armor, reflect 50%', 'maxHp+200 armor+0.4 thorns+0.5 move*0.85'],
+  ['Walking Castle', 'l', 'shield', '+200 HP, 40% armor, reflect 15%', 'maxHp+200 armor+0.4 thorns+0.15 move*0.85'],
   ['Galaxy Brain', 'l', 'star', 'Homing, pierce 3, bounce 3, +30% damage', 'homing+2 pierce+3 bounce+3 dmg*1.3'],
   ['Big Bang', 'm', 'boom', 'Every bullet explodes HUGE and bursts into 12', 'explode+8 cluster+12 confetti+1 rate*0.7'],
   ['Rooftop God', 'm', 'crown', 'x2 damage, x2 fire rate, +100 HP, +2 air jumps', 'dmg*2 rate*2 maxHp+100 jumps+2'],
@@ -445,7 +448,7 @@ const RAW = [
   ['Opening Line', 'c', 'star', 'First bullet of a magazine deals x1.6', 'firstShot+0.6'],
   ['Mic Drop', 'c', 'star', 'Last bullet of a magazine deals x2', 'lastShot+1'],
   ['Puff Jacket', 'c', 'feather', '-8% gravity, +10 max HP', 'grav*0.92 maxHp+10'],
-  ['Cactus Shirt', 'c', 'saw', 'Reflect 10% of damage taken', 'thorns+0.1'],
+  ['Cactus Shirt', 'c', 'saw', 'Reflect 3% of damage taken', 'thorns+0.03'],
   ['Band-Aid Box', 'c', 'heart', 'Regen 1 HP/s, hits heal 0.5 HP', 'regen+1 hpOnHit+0.5'],
   ['Juice Box', 'c', 'drop', 'Heal 4% of damage dealt', 'lifesteal+0.04'],
   ['Streamer Rounds', 'c', 'confetti', 'Confetti bullets, +10% fire rate', 'confetti+1 rate*1.1'],
@@ -495,7 +498,7 @@ const RAW = [
   ['Moon Boots', 'u', 'moon', '-25% gravity, +1 air jump', 'grav*0.75 jumps+1'],
   ['Wall Runner', 'u', 'boot', '+15% move speed, +20% sprint speed', 'move*1.15 sprintMult*1.2'],
   ['Medic Pack', 'u', 'heart', '+30 max HP, regen 2 HP/s', 'maxHp+30 regen+2'],
-  ['Riot Vest', 'u', 'shield', '15% damage reduction, reflect 10%', 'armor+0.15 thorns+0.1'],
+  ['Riot Vest', 'u', 'shield', '15% damage reduction, reflect 3%', 'armor+0.15 thorns+0.03'],
   ['Leech Rounds', 'u', 'drop', 'Heal 10% of damage dealt', 'lifesteal+0.1'],
   ['Satellite', 'u', 'orbit', '+2 orbs', 'orbit+2'],
   ['Firecracker', 'u', 'bomb', 'Explosive bullets, confetti', 'explode+1.2 confetti+1'],
@@ -589,7 +592,7 @@ const RAW = [
   ['Rocket Barrage', 'e', 'rocket', '+3 accelerating explosive bullets, -20% damage', 'pellets+3 accel+2 explode+2 dmg*0.8'],
   ['Demolition Shells', 'e', 'fist', 'Huge bullets, x3 knockback, pierce 3', 'size*3 kb*3 pierce+3 speed*0.7'],
   ['Phantom Sniper', 'e', 'ghost', 'Through walls, x2.5 headshots, +60% damage, -40% fire rate', 'ghost+1 headMult+1 dmg*1.6 rate*0.6'],
-  ['Mirror Shield', 'e', 'shield', '30% damage reduction, reflect 60%', 'armor+0.3 thorns+0.6'],
+  ['Mirror Shield', 'e', 'shield', '30% damage reduction, reflect 18%', 'armor+0.3 thorns+0.18'],
   ['Undying', 'e', 'heart', '+100 max HP, regen 8 HP/s, -15% move speed', 'maxHp+100 regen+8 move*0.85'],
   ['Shrapnel Storm', 'e', 'split', 'Split into 6, burst into 4, explosive', 'split+6 cluster+4 explode+1'],
   ['Skywalker', 'e', 'wing', 'Glide, +4 air jumps, -40% gravity, dash (E)', 'glide+1 jumps+4 grav*0.6 dash+1'],
@@ -646,7 +649,7 @@ const RAW = [
   ['Stretch Routine', 'c', 'spring', '+10% jump height', 'jump*1.1'],
   ['Second Wind Gum', 'c', 'drop', '+20% stamina regen', 'stamRegen*1.2'],
   ['Hockey Gear', 'c', 'shield', '+10 max HP, +10% knockback on your shots', 'maxHp+10 kb*1.1'],
-  ['Sharp Elbows', 'c', 'fist', 'Attackers take 4 thorn damage', 'thorns+4'],
+  ['Sharp Elbows', 'c', 'fist', 'Attackers take 2 thorn damage', 'thornDmg+2'],
   ['Victory Snack', 'c', 'drop', '+5 HP per kill', 'killHeal+5'],
   ['Bigger Pockets', 'c', 'gun', '+5 magazine, -8% reload time', 'mag+5 reload*0.92'],
   ['Sneaker Grip', 'c', 'boot', '+6% move speed, +8% jump', 'move*1.06 jump*1.08'],
@@ -678,7 +681,7 @@ const RAW = [
   ['Trampoline Shoes', 'u', 'spring', '+25% jump height, +1 air jump', 'jump*1.25 jumps+1'],
   ['Dash Pad', 'u', 'boot', 'Unlock a dash', 'dash+1'],
   ['Spare Gun', 'u', 'gun', 'Throw your gun (G), -15% throw cooldown', 'throwN+1 throwCd*0.85'],
-  ['Cactus Hug', 'u', 'fist', 'Attackers take 10 thorn damage', 'thorns+10'],
+  ['Cactus Hug', 'u', 'fist', 'Attackers take 3 thorn damage', 'thornDmg+3'],
   ['Pocket Moon', 'u', 'orbit', '+1 orbiting bullet', 'orbit+1'],
   ['Paper Plane', 'u', 'feather', 'Glide while holding jump, -15% gravity', 'glide+1 grav*0.85'],
   ['Adrenaline Shot', 'u', 'heart', '+2 HP and +20 stamina per hit', 'hpOnHit+2 stamOnHit+20'],
@@ -704,7 +707,7 @@ const RAW = [
   ['Twin Moons', 'r', 'orbit', '+2 orbiting bullets', 'orbit+2'],
   ['Sky Stroller', 'r', 'wing', '+2 air jumps, glide', 'jumps+2 glide+1'],
   ['Belly Flop', 'r', 'boom', 'Slam down from the air (crouch)', 'slam+1'],
-  ['Spiked Shell', 'r', 'shield', 'Attackers take 20 thorn damage, 8% armor', 'thorns+20 armor+0.08'],
+  ['Spiked Shell', 'r', 'shield', 'Attackers take 6 thorn damage, 8% armor', 'thornDmg+6 armor+0.08'],
   ['Payday', 'r', 'clover', '+20% luck: rarer upgrade cards', 'luck+0.2'],
   ['Finishing Style', 'r', 'skull', '+1x headshot damage, +10% crit', 'headMult+1 crit+0.1'],
   ['Rocket Rounds', 'r', 'rocket', 'Bullets speed up, +25% damage', 'accel+1 dmg*1.25'],
@@ -751,7 +754,7 @@ const RAW = [
   ['Superball', 'c', 'bounce', 'Bullets bounce once', 'bounce+1'],
   ['Skipping Rope', 'c', 'spring', '+12% jump height', 'jump*1.12'],
   ['Fizzy Pop', 'c', 'battery', '+25% stamina regen, +5% fire rate', 'stamRegen*1.25 rate*1.05'],
-  ['Prickly Jacket', 'c', 'fist', 'Attackers take 5 thorn damage', 'thorns+5'],
+  ['Prickly Jacket', 'c', 'fist', 'Attackers take 2 thorn damage', 'thornDmg+2'],
   ['Halftime Orange', 'c', 'heart', '+8 HP per kill', 'killHeal+8'],
   ['Fast Fingers', 'c', 'clock', '-20% reload time', 'reload*0.8'],
   ['Marble Rounds', 'c', 'bullet', '+20% bullet size', 'size*1.2'],
@@ -784,7 +787,7 @@ const RAW = [
   ['Astronaut Socks', 'u', 'spring', '+1 air jump, -15% gravity', 'jumps+1 grav*0.85'],
   ['Side Step', 'u', 'boot', 'Unlock a dash, +5% move speed', 'dash+1 move*1.05'],
   ['Boomerang Pistol', 'u', 'gun', 'Throw your gun (G)', 'throwN+1'],
-  ['Porcupine Coat', 'u', 'fist', 'Attackers take 12 thorn damage', 'thorns+12'],
+  ['Porcupine Coat', 'u', 'fist', 'Attackers take 4 thorn damage', 'thornDmg+4'],
   ['Little Satellite', 'u', 'orbit', '+1 orbiting bullet, +5% damage', 'orbit+1 dmg*1.05'],
   ['Hang Glider', 'u', 'feather', 'Glide while holding jump', 'glide+1'],
   ['Second Breath', 'u', 'heart', '+2 HP and +15 stamina per hit', 'hpOnHit+2 stamOnHit+15'],
@@ -811,7 +814,7 @@ const RAW = [
   ['Moon Pair', 'r', 'orbit', '+2 orbiting bullets, +10% damage', 'orbit+2 dmg*1.1'],
   ['Sky Dancer', 'r', 'wing', '+2 air jumps, +20% damage in the air', 'jumps+2 airDmg+0.2'],
   ['Meteor Drop', 'r', 'boom', 'Slam down from the air, +20% jump', 'slam+1 jump*1.2'],
-  ['Hedgehog Armor', 'r', 'shield', 'Attackers take 22 thorn damage, 10% armor', 'thorns+22 armor+0.1'],
+  ['Hedgehog Armor', 'r', 'shield', 'Attackers take 6 thorn damage, 10% armor', 'thornDmg+6 armor+0.1'],
   ['Four-Leaf Rounds', 'r', 'clover', '+22% luck, +5% crit chance', 'luck+0.22 crit+0.05'],
   ['Coup de Grace', 'r', 'skull', '+1.2x headshot damage', 'headMult+1.2'],
   ['Afterburner Rounds', 'r', 'rocket', 'Bullets speed up as they fly, +20% damage', 'accel+1.5 dmg*1.2'],
@@ -862,7 +865,7 @@ const RAW = [
   ['Pogo Socks', 'c', 'spring', '+11% jump height', 'jump*1.11'],
   ['Deep Pockets', 'c', 'gun', '+6 magazine', 'mag+6'],
   ['Oiled Hinges', 'c', 'clock', '-18% reload time', 'reload*0.82'],
-  ['Thistle Vest', 'c', 'fist', 'Attackers take 4 thorn damage', 'thorns+4'],
+  ['Thistle Vest', 'c', 'fist', 'Attackers take 2 thorn damage', 'thornDmg+2'],
   ['Victory Cookie', 'c', 'heart', '+7 HP per kill', 'killHeal+7'],
   ['Feather Tips', 'c', 'feather', '+22% bullet speed', 'speed*1.22'],
   ['Pinpoint Rounds', 'c', 'eye', '+0.18x headshot damage', 'headMult+0.18'],
@@ -923,7 +926,7 @@ const RAW = [
   ['Pogo Legs', 'u', 'spring', '+22% jump, +1 air jump', 'jump*1.22 jumps+1'],
   ['Rocket Skates', 'u', 'rocket', 'Unlock a dash, +8% move speed', 'dash+1 move*1.08'],
   ['Juggling Act', 'u', 'gun', 'Throw your gun (Q), +10% damage', 'throwN+1 dmg*1.1'],
-  ['Briar Patch', 'u', 'fist', 'Attackers take 11 thorn damage', 'thorns+11'],
+  ['Briar Patch', 'u', 'fist', 'Attackers take 4 thorn damage', 'thornDmg+4'],
   ['Moonlet', 'u', 'orbit', '+1 orbiting bullet, +10% bullet speed', 'orbit+1 speed*1.1'],
   ['Parachute Pack', 'u', 'feather', 'Glide while holding jump, +10% air damage', 'glide+1 airDmg+0.1'],
   ['Cheerleader', 'u', 'heart', '+2 HP and +18 stamina per hit', 'hpOnHit+2 stamOnHit+18'],
@@ -948,7 +951,7 @@ const RAW = [
   ['Dandelion Rounds', 'u', 'split', 'Hits drop 2 mini bullets', 'cluster+2'],
   ['Lucky Clover', 'u', 'clover', '+15% luck', 'luck+0.15'],
   ['Featherweight Frame', 'u', 'feather', '-20% gravity, +10% jump', 'grav*0.8 jump*1.1'],
-  ['Spiked Collar', 'u', 'fist', 'Attackers take 8 thorn damage, 5% armor', 'thorns+8 armor+0.05'],
+  ['Spiked Collar', 'u', 'fist', 'Attackers take 3 thorn damage, 5% armor', 'thornDmg+3 armor+0.05'],
   ['Scope Creep', 'u', 'sniper', '+35% range, +20% bullet speed, -15% spread', 'life*1.35 speed*1.2 spread*0.85'],
   ['Double Mag', 'u', 'gun', '+14 magazine', 'mag+14'],
   ['Hornet Rounds', 'u', 'homing', 'Slight homing, +15% fire rate', 'homing+1 rate*1.15'],
@@ -980,7 +983,7 @@ const RAW = [
   ['Binary Star', 'r', 'orbit', '+2 orbiting bullets, regen 2/s', 'orbit+2 regen+2'],
   ['Cloud Hopper', 'r', 'wing', '+3 air jumps', 'jumps+3'],
   ['Anvil Drop', 'r', 'boom', 'Slam down from the air (C), +30 max HP', 'slam+1 maxHp+30'],
-  ['Cactus Armor', 'r', 'fist', 'Attackers take 25 thorn damage', 'thorns+25'],
+  ['Cactus Armor', 'r', 'fist', 'Attackers take 8 thorn damage', 'thornDmg+8'],
   ['Big Payout', 'r', 'clover', '+25% luck: much rarer upgrade cards', 'luck+0.25'],
   ['Trophy Hunter', 'r', 'skull', '+1.1x headshot damage, +10% damage', 'headMult+1.1 dmg*1.1'],
   ['Ion Thrusters', 'r', 'rocket', 'Bullets speed up as they fly, +30% damage', 'accel+1.2 dmg*1.3'],
@@ -1020,7 +1023,7 @@ const RAW = [
   ['Ice Age', 'e', 'ice', 'Bullets slow by 55%, +20% damage', 'freeze+0.55 dmg*1.2'],
   ['Railcannon', 'e', 'sniper', 'x2 damage, x3 bullet speed, pierce 4', 'dmg*2 speed*3 pierce+4 rate*0.75'],
   ['Hydra Gun', 'e', 'bullets', '+3 bullets per shot, homing', 'pellets+3 homing+2'],
-  ['Mirror Armor', 'e', 'shield', 'Attackers take 40 thorn damage, 20% armor', 'thorns+40 armor+0.2'],
+  ['Mirror Armor', 'e', 'shield', 'Attackers take 12 thorn damage, 20% armor', 'thornDmg+12 armor+0.2'],
   ['Berserker Blood', 'e', 'skull', '+70% damage when low on HP, 15% lifesteal', 'berserk+0.7 lifesteal+0.15'],
   ['Storm Front', 'e', 'bolt', 'Chain 3, x1.6 fire rate', 'chain+3 rate*1.6'],
   ['Cannonball Run', 'e', 'moon', 'Huge bullets, x2 knockback, +40% damage', 'size*2.6 kb*2 dmg*1.4'],
@@ -1100,7 +1103,7 @@ const RAW = [
   ['Fast Mags', 'u', 'gun', 'Reload 20% faster, +3 magazine', 'reload*0.8 mag+3'],
   ['Trigger Spring', 'u', 'clock', '+16% fire rate', 'rate*1.16'],
   ['Pointy Bullets', 'u', 'target', '+8% crit, +0.3x crit damage', 'crit+0.08 critMult+0.3'],
-  ['Thorn Vest', 'u', 'shield', 'Attackers take 8 thorn damage', 'thorns+8'],
+  ['Thorn Vest', 'u', 'shield', 'Attackers take 3 thorn damage', 'thornDmg+3'],
   ['Medic Pouch', 'u', 'heart', 'Regen 2/s', 'regen+2'],
   ['Homecoming Rounds', 'u', 'bounce', 'Bullets curve back to you', 'boomerang+1'],
   ['Streamer Cannon', 'u', 'confetti', 'Thrown gun bursts into confetti, throw gun x3', 'confetti+1 throwN+3'],
@@ -1161,7 +1164,7 @@ const RAW = [
   // momentum, adrenaline, cloak, orbital strikes, kill black holes, thunder crits, cold aura, fire trail, big 5th shot, kill reload
   ['Pocket Shield', 'c', 'shield', 'OVERSHIELD 15: absorbs damage, recharges when you are not hit for 2.5s', 'shield+15'],
   ['Sidestep', 'c', 'boot', '5% chance to dodge a hit completely', 'dodge+0.05'],
-  ['Spiky Mirror', 'c', 'shield', 'REFLECT: attackers take 10% of the damage they deal to you', 'reflect+0.1'],
+  ['Spiky Mirror', 'c', 'shield', 'REFLECT: attackers take 5% of the damage they deal to you', 'reflect+0.05'],
   ['Hot Streak', 'c', 'fire', 'MOMENTUM: +3% damage for every kill this life (up to 10 kills)', 'momentum+0.03'],
   ['Pep Pills', 'c', 'heart', 'ADRENALINE: hitting someone makes you 10% faster for 2s', 'adrenaline+0.1'],
   ['Head Stomper', 'c', 'boot', 'STOMP: land on enemies to stomp them for 25 damage and bounce up', 'stomp+25'],
@@ -1174,7 +1177,7 @@ const RAW = [
   ['Chameleon Patch', 'c', 'eye', 'CLOAK: stand still for 2s to turn invisible (shooting shows you)', 'cloak+0.5'],
   ['Packing Foam', 'c', 'shield', 'Overshield 10, +10 max HP', 'shield+10 maxHp+10'],
   ['Quick Feet', 'c', 'boot', '4% dodge, +5% move speed', 'dodge+0.04 move*1.05'],
-  ['Prickly Vest', 'c', 'shield', 'Reflect 8%, 3% armor', 'reflect+0.08 armor+0.03'],
+  ['Prickly Vest', 'c', 'shield', 'Reflect 4%, 3% armor', 'reflect+0.04 armor+0.03'],
   ['Warm Up', 'c', 'fire', 'Momentum +2% per kill, +5% fire rate', 'momentum+0.02 rate*1.05'],
   ['Sugar Rush', 'c', 'heart', 'Adrenaline +8% speed on hit, +10 stamina', 'adrenaline+0.08 stam+10'],
   ['Heavy Heels', 'c', 'boot', 'Stomp 15, +5% jump', 'stomp+15 jump*1.05'],
@@ -1189,7 +1192,7 @@ const RAW = [
   ['Landmine Kit', 'u', 'bomb', 'MINES: every reload drops a landmine at your feet (explodes when enemies come close)', 'mine+1'],
   ['Barrier Belt', 'u', 'shield', 'Overshield 30', 'shield+30'],
   ['Matador', 'u', 'boot', '10% dodge', 'dodge+0.1'],
-  ['Mirror Coat', 'u', 'shield', 'Reflect 20%', 'reflect+0.2'],
+  ['Mirror Coat', 'u', 'shield', 'Reflect 9%', 'reflect+0.09'],
   ['Snowball Effect', 'u', 'fire', 'Momentum +5% damage per kill', 'momentum+0.05'],
   ['Fight or Flight', 'u', 'heart', 'Adrenaline +18% speed on hit', 'adrenaline+0.18'],
   ['Skull Crushers', 'u', 'boot', 'Stomp 40, +10% jump', 'stomp+40 jump*1.1'],
@@ -1206,7 +1209,7 @@ const RAW = [
   ['Orbital Beacon', 'u', 'target', 'ORBITAL STRIKE: every 6s a laser strike hits the nearest enemy (30 damage)', 'strike+30'],
   ['Tractor Rounds', 'u', 'magnet', 'Bullets PULL enemies toward you instead of pushing them', 'kb*-1'],
   ['Trip Wire', 'u', 'bomb', 'Mines: 1 per reload, explosions on hit', 'mine+1 explode+0.3'],
-  ['Kinetic Barrier', 'u', 'shield', 'Overshield 20, reflect 10%', 'shield+20 reflect+0.1'],
+  ['Kinetic Barrier', 'u', 'shield', 'Overshield 20, reflect 5%', 'shield+20 reflect+0.05'],
   ['Slippery', 'u', 'boot', '8% dodge, +8% move speed', 'dodge+0.08 move*1.08'],
   ['Pogo Pounce', 'u', 'spring', 'Stomp 30, air-jump shockwave 10', 'stomp+30 jumpBoom+10'],
   ['Frost Halo', 'u', 'ice', 'Cold aura 12%, bullets slow 10%', 'coldAura+0.12 freeze+0.1'],
@@ -1216,7 +1219,7 @@ const RAW = [
   ['Minefield', 'r', 'bomb', 'Mines: 2 per reload', 'mine+2'],
   ['Aegis Field', 'r', 'shield', 'Overshield 55', 'shield+55'],
   ['Phantom Step', 'r', 'ghost', '16% dodge, +10% move speed', 'dodge+0.16 move*1.1'],
-  ['Hall of Mirrors', 'r', 'shield', 'Reflect 35%', 'reflect+0.35'],
+  ['Hall of Mirrors', 'r', 'shield', 'Reflect 16%', 'reflect+0.16'],
   ['Rolling Thunder', 'r', 'fire', 'Momentum +8% per kill, kill reload', 'momentum+0.08 killReload+1'],
   ['Adrenal Gland', 'r', 'heart', 'Adrenaline +25% speed on hit, regen 2/s', 'adrenaline+0.25 regen+2'],
   ['Crater Makers', 'r', 'boot', 'Stomp 70, ground pound', 'stomp+70 slam+1'],
@@ -1235,7 +1238,7 @@ const RAW = [
   ['Blast Shield', 'r', 'shield', 'Overshield 35, 10% dodge', 'shield+35 dodge+0.1'],
 
   ['Claymore Belt', 'e', 'bomb', 'Mines: 3 per reload, bigger explosions', 'mine+3 explode+0.6'],
-  ['Force Field', 'e', 'shield', 'Overshield 90, reflect 20%', 'shield+90 reflect+0.2'],
+  ['Force Field', 'e', 'shield', 'Overshield 90, reflect 9%', 'shield+90 reflect+0.09'],
   ['Matrix Dodge', 'e', 'ghost', '25% dodge, +1 air jump', 'dodge+0.25 jumps+1'],
   ['Unstoppable Force', 'e', 'fire', 'Momentum +12% per kill, adrenaline +20%', 'momentum+0.12 adrenaline+0.2'],
   ['Titan Stomp', 'e', 'boot', 'Stomp 110, air-jump shockwave 25', 'stomp+110 jumpBoom+25'],
@@ -1250,7 +1253,7 @@ const RAW = [
   ['Nine Lives', 'e', 'heart', 'Extra life x2', 'extraLife+2'],
 
   ['Bomb Squad', 'l', 'bomb', 'Mines: 4 per reload, kill reload, explosions', 'mine+4 killReload+1 explode+0.8'],
-  ['Invincible Aegis', 'l', 'shield', 'Overshield 150, reflect 40%, 15% armor', 'shield+150 reflect+0.4 armor+0.15'],
+  ['Invincible Aegis', 'l', 'shield', 'Overshield 150, reflect 18%, 15% armor', 'shield+150 reflect+0.18 armor+0.15'],
   ['Untouchable', 'l', 'ghost', '35% dodge, +20% move speed, adrenaline +25%', 'dodge+0.35 move*1.2 adrenaline+0.25'],
   ['Juggernaut Momentum', 'l', 'fire', 'Momentum +18% per kill, +100 max HP', 'momentum+0.18 maxHp+100'],
   ['Earthquake Boots', 'l', 'boot', 'Stomp 180, air-jump shockwave 50, ground pound', 'stomp+180 jumpBoom+50 slam+1'],
@@ -1416,13 +1419,15 @@ export function computeStats(ids) {
   s.bounce = Math.min(Math.round(s.bounce), 30);
   s.pierce = Math.round(s.pierce);
   s.knifeCd = Math.max(0.2, s.knifeCd); s.knifeSwap = Math.max(0.3, s.knifeSwap); s.knifeWave = Math.min(Math.round(s.knifeWave), 6);
-  s.dodge = Math.min(s.dodge, 0.6); s.execute = Math.min(s.execute, 0.4); s.reflect = Math.min(s.reflect, 1.5); s.coldAura = Math.min(s.coldAura, 0.7);
+  s.dodge = Math.min(s.dodge, 0.6); s.execute = Math.min(s.execute, 0.4); s.reflect = Math.min(s.reflect, 0.35); s.thorns = Math.min(s.thorns, 0.4); s.thornDmg = Math.min(s.thornDmg, 12); s.coldAura = Math.min(s.coldAura, 0.7);
   s.mine = Math.min(Math.round(s.mine), 6); s.extraLife = Math.min(Math.round(s.extraLife), 5); s.killHole = Math.min(s.killHole, 3); s.kb = Math.max(s.kb, -40);
   s.knifeRange = Math.min(s.knifeRange, 6);
   s.knifeArmor = Math.min(s.knifeArmor, 0.6); s.knifeCrit = Math.min(s.knifeCrit, 0.8); s.knifeLeech = Math.min(s.knifeLeech, 0.8);
   s.waveSize = Math.min(s.waveSize, 3); s.waveSpeed = Math.min(s.waveSpeed, 3);
   s.sgArmor = Math.min(s.sgArmor, 0.6); s.kbRes = Math.min(Math.max(s.kbRes, -1), 0.9); s.calmFast = Math.min(s.calmFast, 4);
   s.echo = Math.min(s.echo, 0.9); s.refund = Math.min(s.refund, 0.9); s.hpDmg = Math.min(s.hpDmg, 0.25); s.lowAmmo = Math.min(s.lowAmmo, 4);
+  s.slide = Math.min(s.slide, 2); s.slideCd = Math.max(s.slideCd, 0.3); s.leap = Math.min(s.leap, 1.9); s.leapCd = Math.max(s.leapCd, 0.35);
+  s.guard = Math.min(s.guard, 3); s.guardCd = Math.max(s.guardCd, 0.35); s.parry = Math.min(s.parry, 1); s.warp = Math.min(Math.round(s.warp), 4);
   return s;
 }
 

@@ -137,6 +137,7 @@ export function buildTutorial(world, mainScene) {
     [24, -7, Y0, 0.45, 'double', '#a855f7'],
     [40, -7, Y0 + 4, 0.45, 'gap', '#ff9f1c'],
     [66, -7, Y0 + 2, 0.45, 'nice', '#4ade80'],
+    [66, 7, Y0 + 2, -0.45, 'moves', '#7fe3ff'],
     [84, -14, Y0 + 2, 0.3, 'ups', '#4ade80'],
     [84, 14, Y0 + 2, -0.3, 'shoot', '#ff4d6d'],
     [104, -16, Y0 + 2, 0.15, 'knife', '#e8f4ff'],

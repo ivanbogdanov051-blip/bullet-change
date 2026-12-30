@@ -29,7 +29,7 @@ void main(){
   gl_FragColor = vec4(vColor, a * vAlpha);
 }`;
 
-class PointCloud {
+export class PointCloud {
   constructor(scene, max, additive) {
     this.max = max; this.n = 0;
     this.pos = new Float32Array(max * 3); this.col = new Float32Array(max * 3);

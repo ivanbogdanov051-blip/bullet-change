@@ -2324,6 +2324,143 @@ Chainsaw|Бензопила|منشار آلي|Motosierra
 Rifle|Винтовка|بندقية|Rifle
 Pump Shotgun|Помповый дробовик|خرطوش بمضخة|Escopeta de corredera
 Hunting Rifle|Охотничья винтовка|بندقية صيد|Rifle de caza
+Blink Bullets|Скачущие пули|رصاص قافز|Balas parpadeantes
+Quantum Pellets|Квантовая дробь|كريات كمومية|Perdigones cuánticos
+Next Stop: You|Следующая остановка — ты|المحطة التالية: أنت|Próxima parada: tú
+Portal Ammo|Портальные патроны|ذخيرة البوابات|Munición portal
+Wormhole Magazine|Магазин-кротовина|مخزن الثقب الدودي|Cargador agujero de gusano
+Everywhere At Once|Везде и сразу|في كل مكان دفعة واحدة|En todas partes a la vez
+Teleport Round|Пуля-телепорт|طلقة الانتقال|Bala de teletransporte
+Express Delivery|Экспресс-доставка|توصيل سريع|Entrega exprés
+Beam Me Over|Телепортируй меня|انقلني إلى هناك|Teletranspórtame
+Soap Shoes|Мыльные ботинки|أحذية صابونية|Zapatos de jabón
+Waxed Floor|Натёртый пол|أرضية مشمّعة|Suelo encerado
+Slide Rule|Правило скольжения|قاعدة الانزلاق|Regla del deslizamiento
+Knee Pads|Наколенники|واقيات الركبة|Rodilleras
+Human Bowling Ball|Человек-шар|كرة بولينغ بشرية|Bola de bolos humana
+Baseball Slide|Бейсбольный подкат|انزلاق بيسبول|Barrida de béisbol
+Curling Champion|Чемпион кёрлинга|بطل الكيرلنغ|Campeón de curling
+Freight Slide|Товарный подкат|انزلاق القطار|Barrida de mercancías
+Frictionless Soul|Душа без трения|روح بلا احتكاك|Alma sin fricción
+Frog Legs|Лягушачьи лапки|أرجل ضفدع|Ancas de rana
+Pogo Spirit|Дух пого-стика|روح عصا القفز|Espíritu saltarín
+Kangaroo Coach|Тренер-кенгуру|مدرب الكنغر|Entrenador canguro
+Moon Practice|Лунная тренировка|تدريب قمري|Práctica lunar
+Rocket Frog|Ракетная лягушка|ضفدع صاروخي|Rana cohete
+Launch Pad|Стартовая площадка|منصة الإطلاق|Plataforma de lanzamiento
+Liftoff Shockwave|Ударный старт|موجة الإقلاع|Onda de despegue
+Hero Landing|Геройское приземление|هبوط الأبطال|Aterrizaje heroico
+One Giant Leap|Один гигантский прыжок|قفزة عملاقة واحدة|Un gran salto
+Sturdy Umbrella|Крепкий зонт|مظلة متينة|Paraguas robusto
+Quick Shield|Быстрый щит|درع سريع|Escudo rápido
+Pot Lid Defense|Оборона крышкой|دفاع غطاء القدر|Defensa con tapadera
+Safety Break|Безопасная пауза|استراحة آمنة|Pausa segura
+Energy Barrier|Энергобарьер|حاجز الطاقة|Barrera de energía
+Tennis Champion|Чемпион по теннису|بطل التنس|Campeón de tenis
+Medic Shield|Щит медика|درع المسعف|Escudo médico
+Guardian Drive|Двигатель стража|محرك الحارس|Motor guardián
+Unbreakable Wall|Нерушимая стена|جدار لا ينكسر|Muro irrompible
+Perfect Timing|Идеальный момент|توقيت مثالي|Momento perfecto
+Ninja School|Школа ниндзя|مدرسة النينجا|Escuela ninja
+Back|За спиной|الظهر|Espalda
+Skins|Скины|الأشكال|Aspectos
+Trails|Следы|الآثار|Estelas
+Effects|Эффекты|المؤثرات|Efectos
+Gun Styles|Вид оружия|أشكال السلاح|Estilos de arma
+Cat Ears|Кошачьи ушки|أذنا قطة|Orejas de gato
+Floating Crown|Парящая корона|تاج عائم|Corona flotante
+Fire Mohawk|Огненный ирокез|عرف ناري|Cresta de fuego
+Tiny UFO|Крошечное НЛО|طبق طائر صغير|Mini ovni
+Traffic Cone|Дорожный конус|قمع مروري|Cono de tráfico
+Cactus Friend|Друг-кактус|صديق الصبار|Amigo cactus
+Rainbow Afro|Радужное афро|شعر أفرو ملوّن|Afro arcoíris
+Rainbow Shirt|Радужная футболка|قميص قوس قزح|Camiseta arcoíris
+Starry Night|Звёздная ночь|ليلة النجوم|Noche estrellada
+Knight Armor|Рыцарские латы|درع الفارس|Armadura de caballero
+Ninja Suit|Костюм ниндзя|بدلة النينجا|Traje ninja
+Pizza Shirt|Футболка-пицца|قميص البيتزا|Camiseta de pizza
+Flame Runners|Огненные кроссовки|أحذية اللهب|Zapatillas de llamas
+Light-Up Sneakers|Мигающие кеды|أحذية مضيئة|Zapatillas con luces
+Cloud Slippers|Тапочки-облака|خفّ الغيوم|Pantuflas de nube
+Spring Shoes|Ботинки на пружинах|أحذية بنوابض|Zapatos con muelles
+Frost Gloves|Морозные перчатки|قفازات الصقيع|Guantes de escarcha
+Cat Paws|Кошачьи лапки|كفوف القطة|Patitas de gato
+Magic Hands|Волшебные руки|أيدٍ سحرية|Manos mágicas
+Pixel Shades|Пиксельные очки|نظارات بكسل|Gafas pixeladas
+Ninja Mask|Маска ниндзя|قناع النينجا|Máscara ninja
+Buddy Drone|Дрон-приятель|طائرة صديقة|Dron amigo
+Pet Slime|Домашний слайм|سلايم أليف|Slime mascota
+Lucky Coin|Счастливая монета|عملة الحظ|Moneda de la suerte
+Bat Buddy|Летучий мышонок|خفاش صديق|Murciélago amigo
+Star Orbit|Звёздная орбита|مدار النجوم|Órbita de estrellas
+Hero Cape|Плащ героя|عباءة البطل|Capa de héroe
+Rainbow Cape|Радужный плащ|عباءة قوس قزح|Capa arcoíris
+Galaxy Cape|Плащ-галактика|عباءة المجرة|Capa galaxia
+Butterfly Wings|Крылья бабочки|أجنحة الفراشة|Alas de mariposa
+Dragon Wings|Крылья дракона|أجنحة التنين|Alas de dragón
+Jetpack|Реактивный ранец|حقيبة نفاثة|Mochila cohete
+Turtle Shell|Панцирь черепахи|صدفة السلحفاة|Caparazón de tortuga
+Electric Guitar|Электрогитара|غيتار كهربائي|Guitarra eléctrica
+Teddy Bear|Плюшевый мишка|دب محشو|Osito de peluche
+Wind-Up Key|Заводной ключик|مفتاح لعبة|Llave de cuerda
+Portal Ring|Кольцо портала|حلقة البوابة|Anillo portal
+Surfboard|Доска для сёрфинга|لوح تزلج مائي|Tabla de surf
+Moon Rocket|Лунная ракета|صاروخ القمر|Cohete lunar
+Rainbow Flow|Радужный поток|تدفق قوس قزح|Flujo arcoíris
+Galaxy Skin|Галактика|المجرة|Galaxia
+Living Lava|Живая лава|حمم حية|Lava viva
+Ocean Waves|Океанские волны|أمواج المحيط|Olas del océano
+Digital Rain|Цифровой дождь|مطر رقمي|Lluvia digital
+Disco Fever|Диско-лихорадка|حمى الديسكو|Fiebre disco
+Thunderstorm|Гроза|عاصفة رعدية|Tormenta eléctrica
+Candy Swirl|Карамельный вихрь|دوامة الحلوى|Remolino de caramelo
+Wobbly Slime|Желейный слайм|سلايم مهتز|Slime gelatinoso
+Friendly Ghost|Дружелюбное привидение|شبح ودود|Fantasma amistoso
+Colour Shifter|Перелив цвета|متغير الألوان|Cambiacolores
+Ice Crystal|Ледяной кристалл|بلورة جليد|Cristal de hielo
+Neon Grid Suit|Неоновая сетка|شبكة نيون|Traje de neón
+Solid Gold|Чистое золото|ذهب خالص|Oro macizo
+Mirror Chrome|Зеркальный хром|كروم لامع|Cromo espejo
+Zebra Stripes|Полоски зебры|خطوط الحمار الوحشي|Rayas de cebra
+Tiger Stripes|Тигровые полоски|خطوط النمر|Rayas de tigre
+Gold Plated|Позолота|مطلي بالذهب|Baño de oro
+Rainbow Wave|Радужная волна|موجة قوس قزح|Onda arcoíris
+Galaxy Blaster|Галактический бластер|بلاستر المجرة|Bláster galáctico
+Lava Flow|Поток лавы|تدفق الحمم|Río de lava
+Neon Pulse|Неоновый пульс|نبض النيون|Pulso de neón
+Living Circuit|Живая микросхема|دائرة حية|Circuito vivo
+Frozen|Лёд|متجمد|Congelada
+Candy Cane|Карамельная трость|عصا الحلوى|Bastón de caramelo
+Toy Blaster|Игрушечный бластер|بلاستر لعبة|Bláster de juguete
+Pink Camo|Розовый камуфляж|تمويه وردي|Camuflaje rosa
+Desert Camo|Пустынный камуфляж|تمويه الصحراء|Camuflaje desértico
+Carbon Fibre|Карбон|ألياف الكربون|Fibra de carbono
+Mirror Finish|Зеркальный блеск|لمعان المرآة|Acabado espejo
+Polka Dots|В горошек|منقّط|Lunares
+Pixel Party|Пиксельная вечеринка|حفلة بكسل|Fiesta de píxeles
+Rainbow Trail|Радужный след|أثر قوس قزح|Estela arcoíris
+Stardust|Звёздная пыль|غبار النجوم|Polvo de estrellas
+Fire Steps|Огненные шаги|خطوات نارية|Pasos de fuego
+Bubble Stream|Поток пузырей|سيل الفقاعات|Chorro de burbujas
+Snowfall Trail|Снежный след|أثر الثلج|Estela de nieve
+Electric Dash|Электрический след|أثر كهربائي|Estela eléctrica
+Confetti Trail|След из конфетти|أثر القصاصات الملونة|Estela de confeti
+Gold Dust|Золотая пыль|غبار الذهب|Polvo de oro
+Toxic Slime Trail|Кислотная слизь|أثر السلايم السام|Rastro de baba tóxica
+Shadow Smoke|Теневой дым|دخان الظل|Humo de sombra
+Double Helix|Двойная спираль|لولب مزدوج|Doble hélice
+Magic Circle|Магический круг|دائرة سحرية|Círculo mágico
+Rainbow Ring|Радужное кольцо|حلقة قوس قزح|Anillo arcoíris
+Storm Cloud|Грозовая тучка|سحابة عاصفة|Nube de tormenta
+Little Planets|Маленькие планеты|كواكب صغيرة|Pequeños planetas
+Orbiting Crystals|Кристаллы на орбите|بلورات دوّارة|Cristales en órbita
+Ember Glow|Тлеющие искры|وهج الجمر|Brasas brillantes
+Personal Snowfall|Личный снегопад|ثلج خاص|Nevada personal
+Magic Sparkles|Волшебные искры|بريق سحري|Destellos mágicos
+Banana Slip|Банановый занос|انزلاق الموز|Resbalón de plátano
+Crowd Shield|Щит против толпы|درع الحشود|Escudo de multitudes
+Back To Sender|Вернуть отправителю|إعادة إلى المرسل|De vuelta al remitente
+Parkour Legend|Легенда паркура|أسطورة الباركور|Leyenda del parkour
 `;
 // English name -> { en, ru, ar, es }
 export const NAMES = new Map(LIST.trim().split('\n').map((l) => { const [en, ru, ar, es] = l.split('|'); return [en, { en, ru, ar, es }]; }));

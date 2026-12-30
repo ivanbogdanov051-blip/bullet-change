@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { applyOutfit, gloveColor, shirtColor } from './cosmetics.js';
+import { applyOutfit, gloveColor, shirtColor, skinMat, gunStyle, trailOf, auraOf, NO_OUTFIT } from './cosmetics.js';
+import { tickStyles } from './styles.js';
 import { makeKnifeModel, animateKnife, GRIPS, KNIVES } from './knives.js';
 import { makeGunModel } from './guns.js';
 import { poseEmote } from './emotes.js';
@@ -186,7 +187,7 @@ function setAltLook(gun, mask) {
 export const gunKey = (g, kind) => (g ? g * 32 + kind : 0);
 function initGuns(o, rifle) {
   o.gun = new THREE.Group(); o.gun.add(rifle.group);
-  o.gunObj = rifle; o.models = { 0: rifle }; o.held = rifle; o.heldKey = 0; o.gunSwap = 0; o.pumpT = 0; o.lookMask = 0;
+  o.gunObj = rifle; o.models = { 0: rifle }; o.held = rifle; o.heldKey = 0; o.gunSwap = 0; o.pumpT = 0; o.lookMask = 0; o.gunMats = null;
 }
 function showGun(o, key) {
   if (key === o.heldKey) return;
@@ -195,7 +196,7 @@ function showGun(o, key) {
   if (!m.group.parent) o.gun.add(m.group);
   m.group.visible = true;
   if (key) setAltLook(m, o.lookMask);
-  o.held = m; o.heldKey = key; o.muzzle = m.muzzle; o.pumpT = 0;
+  o.held = m; restyleGun(o); o.heldKey = key; o.muzzle = m.muzzle; o.pumpT = 0;
 }
 // lowers the old gun, changes the model at the bottom, raises the new one; returns 0 (up) .. 1 (down)
 function gunSwapAnim(o, dt, key, stowed, swap) {
@@ -213,7 +214,27 @@ function gunSwapAnim(o, dt, key, stowed, swap) {
   return smooth(o.gunSwap);
 }
 const PUMP_T = 0.5;
-function setLookOn(o, mask) { o.lookMask = mask; setGunLook(o.gunObj, mask); if (o.heldKey) setAltLook(o.held, mask); }
+function setLookOn(o, mask) { o.lookMask = mask; setGunLook(o.gunObj, mask); if (o.heldKey) setAltLook(o.held, mask); restyleGun(o); }
+// GUN STYLE: other materials on the gun itself (lamps, glass and the parts upgrades bolt on stay as they are)
+function restyleGun(o) {
+  const G3 = o.gunMats, m = o.held;
+  if (m.styled === G3 && m.styledLook === o.lookMask) return;
+  m.styled = G3; m.styledLook = o.lookMask;
+  if (m.meshes) { // the rifle
+    const gold = (o.lookMask >> GUN_GOLD_BIT) & 1;
+    m.meshes.metal.material = G3 ? G3[0] : gold ? xm.gold : gunMetal;
+    m.meshes.poly.material = G3 ? G3[1] : gunPoly;
+    m.meshes.steel.material = G3 ? G3[2] : gold ? xm.goldDark : gunSteel;
+    return;
+  }
+  const parts = [m.group, m.pump].flatMap((g) => g.children.filter((x) => x.isMesh));
+  let i = 0;
+  for (const x of parts) {
+    const own = x.userData.own || (x.userData.own = x.material);
+    x.material = G3 && !own.isMeshBasicMaterial && !own.transparent ? G3[[0, 1, 2, 0][i++ % 4]] : own;
+  }
+}
+function setGunStyleOn(o, code) { o.gunMats = gunStyle(code); restyleGun(o); }
 
 // ------------------------------------------------------------
 //  BODY LOOKS — upgrades also dress up the player (wings, horns, crown...).
@@ -425,7 +446,7 @@ export class ViewModel {
     this.hold = new THREE.Group();          // bob / sway / recoil
     this.root.add(this.hold);
     this.base = new THREE.Vector3(0.2, -0.2, -0.56);
-    this.hold.scale.setScalar(0.5);
+    this.hold.scale.setScalar(0.5); this.sleeves = [];
     // fabric sleeves in the player's colour (toned down), dark tactical gloves
     this.bodyMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).lerp(new THREE.Color('#3a3d42'), 0.6), roughness: 0.92, metalness: 0 });
     this.handMat = new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.8, metalness: 0.05 });
@@ -437,7 +458,7 @@ export class ViewModel {
     const rHand = new THREE.Vector3(0.02, -0.2, 0.05), lHand = new THREE.Vector3(-0.03, -0.17, -0.44);
     const rSh = new THREE.Vector3(0.45, -0.9, 1.1), lSh = new THREE.Vector3(-0.85, -0.95, 0.4);
     for (const [sh, h] of [[rSh, rHand], [lSh, lHand]]) {
-      this.hold.add(limb(sh, h, 0.2, this.bodyMat));
+      const sleeve = limb(sh, h, 0.2, this.bodyMat); this.hold.add(sleeve); this.sleeves.push(sleeve);
       const d = new THREE.Vector3().subVectors(sh, h).normalize();
       const cuff = limb(h.clone().addScaledVector(d, 0.12), h.clone().addScaledVector(d, 0.18), 0.215, this.cuffMat);
       this.hold.add(cuff);
@@ -462,7 +483,7 @@ export class ViewModel {
       const hg = new THREE.Group(); hg.position.copy(hp); this.krig.add(hg);
       const cuff = new THREE.Mesh(G('vcuff', () => new RoundedBoxGeometry(0.215, 0.215, 0.06, 2, 0.05)), this.cuffMat); cuff.position.z = 0.15; hg.add(cuff);
       const hand = new THREE.Mesh(G('vhand', () => new RoundedBoxGeometry(0.17, 0.2, 0.24, 3, 0.07)), this.handMat); hand.scale.set(1, 0.9, 0.8); hg.add(hand);
-      const arm = new THREE.Mesh(G('varmU', () => new RoundedBoxGeometry(0.1, 0.1, 1, 2, 0.03)), this.bodyMat); arm.visible = false; this.root.add(arm);
+      const arm = new THREE.Mesh(G('varmU', () => new RoundedBoxGeometry(0.1, 0.1, 1, 2, 0.03)), this.bodyMat); arm.visible = false; this.root.add(arm); this.sleeves.push(arm);
       this.kHands.push({ hp, sh, hg, arm });
     });
     this.knives = {}; this.kind = -1; this.knifeModel = null; this.drawP = 0;
@@ -471,6 +492,7 @@ export class ViewModel {
     this.phase = 0; this.kick = 0; this.sprintK = 0; this.dip = 0; this.awayK = 0; this.reloadK = 0;
     this.sway = new THREE.Vector2(); this.swayV = new THREE.Vector2();
     this.color = color;
+    this.guard = makeGuard(); this.guard.position.set(0, -0.06, -0.15); this.guard.scale.setScalar(0.8); this.root.add(this.guard); this.guardK = 0;
   }
   setColor(color) {
     if (color === this.color) return;
@@ -491,6 +513,9 @@ export class ViewModel {
     this.handMat.color.set(gc || 0x24262b);
     this.bodyMat.color.set(sc || this.color); if (!sc) this.bodyMat.color.lerp(new THREE.Color('#3a3d42'), 0.6);
     this.shirt = sc;
+    const skin = sc ? null : skinMat(code); // no shirt: the sleeves are your skin
+    for (const m of this.sleeves) m.material = skin || this.bodyMat;
+    setGunStyleOn(this, code);
   }
   fire(strength = 1) { this.kick = Math.min(0.42, this.kick + 0.12 * strength); this.pumpT = PUMP_T; }
   look(dx, dy) { this.swayV.x += dx; this.swayV.y += dy; }
@@ -563,7 +588,38 @@ export class ViewModel {
       }
     }
     this.root.visible = s.visible;
+    poseGuard(this, dt, s.guard);
+    tickStyles(performance.now() * 0.001);
   }
+}
+
+// ---- the block shield: a curved energy pane of hexagons in front of the player
+let guardTex = null;
+function makeGuard() {
+  if (!guardTex) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+    const g = c.getContext('2d'), R = 21;
+    g.fillStyle = 'rgba(70,190,255,.16)'; g.fillRect(0, 0, 512, 256);
+    g.lineWidth = 3;
+    for (let row = -1; row < 9; row++) for (let col = -1; col < 15; col++) {
+      const x = col * R * 1.732 + (row & 1 ? R * 0.866 : 0), y = row * R * 1.5;
+      g.strokeStyle = 'rgba(150,235,255,.75)'; g.beginPath();
+      for (let i = 0; i < 6; i++) g.lineTo(x + Math.sin(i * 1.0472) * R, y + Math.cos(i * 1.0472) * R);
+      g.closePath(); g.stroke();
+    }
+    g.strokeStyle = '#ffffff'; g.lineWidth = 12; g.strokeRect(4, 4, 504, 248);
+    guardTex = new THREE.CanvasTexture(c); guardTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  const m = new THREE.Mesh(G('guard', () => new THREE.SphereGeometry(1.15, 24, 12, Math.PI * 1.5 - 1, 2, 0.95, 1.3)), new THREE.MeshBasicMaterial({ map: guardTex, color: new THREE.Color(0.75, 1.5, 1.9), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, blending: THREE.AdditiveBlending }));
+  m.visible = false; m.renderOrder = 6; return m;
+}
+// opens with a snap, flickers softly, fades when it ends
+function poseGuard(o, dt, on) {
+  o.guardK += ((on ? 1 : 0) - o.guardK) * Math.min(1, dt * (on ? 18 : 10));
+  o.guard.visible = o.guardK > 0.02;
+  if (!o.guard.visible) return;
+  o.guard.material.opacity = o.guardK * (0.62 + 0.1 * Math.sin(performance.now() * 0.02));
+  o.guard.scale.y = o.guard.scale.x * (0.3 + 0.7 * o.guardK);
 }
 
 let haloTex = null;
@@ -622,12 +678,12 @@ export class Avatar {
     this.stripeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(2.4), toneMapped: false });
     const I = this.inner;
     // legs
-    this.legs = [];
+    this.legs = []; this.legMeshes = [];
     this.shoes = [];
     for (const sx of [-0.23, 0.23]) {
       const pivot = new THREE.Group(); pivot.position.set(sx, 0.56, 0);
       const leg = new THREE.Mesh(G('leg', () => new RoundedBoxGeometry(0.3, 0.5, 0.32, 2, 0.06)), this.darkMat);
-      leg.position.y = -0.28; leg.castShadow = true; pivot.add(leg);
+      leg.position.y = -0.28; leg.castShadow = true; pivot.add(leg); this.legMeshes.push(leg);
       const shoe = new THREE.Mesh(G('shoe', () => new RoundedBoxGeometry(0.32, 0.12, 0.42, 2, 0.04)), gunGrip);
       shoe.position.set(0, -0.5, -0.05); shoe.castShadow = true; pivot.add(shoe); this.shoes.push(shoe);
       I.add(pivot); this.legs.push(pivot);
@@ -642,6 +698,7 @@ export class Avatar {
     pack.position.set(0, 0.05, 0.42); pack.castShadow = true; this.torso.add(pack);
     const packGlow = new THREE.Mesh(G('packglow', () => new THREE.BoxGeometry(0.4, 0.08, 0.05)), this.stripeMat);
     packGlow.position.set(0, 0.12, 0.54); this.torso.add(packGlow);
+    this.packMeshes = [pack, packGlow];
     // round head
     this.head = new THREE.Group(); this.head.position.y = 1.76; I.add(this.head);
     const headM = new THREE.Mesh(G('head', () => new THREE.SphereGeometry(0.34, 28, 20)), this.headMat);
@@ -711,7 +768,10 @@ export class Avatar {
     this.orbA = Math.random() * 6;
     this.bodyLook = 0; this.bodyParts = []; this.animParts = [];
     this.partRoots = { torso: this.torso, head: this.head, leg0: this.legs[0], leg1: this.legs[1], upper: this.upper, hand0: this.handGroups[0], hand1: this.handGroups[1] };
-    this.outfit = 0; this.outfitParts = {};
+    this.partRoots.base = I;
+    this.outfit = NO_OUTFIT; this.outfitParts = {}; this.trail = this.aura = null; this.emit = [0, 0];
+    this.guard = makeGuard(); this.guard.position.y = 1; I.add(this.guard); this.guardK = 0; this.slideK = 0;
+    this.skinned = [[body, this.bodyMat], ...this.arms.map((m) => [m, this.bodyMat]), ...this.legMeshes.map((m) => [m, this.darkMat]), [headM, this.headMat], ...this.handMeshes.map((m) => [m, this.headMat])];
   }
   drawLabel() {
     const g = this.labelCanvas.getContext('2d');
@@ -748,7 +808,23 @@ export class Avatar {
   setGlow(color) { this.gunGlow.color.set(color).multiplyScalar(3); }
   setLook(mask) { setLookOn(this, mask); }
   setBodyLook(mask) { setBodyLook(this, mask); }
-  setOutfit(code) { applyOutfit(this, code); }
+  setOutfit(code) {
+    applyOutfit(this, code);
+    const skin = skinMat(this.outfit);
+    for (const [m, own] of this.skinned) m.material = skin || own;
+    setGunStyleOn(this, this.outfit);
+    this.trail = trailOf(this.outfit); this.aura = auraOf(this.outfit);
+  }
+  // particles of the trail (while moving) and the effect; P = { glow, smoke }, near = how many to draw (0..1)
+  emitStyle(P, dt, pos, speed, near) {
+    if (!this.trail && !this.aura) return;
+    const t = performance.now() * 0.001;
+    [this.trail, this.aura].forEach((s, i) => {
+      if (!s || (i === 0 && speed < 2.5)) return;
+      this.emit[i] = Math.min(3, this.emit[i] + dt * s.rate * near);
+      while (this.emit[i] >= 1) { this.emit[i]--; s.e(P, pos, t); }
+    });
+  }
   swipe(dir = 1) { this.swipeT = SWIPE_T; this.swipeDir = dir; }
   setKnifeKind(k) { setKnifeKindOn(this, k); }
   knifeTip(out) { return this.krig.visible && this.root.visible ? this.knifeModel.userData.tip.getWorldPosition(out) : null; }
@@ -808,12 +884,17 @@ export class Avatar {
       this.legs[1].rotation.x += (0.35 - this.legs[1].rotation.x) * Math.min(1, dt * 10);
       this.torso.rotation.x *= 0.9;
     }
+    // sliding: leaning back with the feet first, close to the ground
+    this.slideK += ((s.slide ? 1 : 0) - this.slideK) * Math.min(1, dt * 14);
+    const L = this.slideK;
+    this.inner.rotation.x = L * 0.85; this.inner.position.set(0, -0.12 * L * this.scale, -0.35 * L * this.scale);
+    if (L > 0.01) { this.legs[0].rotation.x += (0.5 - this.legs[0].rotation.x) * L; this.legs[1].rotation.x += (0.15 - this.legs[1].rotation.x) * L; }
     this.head.position.y = this.torso.position.y + 0.78;
     this.head.rotation.set(s.pitch * 0.45, 0, 0); this.head.position.z = 0;
     this.torso.rotation.y = this.torso.rotation.z = 0;
     this.upper.rotation.y = this.upper.rotation.z = 0;
     this.upper.position.y = this.torso.position.y + 0.27;
-    this.upper.rotation.x = s.pitch;
+    this.upper.rotation.x = s.pitch - L * 0.85; // (the gun still points where you aim)
     this.kick = Math.max(0, this.kick - dt * 1.6);
     const K = knifeAnim(this, dt, s);
     this.holster(this.drawP >= 0.5);
@@ -854,6 +935,8 @@ export class Avatar {
       if (this.bubbleT <= 0) this.bubble.visible = false;
     }
     this.shield.visible = !!s.shield;
+    poseGuard(this, dt, s.guard);
+    tickStyles(performance.now() * 0.001);
     if (s.shield) this.shield.material.opacity = 0.12 + Math.sin(performance.now() * 0.012) * 0.06;
     // orbs
     this.orbA += dt * 3;
@@ -884,7 +967,15 @@ export class Avatar {
           u.by ??= o.position.y;
           o.position.y = u.by + Math.sin(t * 2.2) * 0.08; o.rotation.z = Math.sin(t * 1.3) * 0.12;
         } else if (u.anim === 'blink') {
-          o.visible = Math.sin(t * 6) > -0.2;
+          o.visible = Math.sin(t * 6 + (u.ph || 0)) > -0.2;
+        } else if (u.anim === 'turn') {
+          u.r0 ??= o.rotation[u.ax]; o.rotation[u.ax] = u.r0 + ((t * u.sp) % (Math.PI * 2));
+        } else if (u.anim === 'flap') {
+          o.rotation.z = u.sx * (0.15 + Math.sin(t * 16) * 0.6);
+        } else if (u.anim === 'wobble') {
+          o.rotation.z = Math.sin(t * 5) * (0.05 + 0.12 * k); o.rotation.x = Math.sin(t * 4.1) * 0.06;
+        } else if (u.anim === 'jelly') {
+          const q = Math.sin(t * 5) * 0.13; o.scale.set(1 - q * 0.6, 1 + q, 1 - q * 0.6);
         } else if (u.anim === 'cape') {
           const tgt = -(0.12 + k * 0.7 + (s.onGround ? 0 : 0.5)) - Math.sin(t * 7) * 0.05 * (k + 0.3);
           o.rotation.x += (tgt - o.rotation.x) * Math.min(1, dt * 6);

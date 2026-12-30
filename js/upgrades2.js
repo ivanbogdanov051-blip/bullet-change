@@ -1,5 +1,5 @@
 // ============================================================
-//  UPGRADES, pack 10 — 1000 more: shotguns, snipers, knives and new mechanics
+//  UPGRADES, pack 10 — 1042 more: shotguns, snipers, knives and new mechanics
 //  One per line:  Name|rarity|icon|mods
 //  The text on the card is written from the mods (upText() in i18n.js), so it always says what the upgrade really does.
 //  A new name needs its translations in lang/names.js; an extra remark goes to lang/text.js as note.<name>.
@@ -338,9 +338,9 @@ Slippery Fish|c|shield|dodge+0.025 move*1.02
 Tin Bucket|c|shield|armor+0.05 move*0.98
 Toy Shield|c|shield|shield+8
 Soap Bubble|c|shield|shield+6 jump*1.03
-Pinecone|c|saw|thorns+0.08
-Sea Urchin|c|saw|thorns+0.06 maxHp+6
-Hand Mirror|c|shield|reflect+0.05
+Pinecone|c|saw|thorns+0.02
+Sea Urchin|c|saw|thorns+0.02 maxHp+6
+Hand Mirror|c|shield|reflect+0.02
 Velcro Shoes|c|boot|move*1.04 kbRes+0.05
 Roller Skates|c|boot|move*1.06 kbRes+-0.05
 Shoe Polish|c|boot|move*1.05
@@ -502,15 +502,15 @@ Honey Jar|u|heart|regen+1.6 maxHp+8
 Fruit Salad|u|heart|regen+1.2 move*1.04
 Chain Mail Socks|u|shield|armor+0.06 kbRes+0.1
 Wok Shield|u|shield|armor+0.08 move*0.98
-Hoplite Drill|u|shield|armor+0.05 thorns+0.1
+Hoplite Drill|u|shield|armor+0.05 thorns+0.03
 Bubble Bath|u|shield|shield+12 regen+0.8
 Snow Fort|u|shield|shield+10 freeze+0.12
 Side Shuffle|u|boot|dodge+0.06
 Matador Cape|u|boot|dodge+0.05 killSpeed+0.1
 Banana Peel|u|boot|dodge+0.045 jump*1.08
-Barbed Wire|u|saw|thorns+0.18
-Rose Bush|u|saw|thorns+0.14 regen+0.8
-Angry Mirror|u|shield|reflect+0.08 thorns+0.08
+Barbed Wire|u|saw|thorns+0.05
+Rose Bush|u|saw|thorns+0.04 regen+0.8
+Angry Mirror|u|shield|reflect+0.04 thorns+0.02
 Rollerblades|u|boot|move*1.1 sprintMult*1.04
 Windbreaker|u|boot|move*1.08 dodge+0.02
 Hop Scotch|u|spring|jumps+1 jump*1.05
@@ -693,12 +693,12 @@ Tank Treads|r|shield|armor+0.14 move*0.97
 Dragon Scales|r|shield|armor+0.1 burn+5
 Knight's Oath|r|shield|armor+0.09 knife+25
 Static Shield|r|shield|shield+22 chain+1
-Mirror Bubble|r|shield|shield+20 reflect+0.12
+Mirror Bubble|r|shield|shield+20 reflect+0.05
 Shadow Boxing|r|boot|dodge+0.08 rate*1.12
 Wobbly Master|r|boot|dodge+0.1 wave+0.5 dmg*1.12
-Porcupine Parade|r|saw|thorns+0.35
-Iron Maiden|r|saw|thorns+0.28 armor+0.06
-Karma|r|shield|reflect+0.15 opener+0.2
+Porcupine Parade|r|saw|thorns+0.11
+Iron Maiden|r|saw|thorns+0.08 armor+0.06
+Karma|r|shield|reflect+0.07 opener+0.2
 Hermes Sandals|r|boot|move*1.18 jump*1.08
 Cheetah Print|r|boot|sprintMult*1.2 killSpeed+0.12
 Bullet Dodger|r|boot|move*1.12 dodge+0.05
@@ -750,7 +750,7 @@ Shattered Diamond|r|star|critMult+0.5 split+2
 Dentist Appointment|r|target|headMult+0.55
 Crown Remover|r|target|headMult+0.45 opener+0.15
 Mirage|r|ghost|cloak+0.8 dodge+0.04
-Smoke and Mirrors|r|ghost|cloak+0.6 reflect+0.1
+Smoke and Mirrors|r|ghost|cloak+0.6 reflect+0.05
 Transfusion|r|heart|lifesteal+0.12
 Leech Farm|r|heart|lifesteal+0.08 maxHp+20
 Vending Machine|r|heart|hpOnHit+3 mag+5
@@ -818,7 +818,7 @@ Glacial Epoch|e|ice|freeze+0.45 vsSlow+0.4
 Shatterpoint|e|ice|vsSlow+0.8 freeze+0.25
 Yeti|e|ice|freeze+0.35 maxHp+40 coldAura+0.2
 Cage Match|e|fist|nearDmg+0.65
-Mosh Pit|e|fist|nearDmg+0.45 thorns+0.3
+Mosh Pit|e|fist|nearDmg+0.45 thorns+0.09
 Telescope Array|e|target|farDmg+0.7
 Intercontinental|e|target|farDmg+0.5 explode+3
 Assassin's Creedless|e|skull|opener+0.8
@@ -853,8 +853,8 @@ Living Armor|e|shield|armor+0.16 regen+3
 Overshield Engine|e|shield|shield+45 rate*1.15
 Probability Cloud|e|boot|dodge+0.18
 Afterimage|e|boot|dodge+0.14 move*1.12
-Hedgehog Supreme|e|saw|thorns+0.7
-Perfect Reflection|e|shield|reflect+0.4
+Hedgehog Supreme|e|saw|thorns+0.21
+Perfect Reflection|e|shield|reflect+0.18
 Rocket Sprinter|e|boot|sprintMult*1.35 sprintCost*0.6
 Zero G|e|moon|grav*0.5 airDmg+0.3
 Infinite Staircase|e|spring|jumps+5 jump*1.1
@@ -950,7 +950,7 @@ Leviathan Heart|l|heart|maxHp*2.2
 Fountain of Youth|l|heart|regen+14 maxHp+30
 Celestial Barrier|l|shield|shield+110
 Bullet Time|l|boot|dodge+0.3 rate*1.2
-Vengeance Incarnate|l|saw|thorns+1 reflect+0.4
+Vengeance Incarnate|l|saw|thorns+0.3 reflect+0.18
 Mach Five|l|boot|move*1.5 sprintDmg+0.4
 Escape Velocity|l|rocket|jump*1.5 jumps+4 grav*0.6
 Living Statue|l|target|stillDmg+1.6 armor+0.1
@@ -1008,6 +1008,48 @@ Big Crunch|m|bomb|explode+12 hole+0.4 dmg*1.4
 Army of One|m|gun|pellets+8 rate*1.6 dmg*0.85
 Unbroken|m|shield|armor+0.4 shield+120 kbRes+0.5
 Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
+Blink Bullets|r|vortex|warp+1
+Quantum Pellets|u|vortex|warp+1 dmg*0.85
+Next Stop: You|r|vortex|warp+1 speed*1.15
+Portal Ammo|e|vortex|warp+2
+Wormhole Magazine|l|vortex|warp+3 dmg*1.25
+Everywhere At Once|m|vortex|warp+4 rate*1.6
+Teleport Round|r|ghost|tpLast+1
+Express Delivery|e|ghost|tpLast+1 lastShot+0.6
+Beam Me Over|l|ghost|tpLast+1 warp+1 reload*0.75
+Soap Shoes|c|boot|slide*1.12
+Waxed Floor|c|boot|slideCd*0.75
+Slide Rule|c|boot|slide*1.08 move*1.03
+Banana Slip|u|boot|slide*1.25
+Knee Pads|u|shield|slide*1.1 armor+0.05
+Human Bowling Ball|u|fist|slideDmg+30
+Baseball Slide|r|boot|slide*1.25 slideDmg+35
+Curling Champion|r|ice|slide*1.45 slideCd*0.8
+Freight Slide|e|rocket|slideDmg+90 slide*1.2
+Frictionless Soul|l|ice|slide*1.6 slideCd*0.4 move*1.15
+Frog Legs|c|spring|leap*1.1
+Pogo Spirit|c|spring|leapCd*0.85
+Kangaroo Coach|u|spring|leap*1.18
+Moon Practice|u|moon|leap*1.1 grav*0.9
+Rocket Frog|r|rocket|leap*1.25 leapCd*0.75
+Launch Pad|r|boom|leapBoom+35
+Liftoff Shockwave|e|rocket|leapBoom+70 leap*1.2
+Hero Landing|e|fist|leap*1.25 slam+1
+One Giant Leap|l|moon|leap*1.5 leapCd*0.5 leapBoom+60
+Sturdy Umbrella|c|shield|guard+0.2
+Quick Shield|c|shield|guardCd*0.88
+Pot Lid Defense|c|shield|guard+0.15 maxHp+6
+Crowd Shield|u|shield|guard+0.4
+Back To Sender|u|shield|parry+0.25
+Safety Break|u|heart|guardHeal+20
+Energy Barrier|r|shield|guard+0.5 guardCd*0.8
+Tennis Champion|r|shield|parry+0.5
+Medic Shield|r|heart|guardHeal+35 guard+0.3
+Guardian Drive|e|shield|guardCd*0.6 parry+0.4
+Unbreakable Wall|l|shield|guard+1 guardCd*0.5 guardHeal+40
+Perfect Timing|m|clock|guard+0.8 guardCd*0.4 parry+1
+Parkour Legend|e|boot|slide*1.25 leap*1.2 move*1.1
+Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
 `.trim().split('\n');
 
 export const ROWS2 = [...LIST, ...MORE].map((l) => { const [n, r, i, m] = l.split('|'); return [n, r, i, '', m]; });

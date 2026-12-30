@@ -29,14 +29,15 @@ menu.installHint|To install: tap Share, then “Add to Home Screen”|Чтобы
 full.on|FULL SCREEN|НА ВЕСЬ ЭКРАН|ملء الشاشة|PANTALLA COMPLETA
 full.off|EXIT FULL SCREEN|ОБЫЧНЫЙ ЭКРАН|إنهاء ملء الشاشة|SALIR DE PANTALLA COMPLETA
 menu.lobby|One public lobby · no codes · just jump in|Одна общая игра · без кодов · просто заходи|ساحة عامة واحدة · بلا رموز · ادخل والعب|Una sala pública · sin códigos · entra y juega
-menu.touch|Left thumb: move · right thumb: look · lightning button: run · ring button: zoom · knife button: put the gun away and draw the knife (with a knife upgrade), then the fire button swings it · gun button: rifle, shotgun, sniper (with their upgrades)|Левый палец: движение · правый палец: обзор · кнопка с молнией: бег · кнопка с кольцом: прицел · кнопка с ножом: убрать оружие и достать нож (нужно улучшение ножа), удар — кнопкой огня · кнопка с оружием: винтовка, дробовик, снайперка (с их улучшениями)|الإبهام الأيسر: الحركة · الإبهام الأيمن: النظر · زر البرق: الجري · زر الدائرة: التقريب · زر السكين: إخفاء السلاح وإخراج السكين (مع ترقية سكين) ثم زر الإطلاق للضرب · زر السلاح: البندقية والخرطوش والقنص (مع ترقياتها)|Pulgar izquierdo: moverse · pulgar derecho: mirar · botón del rayo: correr · botón del anillo: zoom · botón del cuchillo: guarda el arma y saca el cuchillo (con una mejora de cuchillo), y golpea con el botón de disparo · botón del arma: rifle, escopeta y francotirador (con sus mejoras)
+menu.touch|Left thumb: move · right thumb: look · lightning: run · sliding figure: slide · double arrow: leap · shield: block shots · ring: zoom · knife and gun buttons: change weapons (with upgrades) · star: your upgrade cards|Левый палец: движение · правый: обзор · молния: бег · фигурка: подкат · двойная стрелка: супер-прыжок · щит: блок выстрелов · кольцо: прицел · кнопки ножа и оружия: смена оружия (с улучшениями) · звезда: карточки улучшений|الإبهام الأيسر: الحركة · الأيمن: النظر · البرق: الجري · الشخص المنزلق: انزلاق · السهم المزدوج: وثبة · الدرع: صدّ الطلقات · الحلقة: التصويب · زرا السكين والسلاح: تبديل الأسلحة (مع الترقيات) · النجمة: بطاقات الترقية|Pulgar izquierdo: moverse · derecho: mirar · rayo: correr · figura: deslizarse · flecha doble: gran salto · escudo: bloquear disparos · anillo: apuntar · botones de cuchillo y arma: cambiar de arma (con mejoras) · estrella: tus cartas de mejora
 menu.k.move|[WASD] move|[WASD] движение|[WASD] الحركة|[WASD] moverse
 menu.k.run|[Shift] tap to run / walk (uses stamina)|[Shift] нажми: бег / шаг (тратит выносливость)|[Shift] اضغط للجري / المشي (يستهلك الطاقة)|[Shift] pulsa para correr / andar (gasta energía)
 menu.k.jump|[Space] jump · again in the air to double jump|[Space] прыжок · ещё раз в воздухе — двойной прыжок|[Space] القفز · مرة أخرى في الهواء لقفزة مزدوجة|[Space] saltar · otra vez en el aire para el doble salto
 menu.k.shoot|[LMB] shoot · [RMB] hold (or click) to zoom|[ЛКМ] огонь · [ПКМ] держи (или щёлкни), чтобы прицелиться|[زر الفأرة الأيسر] إطلاق · [الأيمن] اضغط مطولًا (أو انقر) للتقريب|[Clic izq.] disparar · [Clic der.] mantén (o pulsa) para el zoom
 menu.k.reload|[R] reload|[R] перезарядка|[R] تلقيم|[R] recargar
 menu.k.pick|[1]–[5] pick upgrade|[1]–[5] выбрать улучшение|[1]–[5] اختيار ترقية|[1]–[5] elegir mejora
-menu.k.abil|[Q] [E] [C] abilities (unlocked by upgrades)|[Q] [E] [C] способности (открываются улучшениями)|[Q] [E] [C] القدرات (تفتحها الترقيات)|[Q] [E] [C] habilidades (se desbloquean con mejoras)
+menu.k.moves|[C] slide · [V] leap · [G] block shots|[C] подкат · [V] супер-прыжок · [G] блок выстрелов|[C] انزلاق · [V] وثبة · [G] صدّ الطلقات|[C] deslizarse · [V] gran salto · [G] bloquear disparos
+menu.k.abil|[Q] [E] and [C] in the air: abilities (unlocked by upgrades)|[Q] [E], а в воздухе [C]: способности (открываются улучшениями)|[Q] [E] و[C] في الهواء: قدرات (تفتحها الترقيات)|[Q] [E] y [C] en el aire: habilidades (se desbloquean con mejoras)
 menu.k.knife|[F] draw knife / back to gun (knife upgrades), click to swing|[F] достать нож / вернуть оружие (с улучшением ножа), щелчок — удар|[F] إخراج السكين / العودة للسلاح (بترقيات السكين)، انقر للضرب|[F] sacar el cuchillo / volver al arma (mejoras de cuchillo), clic para golpear
 menu.k.weapons|[Mouse wheel] [X] or [1]–[4] rifle · shotgun · sniper · knife|[Колёсико] [X] или [1]–[4] винтовка · дробовик · снайперка · нож|[عجلة الفأرة] [X] أو [1]–[4] بندقية · خرطوش · قنص · سكين|[Rueda] [X] o [1]–[4] rifle · escopeta · francotirador · cuchillo
 menu.k.tab|[Tab] scoreboard|[Tab] таблица счёта|[Tab] لوحة النتائج|[Tab] marcador
@@ -55,6 +56,9 @@ hud.hpShield|{hp} / {max}  +{sh} shield|{hp} / {max}  +{sh} щит|{hp} / {max} 
 hud.throw|Throw gun ×{n}|Бросок ×{n}|رمي السلاح ×{n}|Lanzar ×{n}
 hud.dash|Dash|Рывок|اندفاع|Embestida
 hud.slam|Ground pound|Удар о землю|ضربة الأرض|Pisotón
+hud.slide|Slide|Подкат|انزلاق|Deslizar
+hud.leap|Leap|Супер-прыжок|وثبة|Gran salto
+hud.block|Block|Блок|صدّ|Bloqueo
 hud.gun|Gun|Оружие|السلاح|Arma
 hud.knife|Knife|Нож|سكين|Cuchillo
 hud.glide|Glide (hold)|Планер (держи)|تحليق (اضغط مطولًا)|Planear (mantén)
@@ -70,6 +74,7 @@ hud.paused|PAUSE|ПАУЗА|إيقاف مؤقت|PAUSA
 
 card.choose|CHOOSE AN UPGRADE|ВЫБЕРИ УЛУЧШЕНИЕ|اختر ترقية|ELIGE UNA MEJORA
 card.more|+{n} more|ещё {n}|+{n} أخرى|+{n} más
+card.later|LATER|ПОЗЖЕ|لاحقًا|DESPUÉS
 card.new|NEW: {list}|НОВОЕ: {list}|جديد: {list}|NUEVO: {list}
 wp.shotgun|SHOTGUN|ДРОБОВИК|خرطوش|ESCOPETA
 wp.sniper|SNIPER|СНАЙПЕРКА|قناصة|FRANCOTIRADOR
@@ -108,6 +113,7 @@ kf.fell|fell off the roof|падает с крыши|سقط عن السطح|se c
 
 an.free|+5 FREE UPGRADES|+5 УЛУЧШЕНИЙ В ПОДАРОК|+5 ترقيات مجانية|+5 MEJORAS GRATIS
 an.life|EXTRA LIFE! ({n} left)|ЗАПАСНАЯ ЖИЗНЬ! (осталось {n})|حياة إضافية! (بقي {n})|¡VIDA EXTRA! (quedan {n})
+an.block|BLOCKED!|ЗАБЛОКИРОВАНО!|تم الصدّ!|¡BLOQUEADO!
 an.giant|GIANT SLAYER! +2 PICKS|ПОБЕДА НАД ВЕЛИКАНОМ! +2 ВЫБОРА|قاهر العمالقة! +2 اختيارات|¡MATAGIGANTES! +2 MEJORAS
 an.s2|DOUBLE KILL|ДУБЛЬ!|فوز مزدوج|DOBLETE
 an.s3|TRIPLE KILL|ХЕТ-ТРИК!|فوز ثلاثي|TRIPLETE
@@ -183,6 +189,8 @@ sign.double.t|DOUBLE JUMP|ДВОЙНОЙ ПРЫЖОК|قفزة مزدوجة|DOBL
 sign.double|Press SPACE again while in the air to jump a second time. Get up the wall!|Нажми ПРОБЕЛ ещё раз в воздухе, чтобы прыгнуть второй раз. Заберись на стену!|اضغط المسافة مرة أخرى في الهواء لتقفز ثانية. اصعد الجدار!|Pulsa ESPACIO otra vez en el aire para saltar de nuevo. ¡Sube el muro!
 sign.gap.t|BIG GAP|БОЛЬШАЯ ПРОПАСТЬ|فجوة كبيرة|GRAN HUECO
 sign.gap|Run (SHIFT), jump at the edge, then double jump. If you fall you come back here.|Разбегись (SHIFT), прыгни у края и сделай двойной прыжок. Упадёшь — вернёшься сюда.|اركض (SHIFT) واقفز عند الحافة ثم اقفز مرة ثانية. إذا سقطت تعود إلى هنا.|Corre (SHIFT), salta en el borde y haz doble salto. Si te caes, vuelves aquí.
+sign.moves.t|SLIDE, LEAP, BLOCK|ПОДКАТ, ПРЫЖОК, БЛОК|انزلق وثِب وصُدّ|DESLIZA, SALTA, BLOQUEA
+sign.moves|Hold a direction: C slides fast and low, V leaps high and far. G holds up a shield for a moment: shots from the front do nothing.|Беги и жми C — быстрый низкий подкат, V — прыжок высоко и далеко. G на миг поднимает щит: выстрелы спереди не страшны.|تحرك واضغط C لانزلاق سريع ومنخفض، وV لوثبة عالية وبعيدة. وG يرفع درعًا للحظة: الطلقات من الأمام لا تؤثر.|Muévete y pulsa C para deslizarte rápido, V para saltar alto y lejos. G levanta un escudo un momento: los disparos de frente no hacen nada.
 sign.nice.t|NICE JUMPING!|ОТЛИЧНЫЙ ПРЫЖОК!|قفز رائع!|¡BUEN SALTO!
 sign.nice|Weapons training is across the bridge.|Тренировка с оружием — за мостом.|تدريب الأسلحة على الجانب الآخر من الجسر.|El entrenamiento con armas está al cruzar el puente.
 sign.ups.t|UPGRADES|УЛУЧШЕНИЯ|الترقيات|MEJORAS
@@ -297,6 +305,19 @@ st.throwCd|{a} shorter throw cooldown|бросок готов на {a} быст�
 st.armor.less|take {a} less damage|получаешь на {a} меньше урона|تتلقى ضررًا أقل بنسبة {a}|recibes un {a} menos de daño
 st.armor.more|take {a} more damage|получаешь на {a} больше урона|تتلقى ضررًا أكثر بنسبة {a}|recibes un {a} más de daño
 st.thorns|attackers take {a} of the damage|атакующий получает {a} урона обратно|يتلقى المهاجم {a} من الضرر|quien te ataca recibe el {a} del daño
+st.thornDmg|attackers take {v} damage back|атакующий получает {v} урона в ответ|يتلقى المهاجم {v} من الضرر ردًا عليه|quien te ataca recibe {v} de daño
+st.slide|{p} slide speed (C)|{p} к скорости подката (C)|سرعة الانزلاق (C) {p}|{p} de velocidad al deslizarte (C)
+st.slideCd|slide again {a} sooner|следующий подкат на {a} раньше|انزلاق جديد أسرع بنسبة {a}|vuelves a deslizarte un {a} antes
+st.slideDmg|sliding into enemies deals {v} damage|подкат во врага: {v} урона|الانزلاق نحو الخصوم يسبب {v} ضررًا|deslizarte contra rivales hace {v} de daño
+st.leap|{p} leap power (V)|{p} к силе супер-прыжка (V)|قوة الوثبة (V) {p}|{p} de fuerza del gran salto (V)
+st.leapCd|leap is ready {a} sooner|супер-прыжок готов на {a} раньше|الوثبة جاهزة أسرع بنسبة {a}|gran salto listo un {a} antes
+st.leapBoom|leaping sends out a {v} damage shockwave|супер-прыжок даёт ударную волну: {v} урона|الوثبة تطلق موجة صدمة بضرر {v}|el gran salto lanza una onda de {v} de daño
+st.guard|block (G) lasts {v} s longer|блок (G) держится на {v} с дольше|الصدّ (G) يدوم {v} ث أكثر|el bloqueo (G) dura {v} s más
+st.guardCd|block (G) is ready {a} sooner|блок (G) готов на {a} раньше|الصدّ (G) جاهز أسرع بنسبة {a}|bloqueo (G) listo un {a} antes
+st.parry|blocked shots send {a} of their damage back|блок возвращает {a} урона стрелявшему|الطلقات المصدودة تعيد {a} من ضررها|los disparos bloqueados devuelven el {a} del daño
+st.guardHeal|blocking a shot heals {v} HP|удачный блок лечит на {v}|صدّ طلقة يستعيد {v} من الصحة|bloquear un disparo cura {v} de vida
+st.warp|bullets teleport to enemies ahead or through a wall, {n:# time/# times}|пули телепортируются к врагу впереди или сквозь стену: {n:# раз/# раза/# раз}|ينتقل الرصاص آنيًا إلى الخصم أمامه أو عبر الجدار {n:مرة واحدة/مرتين/# مرات/# مرة/# مرة}|las balas se teletransportan al rival de delante o a través de un muro {n:# vez/# veces}
+st.tpLast|the last bullet of the magazine teleports you to where it lands|последняя пуля магазина переносит тебя туда, куда попала|آخر رصاصة في المخزن تنقلك إلى مكان سقوطها|la última bala del cargador te lleva a donde cae
 st.reflect|reflect {a} of incoming damage|отражает {a} входящего урона|يعكس {a} من الضرر القادم|reflejas el {a} del daño recibido
 st.scale.small|you are {a} smaller|ты меньше на {a}|حجمك أصغر بنسبة {a}|eres un {a} más pequeño
 st.scale.big|you are {a} bigger|ты больше на {a}|حجمك أكبر بنسبة {a}|eres un {a} más grande
