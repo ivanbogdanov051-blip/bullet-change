@@ -22764,6 +22764,9 @@ an.sniper|SNIPED!|\u0422\u041E\u0427\u041D\u041E \u0412 \u0426\u0415\u041B\u042C
 an.head|HEADSHOT KILL|\u0422\u041E\u0427\u041D\u041E \u0412 \u0413\u041E\u041B\u041E\u0412\u0423!|\u0625\u0635\u0627\u0628\u0629 \u0641\u064A \u0627\u0644\u0631\u0623\u0633!|\xA1A LA CABEZA!
 an.elim|ELIMINATED {name}|{name} \u0412\u042B\u0411\u042B\u0412\u0410\u0415\u0422|\u062A\u0645 \u0625\u0642\u0635\u0627\u0621 {name}|{name}, ELIMINADO
 an.rarity|{rarity}!|{rarity}!|{rarity}!|\xA1{rarity}!
+an.dodge|DODGED!|\u0423\u0412\u0415\u0420\u041D\u0423\u041B\u0421\u042F!|\u062A\u0641\u0627\u062F\u064A\u062A\u0647\u0627!|\xA1ESQUIVADO!
+an.stomp|STOMP!|\u041F\u0420\u042B\u0416\u041E\u041A \u041D\u0410 \u0413\u041E\u041B\u041E\u0412\u0423!|\u0642\u0641\u0632\u0629 \u0639\u0644\u0649 \u0627\u0644\u0631\u0623\u0633!|\xA1PISOT\xD3N!
+an.blink|BLINK!|\u0422\u0415\u041B\u0415\u041F\u041E\u0420\u0422!|\u0627\u0646\u062A\u0642\u0627\u0644 \u0622\u0646\u064A!|\xA1TELETRANSPORTE!
 an.tutorial|TUTORIAL|\u041E\u0411\u0423\u0427\u0415\u041D\u0418\u0415|\u0627\u0644\u062A\u062F\u0631\u064A\u0628|TUTORIAL
 an.reset|UPGRADES RESET|\u0423\u041B\u0423\u0427\u0428\u0415\u041D\u0418\u042F \u0421\u0411\u0420\u041E\u0428\u0415\u041D\u042B|\u062A\u0645\u062A \u0625\u0639\u0627\u062F\u0629 \u0636\u0628\u0637 \u0627\u0644\u062A\u0631\u0642\u064A\u0627\u062A|MEJORAS REINICIADAS
 an.count|{n}|{n}|{n}|{n}
@@ -36182,7 +36185,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
       fx.ring(center(e), "#ffffff", 0.3, 1.6, 0.2);
       if (e === me) {
         sfx.click();
-        floatText("DODGE", "#ffffff");
+        floatText("an.dodge", "#ffffff");
       }
       return;
     }
@@ -36604,7 +36607,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
           hitmarker(true);
           dmgNumber(center(t2), st.stomp, true, false);
           sfx.slam();
-          floatText("STOMP!", "#ffd23f");
+          floatText("an.stomp", "#ffd23f");
         }
         break;
       }
@@ -36650,7 +36653,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     fx.ring(g, "#ff3040", 4, 3.8, 0.9);
     fx.light(g, "#ff3040", 8, 0.9, 8);
   }
-  var floatText = (txt, color) => announce(txt, color);
+  var floatText = (key, color) => announce(() => t(key), color);
   var mines = [];
   var mineSeq = 0;
   var mineGeo = new CylinderGeometry(0.32, 0.38, 0.12, 16);
@@ -36992,7 +36995,7 @@ Blade of Infinity|m|knife|knife+260 knifeRange*1.4 combo+0.1
     net.send({ t: "fx", k: "kfx", a: from.toArray().map(r2), b: center(e).toArray().map(r2), c: "#9b5cff" });
     if (e === me) {
       sfx.airJump();
-      floatText("BLINK", "#c9a2ff");
+      floatText("an.blink", "#c9a2ff");
     }
   }
   function crystalShards(e, t2, dmg, K) {

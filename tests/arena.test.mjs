@@ -679,6 +679,9 @@ await group('weapons', async () => {
       return n;
     });
     assert(models === 26, tag + ' models: ' + models);
+    // a dodged hit: no damage and the word on the screen (an error here would stop the frame)
+    const dodge = await page.evaluate(() => { const g = __game, m = g.me; m.spawnProt = 0; m.stats.dodge = 1; const hp = m.hp; g.receiveHit(m, { dmg: 9, from: 'x', kb: [0, 0, 0] }); m.stats.dodge = 0; m.spawnProt = 2; return [m.hp === hp, document.getElementById('announce').textContent]; });
+    assert(dodge[0] && dodge[1] === 'DODGED!', tag + ' dodge: ' + dodge);
     // dying takes the guns away
     await page.evaluate(() => { clearInterval(window.__shield); __game.killEntity(__game.me, null, 'fell'); });
     await page.waitForFunction(() => __game.me.alive, null, { timeout: 60000 });

@@ -44,8 +44,10 @@ for (const l of LANGS) {
 // 2. every key the code and the page ask for exists, and no text is left over
 const src = fs.readdirSync(path.join(ROOT, 'js')).filter((f) => f.endsWith('.js')).map((f) => read('js/' + f)).join('\n') + read('index.html');
 const asked = new Set([...src.matchAll(/data-(?:iu-i18n|i18n-ph)="([a-z][\w-]*\.[\w.-]+)"/gi)].map((m) => m[1]));
-for (const m of src.matchAll(/\b(?:tr|t|th|status|onStatus)\(\s*(?:'(?:connecting|offline|host|client)',\s*)?'([a-z][\w-]*\.[\w.-]+)'/gi)) if (!m[1].endsWith('.')) asked.add(m[1]);
+for (const m of src.matchAll(/\b(?:tr|t|th|floatText|status|onStatus)\(\s*(?:'(?:connecting|offline|host|client)',\s*)?'([a-z][\w-]*\.[\w.-]+)'/gi)) if (!m[1].endsWith('.')) asked.add(m[1]);
 for (const k of asked) if (!keys.includes(k)) bad('the game asks for a text that does not exist: ' + k);
+// announcements are written again when the language changes, so they are functions, never ready-made strings
+for (const m of src.matchAll(/\bannounce\((?!\(\) =>|text, color\))[^\n]{0,40}/g)) bad('announce() needs a function: ' + m[0]);
 if (asked.size < 80) bad('only ' + asked.size + ' keys found in the code: the search is broken');
 const words = new Set([...src.matchAll(/['"`]([a-z][\w-]*\.[\w.-]*)/gi)].map((m) => m[1]));
 const used = (k) => words.has(k) || [...words].some((w) => w.endsWith('.') && k.startsWith(w)) || /^(st|note|sign|bb)\./.test(k);

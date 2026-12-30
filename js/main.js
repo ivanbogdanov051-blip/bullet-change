@@ -1329,7 +1329,7 @@ function receiveHit(e, p) {
   const st = e.stats;
   if (st.dodge && p.dmg > 0 && Math.random() < st.dodge) { // dodged!
     fx.burst(center(e), '#ffffff', 12, 6, 0.2, 0.3); fx.ring(center(e), '#ffffff', 0.3, 1.6, 0.2);
-    if (e === me) { sfx.click(); floatText('DODGE', '#ffffff'); }
+    if (e === me) { sfx.click(); floatText('an.dodge', '#ffffff'); }
     return;
   }
   let dmg = p.dmg * (1 - st.armor) * (e.knifeOut ? 1 - st.knifeArmor : e.gun === SHOTGUN ? 1 - st.sgArmor : 1);
@@ -1644,7 +1644,7 @@ function tickMechanics(e, dt) {
       e.vel.y = 15; e.jumpsUsed = 0; e.stompCd = 0.3;
       shockwave(e, t.pos.clone().add(new V3(0, 1.8 * s, 0)), 0, 0, '#ffd23f');
       fx.debrisBurst(center(t), t.color || '#ffffff', 6, 6, 0.12);
-      if (e === me) { hitmarker(true); dmgNumber(center(t), st.stomp, true, false); sfx.slam(); floatText('STOMP!', '#ffd23f'); }
+      if (e === me) { hitmarker(true); dmgNumber(center(t), st.stomp, true, false); sfx.slam(); floatText('an.stomp', '#ffd23f'); }
       break;
     }
   }
@@ -1680,7 +1680,7 @@ function strikeTele(p) {
   fx.ring(g, '#ff3040', 3.5, 0.5, 0.9); fx.ring(g, '#ff3040', 4, 3.8, 0.9);
   fx.light(g, '#ff3040', 8, 0.9, 8);
 }
-const floatText = (txt, color) => announce(txt, color);
+const floatText = (key, color) => announce(() => tr(key), color);
 // ---- mines: dropped on reload, blow up when an enemy walks near (owner's game decides)
 const mines = [];
 let mineSeq = 0;
@@ -1952,7 +1952,7 @@ function blinkBehind(e, t, flat) {
   fx.streak(from, center(e), '#9b5cff', 0.2, 0.3);
   fx.smokePuff(from, 6, 0.5, 0.8, 0.6, 0.2, 2); fx.burst(from, '#9b5cff', 24, 5, 0.3, 0.5, 0, 2); fx.burst(center(e), '#9b5cff', 24, 5, 0.3, 0.5, 0, 2);
   net.send({ t: 'fx', k: 'kfx', a: from.toArray().map(r2), b: center(e).toArray().map(r2), c: '#9b5cff' });
-  if (e === me) { sfx.airJump(); floatText('BLINK', '#c9a2ff'); }
+  if (e === me) { sfx.airJump(); floatText('an.blink', '#c9a2ff'); }
 }
 function crystalShards(e, t, dmg, K) {
   const c = center(t), dirs = [], n = K.shards, a0 = rand(0, 6.28), spec = { ...SHARD_WAVE };

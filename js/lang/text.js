@@ -122,6 +122,9 @@ an.sniper|SNIPED!|ТОЧНО В ЦЕЛЬ!|قنص موفّق!|¡TIRO CERTERO!
 an.head|HEADSHOT KILL|ТОЧНО В ГОЛОВУ!|إصابة في الرأس!|¡A LA CABEZA!
 an.elim|ELIMINATED {name}|{name} ВЫБЫВАЕТ|تم إقصاء {name}|{name}, ELIMINADO
 an.rarity|{rarity}!|{rarity}!|{rarity}!|¡{rarity}!
+an.dodge|DODGED!|УВЕРНУЛСЯ!|تفاديتها!|¡ESQUIVADO!
+an.stomp|STOMP!|ПРЫЖОК НА ГОЛОВУ!|قفزة على الرأس!|¡PISOTÓN!
+an.blink|BLINK!|ТЕЛЕПОРТ!|انتقال آني!|¡TELETRANSPORTE!
 an.tutorial|TUTORIAL|ОБУЧЕНИЕ|التدريب|TUTORIAL
 an.reset|UPGRADES RESET|УЛУЧШЕНИЯ СБРОШЕНЫ|تمت إعادة ضبط الترقيات|MEJORAS REINICIADAS
 an.count|{n}|{n}|{n}|{n}
