@@ -71,6 +71,7 @@ hud.resume|CLICK TO RESUME|НАЖМИ, ЧТОБЫ ПРОДОЛЖИТЬ|انقر 
 hud.resumeTap|TAP TO RESUME|НАЖМИ, ЧТОБЫ ПРОДОЛЖИТЬ|اضغط للمتابعة|TOCA PARA SEGUIR
 hud.resumeHint|Esc frees the mouse · Tab = scoreboard · Enter = chat · B = emotes|Esc освобождает мышь · Tab — счёт · Enter — чат · B — эмоции|Esc يحرر الفأرة · Tab النتائج · Enter الدردشة · B التعابير|Esc libera el ratón · Tab = marcador · Enter = chat · B = gestos
 hud.paused|PAUSE|ПАУЗА|إيقاف مؤقت|PAUSA
+hud.toMenu|MAIN MENU|ГЛАВНОЕ МЕНЮ|القائمة الرئيسية|MENÚ PRINCIPAL
 
 card.choose|CHOOSE AN UPGRADE|ВЫБЕРИ УЛУЧШЕНИЕ|اختر ترقية|ELIGE UNA MEJORA
 card.more|+{n} more|ещё {n}|+{n} أخرى|+{n} más
@@ -142,6 +143,7 @@ an.pick5|PICK 5 UPGRADES|ВЫБЕРИ 5 УЛУЧШЕНИЙ|اختر 5 ترقيا
 msg.gotGun|New weapon: {gun}! Mouse wheel, X or 1-4 to switch weapons|Новое оружие: {gun}! Смена оружия: колёсико мыши, X или 1–4|سلاح جديد: {gun}! بدّل الأسلحة بعجلة الفأرة أو X أو 1–4|Arma nueva: {gun}. Cambia con la rueda del ratón, X o 1-4
 msg.gotGunTap|New weapon: {gun}! Tap the gun button to switch weapons|Новое оружие: {gun}! Смена оружия: кнопка с оружием|سلاح جديد: {gun}! اضغط زر السلاح للتبديل|Arma nueva: {gun}. Toca el botón del arma para cambiar
 msg.quality|Graphics set to “{q}” to keep the game smooth (change it in the menu)|Графика переключена на «{q}», чтобы игра шла плавно (можно изменить в меню)|تم ضبط الرسوميات على «{q}» لتعمل اللعبة بسلاسة (يمكنك تغييرها من القائمة)|Gráficos en «{q}» para que el juego vaya fluido (cámbialo en el menú)
+msg.chatSafe|To keep you safe, links, e-mails, accounts and phone numbers are hidden in chat|Для твоей безопасности ссылки, почта, аккаунты и телефоны в чате скрываются|حفاظًا على سلامتك، تُخفى الروابط والبريد والحسابات وأرقام الهواتف في الدردشة|Para protegerte, el chat oculta enlaces, correos, cuentas y teléfonos
 msg.duel|DUEL|ДУЭЛЬ|مبارزة|DUELO
 msg.botPicked|{name} picked: {list}|{name} выбирает: {list}|اختيارات {name}: {list}|{name} elige: {list}
 

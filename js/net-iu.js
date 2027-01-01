@@ -224,6 +224,7 @@ export class Net {
     const own = msg.t === 'hit' ? msg.from : msg.t === 'shot' || msg.t === 'fx' ? msg.o : msg.id;
     if (typeof own === 'string') this.claim(own, this.self);
     if (msg.t === 's') { this.states.set(msg.id, pack(msg)); return; }
+    if (msg.t === 'leave') this.states.delete(msg.id); // (a waiting "I am here" after the goodbye would bring a ghost back)
     // a big volley does not fit in one IU message: split its bullets (same bullets, more packets)
     if (msg.t === 'shot' && Array.isArray(msg.b) && msg.b.length > 1 && bytes(msg) > MAX_BYTES - 60) {
       const h = msg.b.length >> 1;

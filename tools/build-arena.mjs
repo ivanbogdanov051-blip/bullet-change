@@ -46,8 +46,10 @@ const swapNet = {
     b.onResolve({ filter: /^\.\/net\.js$/ }, (a) => (path.resolve(a.resolveDir) === r('js') ? { path: r('js', 'net-iu.js') } : undefined));
     b.onResolve({ filter: /^\.\/site-store\.js$/ }, () => ({ path: 'site-store', namespace: 'arena' }));
     b.onLoad({ filter: /^site-store$/, namespace: 'arena' }, () => ({ contents: 'export const siteStore = null; // no IUArena.storage (preview): the profile stays in memory' }));
-    // three.js: web addresses in its comments and warnings (nothing is ever requested from them) stay out of the package
-    b.onLoad({ filter: /three[\\/](build|examples)[\\/].*\.js$/ }, (a) => ({ contents: fs.readFileSync(a.path, 'utf8').replace(/https?:\/\/(?!www\.w3\.org\/1999\/)[^\s'"`)]+/g, '(link)'), loader: 'js' }));
+    // three.js: web addresses in its comments and warnings (nothing is ever requested from them) and the
+    // comment about a "network fetch" in KTX2 textures (a description, there is no such call) stay out of the package
+    b.onLoad({ filter: /three[\\/](build|examples)[\\/].*\.js$/ }, (a) => ({ contents: fs.readFileSync(a.path, 'utf8').replace(/https?:\/\/(?!www\.w3\.org\/1999\/)[^\s'"`)]+/g, '(link)')
+      .replace(/^\s*\*.*\bfetch\b.*$/gm, ' *'), loader: 'js' }));
   },
 };
 const res = await build({
@@ -74,7 +76,7 @@ fs.writeFileSync(path.join(out, 'game.js'),
 // ---------- nothing in the script may reach the network, another page or the browser's own storage
 const code = fs.readFileSync(path.join(out, 'game.js'), 'utf8');
 for (const [re, what] of [[/\b(local|session)Storage\b/, 'browser storage'], [/\bindexedDB\b/, 'indexedDB'], [/\bdocument\.cookie\b/, 'cookies'], [/\.reload\s*\(/, 'reload()'], [/\blocation\s*\.\s*(href|assign|replace|reload|search|hash)\b/, 'page navigation'], [/\bwindow\.open\b/, 'window.open'],
-  [/\bfetch\s*\(/, 'fetch'], [/\bXMLHttpRequest\b/, 'XMLHttpRequest'], [/\bWebSocket\b/, 'WebSocket'], [/\bEventSource\b/, 'EventSource'], [/\bsendBeacon\b/, 'sendBeacon'], [/\bnew\s+(Shared)?Worker\b/, 'workers'], [/\bnew\s+Peer\b/, 'PeerJS'], [/\beval\s*\(|\bnew Function\b/, 'eval'],
+  [/\bfetch\b/, 'fetch'], [/\bXMLHttpRequest\b/, 'XMLHttpRequest'], [/\bWebSocket\b/, 'WebSocket'], [/\bEventSource\b/, 'EventSource'], [/\bsendBeacon\b/, 'sendBeacon'], [/\bnew\s+(Shared)?Worker\b/, 'workers'], [/\bnew\s+Peer\b/, 'PeerJS'], [/\beval\s*\(|\bnew Function\b/, 'eval'],
   [/https?:\/\/(?!www\.w3\.org\/1999\/)/, 'a web address']]) {
   const m = re.exec(code);
   if (m) throw Error('arena/game.js contains ' + what + ': ' + code.slice(Math.max(0, m.index - 60), m.index + 60).replace(/\s+/g, ' '));
@@ -101,9 +103,15 @@ cut(/\s*<script>\s*\/\/ installable app[\s\S]*?<\/script>/, 'service worker scri
 cut(/\s*<button id="installBtn"[^>]*>[^<]*<\/button>/, 'install button');
 cut(/\s*<div id="installHint"[^>]*>[\s\S]*?<\/div>/, 'install hint');
 html = html.replace('<link rel="stylesheet" href="css/style.css">', '<link rel="stylesheet" href="style.css">');
+// the name belongs to the IU profile: shown, not typed
+html = html.replace(/<input id="nameInput"[^>]*>/, '<div id="nameInput"></div>');
 html = html.replace('<button id="playBtn"', '<button id="playBtn" data-iu-start');
 html = html.replace(/\s*<\/body>/, '\n  <script src="game.js"></script>\n</body>');
 if (!html.includes('data-iu-start') || !html.includes('href="style.css"')) throw Error('index.html transform failed');
+// the only field is the chat line: local, short, never part of a form
+const fields = html.match(/<(input|textarea|form|iframe)\b[^>]*>/g) || [];
+if (fields.length !== 1 || !/id="chatInput" type="text".*maxlength="80".*autocomplete="off"/.test(fields[0])) throw Error('unexpected fields in arena/index.html: ' + fields.join(' '));
+if (/<a\b/.test(html)) throw Error('a link in arena/index.html');
 if (/https?:\/\//.test(html)) throw Error('external URL left in arena/index.html: ' + html.match(/https?:\/\/\S+/)[0]);
 fs.writeFileSync(path.join(out, 'index.html'), html);
 

@@ -94,11 +94,13 @@ Upgrades make them faster, longer or stronger (slide into enemies, a shockwave w
 
 **Tutorial:** press **TUTORIAL** on the start screen to play alone on a separate row of rooftops. Glowing signs teach the basics (moving, running, jumping, double jumping, a big running jump, shooting, upgrades, the knife, shotgun and sniper, and abilities). If you fall you come back at the last roof you reached. The weapons range has training dummies that don't move or die and show your average **damage per second** and **knockback per second** over their heads. Stand on the green pad for upgrade cards, or the grey pad to reset your upgrades. The red pad starts a **duel**: you pick 5 upgrades, a bot gets 5 random ones, and you fight 1 on 1 in an arena after a 3-second countdown. Nobody else is in the tutorial and no other bots spawn. Press Esc and click **EXIT TUTORIAL** to go back to the menu; the page is not reloaded, so you can start the tutorial or a match again right away.
 
-**Chat and emotes:** press **Enter** (or **T**) to type a message (up to 80 characters). It shows in a speech bubble above your head and in the chat list at the top left. Bots sometimes talk too. Press **B** for the emote menu: Wave, Salute, Point, Clap, Cheer, Shrug, Facepalm and Laugh play once; the Disco, Robot, Chicken and Twirl dances loop until you move, jump or shoot. While you emote, the camera swings around to show you, and the mouse turns it.
+**Chat and emotes:** press **Enter** (or **T**) to type a message (up to 80 characters). Web links, e-mail addresses, @accounts and phone numbers in it are covered with `***`. It shows in a speech bubble above your head and in the chat list at the top left. Bots sometimes talk too. Press **B** for the emote menu: Wave, Salute, Point, Clap, Cheer, Shrug, Facepalm and Laugh play once; the Disco, Robot, Chicken and Twirl dances loop until you move, jump or shoot. While you emote, the camera swings around to show you, and the mouse turns it.
 
 **The map:** the gaps between buildings vary from a short hop to a running double jump, and roof heights differ by up to about 19 m. Where one roof is much higher than its neighbour there are crate stairs to climb.
 
-**Loading screen and performance:** while the game loads, tracer bullets fly across the screen and explode behind a glowing LOADING sign. Every shader is compiled behind that screen (on first load, and again when you press PLAY or TUTORIAL), so the game no longer stutters the first time an explosion or effect shows up mid-fight. If the game runs slowly it first lowers the resolution a little, and if it is still well under 30 fps it switches Graphics to Medium and then Low by itself and remembers that (you can change it back in the menu).
+**Loading screen and performance:** while the game loads, tracer bullets fly across the screen and explode behind a glowing LOADING sign. Every shader is compiled behind that screen (on first load, and again when you press PLAY or TUTORIAL), so the game no longer stutters the first time an explosion or effect shows up mid-fight. Before a round starts the game measures the graphics card behind the loading screen and picks a resolution (and, on a very slow one, a quality) that runs well. If it still runs slowly later it first lowers the resolution a little, and if it is still well under 30 fps it switches Graphics to Medium and then Low by itself and remembers that (you can change it back in the menu).
+
+**Pause:** press Esc (or the pause button on phones). **MAIN MENU** there leaves the match and goes back to the menu.
 
 **Full screen:** press **FULL SCREEN** in the menu or in the pause; Esc leaves it. The button is not shown where the browser does not allow it (iPhone, or a frame without permission).
 
@@ -150,7 +152,7 @@ It uses [PeerJS](https://peerjs.com) (WebRTC) with the free public PeerJS signal
 - Everyone after that connects to that host automatically. There are no room codes.
 - If the host leaves, the remaining players race to become the new host (host migration).
 - The host fills the lobby with bots up to about 9 fighters (8 bots when you are alone, always at least 2), so there is always someone to shoot.
-- Bots adapt: they start out weak and get more accurate, faster and harder-hitting as the best player racks up kills and upgrades. If someone runs away with lots of upgrades, the bots power up too so they can fight back.
+- Bots adapt: they start out weak and get more accurate, faster and harder-hitting as the best player racks up kills and upgrades. If someone runs away with lots of upgrades, the bots power up too so they can fight back. They aim worse at someone who is in the air.
 - Bots only fight someone they have seen (in front of them, about a 115° view), heard shooting nearby, or who hit them. Sneak up from behind and you can knife them quietly.
 - Bots are careful: they look where they step, brake at the edge of a roof and jump back if they are knocked off. In danger (low health, reloading, a big chunk of health lost) they hide behind the nearest cover and peek out to shoot, they step or slide out of the way of bullets and sometimes block.
 
@@ -190,6 +192,7 @@ Then open http://localhost:8000 (open it in 2 tabs to test multiplayer).
 - `js/knives.js`: the knives: their looks and special attacks
 - `js/guns.js`: the shotguns and snipers: their models, numbers and specials
 - `js/tutorial.js`: the tutorial rooftops, glowing signs, pads and duel arena
+- `js/chat-safe.js`: covers links, e-mails, accounts and phone numbers in chat
 - `js/emotes.js`: the emote list and their poses
 - `js/loader.js`: the loading screen (bullets, explosions and the LOADING sign)
 - `js/i18n.js`: the translation functions, and the upgrade descriptions written from their effects in each language
@@ -228,7 +231,8 @@ node tools/record-demo.mjs --verify   # the trailer demo: two runs must give the
 
 Rules the code keeps for Arena:
 - Saves go only to `IUArena.storage` (`progress.v1`, and `lang.v1` for a chosen language), multiplayer only through IU rooms. The build stops if browser storage, a page reload, navigation or a network request gets into `arena/game.js`.
-- Player names come from the IU profile (`IUArena.playerName`, `room.players[].playerName`) and are only shown, never saved.
+- Player names come from the IU profile (`IUArena.playerName`, `room.players[].playerName`) and are only shown, never saved. The Arena page has no name field.
+- The only text field in `arena/index.html` is the chat line (`maxlength="80"`, `autocomplete="off"`, no form). The build stops if another field, a form, an iframe or a link appears, or the word `fetch` anywhere in `arena/game.js` (`fetchAttributeLocations` is three.js reading shader attributes from the graphics card).
 - Before writing, the profile is read again and only what changed is put on top, so an old tab does not bring old values back.
 - The game never reloads or leaves its page. `exitTutorial()` in `js/main.js` ends the training round in place; delayed actions of a round go through `later()` so that leaving cancels them.
 - `<html data-iu-playing>` is `true` while a round is played and `false` in the menu, after Esc and while the page is hidden.

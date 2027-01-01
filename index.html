@@ -101,7 +101,7 @@
       <div class="tb" id="tScore"><svg viewBox="0 0 100 100"><path d="M20 28h60M20 50h60M20 72h60" stroke="#fff" stroke-width="9" stroke-linecap="round"/></svg></div>
     </div>
     <div id="chatLog"></div>
-    <input id="chatInput" class="hidden" maxlength="80" data-i18n-ph="hud.chatPh" placeholder="Say something… (Enter sends, Esc cancels)" autocomplete="off" spellcheck="false">
+    <input id="chatInput" type="text" class="hidden" maxlength="80" data-i18n-ph="hud.chatPh" placeholder="Say something… (Enter sends, Esc cancels)" autocomplete="off" spellcheck="false">
     <div id="emoteMenu" class="hidden"></div>
     <button id="tutExit" class="hidden" data-iu-i18n="hud.exit">EXIT TUTORIAL</button>
     <div id="clickToPlay" class="hidden">
@@ -109,8 +109,11 @@
       <div class="keysHint" data-iu-i18n="hud.resume">CLICK TO RESUME</div>
       <div class="touchHint" data-iu-i18n="hud.resumeTap">TAP TO RESUME</div>
       <small class="keysHint" data-iu-i18n="hud.resumeHint">Esc frees the mouse · Tab = scoreboard · Enter = chat · B = emotes</small>
-      <label class="langRow"><span data-iu-i18n="lang.label">Language</span><select class="langSel"></select></label>
-      <button id="pauseFull" class="fullBtn hidden" data-iu-i18n="full.on">FULL SCREEN</button>
+      <div class="pauseBtns">
+        <button id="pauseMenu" data-iu-i18n="hud.toMenu">MAIN MENU</button>
+        <button id="pauseFull" class="fullBtn hidden" data-iu-i18n="full.on">FULL SCREEN</button>
+        <label class="langRow"><span data-iu-i18n="lang.label">Language</span><select class="langSel"></select></label>
+      </div>
     </div>
   </div>
 
@@ -124,14 +127,14 @@
       <div class="panel">
         <label class="langRow"><span data-iu-i18n="lang.label">Language</span><select class="langSel"></select></label>
         <label data-iu-i18n="menu.name">Name</label>
-        <input id="nameInput" maxlength="16" autocomplete="off" spellcheck="false">
+        <input id="nameInput" type="text" maxlength="16" autocomplete="off" spellcheck="false">
         <label data-iu-i18n="menu.color">Color</label>
         <div id="swatches"></div>
         <div class="row">
           <div><label data-iu-i18n="menu.graphics">Graphics</label>
             <select id="quality"><option value="high" data-iu-i18n="menu.high">High (best look)</option><option value="medium" data-iu-i18n="menu.medium">Medium</option><option value="low" data-iu-i18n="menu.low">Low (phones / old PCs)</option></select>
           </div>
-          <div><label data-iu-i18n="menu.sens">Mouse sensitivity</label><input id="sens" type="range" min="0.2" max="3" step="0.05"></div>
+          <div><label id="sensLabel" data-iu-i18n="menu.sens">Mouse sensitivity</label><div id="sens" class="slider" role="slider" tabindex="0" aria-labelledby="sensLabel" aria-valuemin="0.2" aria-valuemax="3"><i></i></div></div>
         </div>
         <button id="playBtn" data-iu-i18n="menu.play">PLAY</button>
         <button id="tutBtn" data-iu-i18n="menu.tutorial">TUTORIAL</button>

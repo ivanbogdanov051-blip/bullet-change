@@ -12,7 +12,7 @@ const Y0 = 140;
 
 // glowing sign: title + wrapped text on a dark panel with a neon frame
 function drawSign(c, title, text, color) {
-  const W = c.width, H = c.height, g = c.getContext('2d');
+  const W = c.width, H = c.height, g = c.getContext('2d', { willReadFrequently: true });
   setDir(g, title);
   g.shadowBlur = 0;
   const grd = g.createLinearGradient(0, 0, 0, H);
@@ -49,7 +49,7 @@ const canvasTexture = (w, h) => {
   return x;
 };
 function drawPad(c, color, label) {
-  const S = c.width, g = c.getContext('2d');
+  const S = c.width, g = c.getContext('2d', { willReadFrequently: true });
   g.clearRect(0, 0, S, S); setDir(g, label);
   g.strokeStyle = color; g.shadowColor = color; g.shadowBlur = 30; g.lineWidth = 26;
   g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 40, 0, Math.PI * 2); g.stroke();

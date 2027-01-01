@@ -254,7 +254,7 @@ const GLYPHS = {
 export function iconCanvas(icon, rarity, size = 128) {
   const c = document.createElement('canvas');
   c.width = c.height = size;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true });
   const col = RARITY[rarity]?.color || '#ccc';
   const s = size / 100;
   g.scale(s, s);

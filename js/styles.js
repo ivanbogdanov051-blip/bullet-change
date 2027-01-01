@@ -12,7 +12,7 @@ function paint(key, draw, size = 128) {
   const c = document.createElement('canvas'); c.width = c.height = size;
   let s = 11 + key.length * 97 + key.charCodeAt(0) * 13;
   const r = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
-  draw(c.getContext('2d'), r, size);
+  draw(c.getContext('2d', { willReadFrequently: true }), r, size);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 2;
   return (tex[key] = t);
 }

@@ -598,7 +598,7 @@ let guardTex = null;
 function makeGuard() {
   if (!guardTex) {
     const c = document.createElement('canvas'); c.width = 512; c.height = 256;
-    const g = c.getContext('2d'), R = 21;
+    const g = c.getContext('2d', { willReadFrequently: true }), R = 21;
     g.fillStyle = 'rgba(70,190,255,.16)'; g.fillRect(0, 0, 512, 256);
     g.lineWidth = 3;
     for (let row = -1; row < 9; row++) for (let col = -1; col < 15; col++) {
@@ -626,7 +626,7 @@ let haloTex = null;
 function haloTexture() {
   if (haloTex) return haloTex;
   const c = document.createElement('canvas'); c.width = c.height = 128;
-  const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  const g = c.getContext('2d', { willReadFrequently: true }), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
   gr.addColorStop(0, 'rgba(255,255,255,0.55)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.22)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
   haloTex = new THREE.CanvasTexture(c); haloTex.colorSpace = THREE.SRGBColorSpace;
@@ -635,7 +635,7 @@ function haloTexture() {
 
 // speech bubble texture for chat messages
 function drawBubble(cv, text) {
-  const g = cv.getContext('2d');
+  const g = cv.getContext('2d', { willReadFrequently: true });
   g.clearRect(0, 0, cv.width, cv.height);
   g.font = '600 34px Rubik, Arial, sans-serif'; setDir(g, String(text));
   const words = String(text).split(' '), lines = [];
@@ -773,8 +773,10 @@ export class Avatar {
     this.guard = makeGuard(); this.guard.position.y = 1; I.add(this.guard); this.guardK = 0; this.slideK = 0;
     this.skinned = [[body, this.bodyMat], ...this.arms.map((m) => [m, this.bodyMat]), ...this.legMeshes.map((m) => [m, this.darkMat]), [headM, this.headMat], ...this.handMeshes.map((m) => [m, this.headMat])];
   }
+  // (canvases that become textures are kept in main memory, willReadFrequently: from a canvas on the graphics card the
+  // browser has to bring the picture back first, and the game stood still for up to 0.3 s at every hit)
   drawLabel() {
-    const g = this.labelCanvas.getContext('2d');
+    const g = this.labelCanvas.getContext('2d', { willReadFrequently: true });
     g.clearRect(0, 0, 256, 72);
     g.textAlign = 'center';
     g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,.75)';
@@ -786,6 +788,10 @@ export class Avatar {
     g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(38, 44, 180, 14);
     g.fillStyle = f > 0.5 ? '#4ade80' : f > 0.25 ? '#fbbf24' : '#ef4444';
     g.fillRect(40, 46, 176 * f, 10);
+    // its smaller copies for players far away are made here too: made by the graphics card they held the game up at hits
+    const small = this.labelSmall ||= [128, 64, 32, 16].map((w) => Object.assign(document.createElement('canvas'), { width: w, height: 72 * w / 256 | 0 }));
+    small.forEach((c, i) => { const s = c.getContext('2d', { willReadFrequently: true }); s.clearRect(0, 0, c.width, c.height); s.drawImage(i ? small[i - 1] : this.labelCanvas, 0, 0, c.width, c.height); });
+    this.labelTex.mipmaps = [this.labelCanvas, ...small];
     this.labelTex.needsUpdate = true;
   }
   setInfo(name, hp, maxHp, tag = '') {

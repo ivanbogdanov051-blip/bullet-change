@@ -29,6 +29,33 @@ void main(){
   gl_FragColor = vec4(vColor, a * vAlpha);
 }`;
 
+// What changes every frame goes to the graphics card through several sets of buffers in turn: writing into a set that it
+// is still drawing from made some drivers stop the game for up to 0.25 s, every time.
+const TURNS = 4;
+class Turns {
+  // arrays: { name: [Float32Array, numbers per corner] } that change · fixed: attributes that stay the same · index
+  constructor(arrays, fixed = {}, index = null) {
+    this.sets = Array.from({ length: TURNS }, () => {
+      const g = new THREE.BufferGeometry();
+      for (const k in arrays) g.setAttribute(k, new THREE.BufferAttribute(arrays[k][0], arrays[k][1]).setUsage(THREE.DynamicDrawUsage));
+      for (const k in fixed) g.setAttribute(k, fixed[k]);
+      if (index) g.setIndex(index);
+      g.setDrawRange(0, 0);
+      return g;
+    });
+    this.names = Object.keys(arrays); this.i = 0;
+  }
+  get now() { return this.sets[this.i]; }
+  // the first n corners have changed: the next set takes them
+  send(n) {
+    this.i = (this.i + 1) % TURNS;
+    const g = this.now;
+    for (const k of this.names) { const a = g.attributes[k]; a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(1, n) * a.itemSize); a.needsUpdate = true; }
+    return g;
+  }
+  dispose() { for (const g of this.sets) g.dispose(); }
+}
+
 export class PointCloud {
   constructor(scene, max, additive) {
     this.max = max; this.n = 0;
@@ -37,18 +64,12 @@ export class PointCloud {
     this.vel = new Float32Array(max * 3); this.life = new Float32Array(max); this.maxLife = new Float32Array(max);
     this.s0 = new Float32Array(max); this.s1 = new Float32Array(max); this.grav = new Float32Array(max);
     this.drag = new Float32Array(max); this.a0 = new Float32Array(max);
-    const g = new THREE.BufferGeometry();
-    this.aPos = new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage);
-    this.aCol = new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage);
-    this.aSz = new THREE.BufferAttribute(this.sz, 1).setUsage(THREE.DynamicDrawUsage);
-    this.aAl = new THREE.BufferAttribute(this.al, 1).setUsage(THREE.DynamicDrawUsage);
-    this.attrs = [this.aPos, this.aCol, this.aSz, this.aAl];
-    g.setAttribute('position', this.aPos); g.setAttribute('color', this.aCol); g.setAttribute('size', this.aSz); g.setAttribute('alpha', this.aAl);
+    this.turns = new Turns({ position: [this.pos, 3], color: [this.col, 3], size: [this.sz, 1], alpha: [this.al, 1] });
     this.mat = new THREE.ShaderMaterial({
       uniforms: { uScale: { value: 500 } }, vertexShader: VERT, fragmentShader: additive ? FRAG_ADD : FRAG_SMOKE,
       transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
-    this.points = new THREE.Points(g, this.mat);
+    this.points = new THREE.Points(this.turns.now, this.mat);
     this.points.frustumCulled = false;
     this.points.renderOrder = additive ? 5 : 4;
     scene.add(this.points);
@@ -82,12 +103,40 @@ export class PointCloud {
       this.sz[i] = this.s0[i] + (this.s1[i] - this.s0[i]) * t;
       this.al[i] = this.a0[i] * (1 - t * t);
     }
-    this.points.geometry.setDrawRange(0, this.n);
-    // upload only the live part of the buffers
-    for (const a of this.attrs) {
-      if (a.clearUpdateRanges) { a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(1, this.n) * a.itemSize); }
-      a.needsUpdate = true;
+    this.points.visible = this.n > 0;
+    if (this.n) { this.points.geometry = this.turns.send(this.n); this.points.geometry.setDrawRange(0, this.n); } // (only the live part)
+  }
+}
+
+// Many copies of one small shape (debris, bullet holes, shell casings) in a single mesh: their corners are worked out here
+// and sent like the particles. (As an InstancedMesh, whose places change all the time, some drivers stopped the game for
+// up to seconds to wait for the graphics card.)
+export class Many extends THREE.Mesh {
+  constructor(shape, mat, max) {
+    const V = shape.attributes.position.count, idx = [], arr = () => new Float32Array(max * V * 3), P = arr(), N = arr(), C = mat.vertexColors ? arr() : null, fixed = {};
+    for (let k = 0; k < max; k++) for (const v of shape.index.array) idx.push(k * V + v);
+    if (mat.map) { const uv = new Float32Array(max * V * 2); for (let k = 0; k < max; k++) uv.set(shape.attributes.uv.array, k * V * 2); fixed.uv = new THREE.BufferAttribute(uv, 2); }
+    const turns = new Turns({ position: [P, 3], normal: [N, 3], ...(C ? { color: [C, 3] } : {}) }, fixed, new THREE.BufferAttribute(new Uint16Array(idx), 1));
+    super(turns.now, mat);
+    Object.assign(this, { turns, V, P, N, C, per: shape.index.count, P0: shape.attributes.position.array, N0: shape.attributes.normal.array, n: 0 });
+    this.frustumCulled = false; this.visible = false;
+  }
+  get count() { return this.n; }
+  set count(n) { this.n = n; this.visible = n > 0; this.geometry.setDrawRange(0, n * this.per); }
+  // copy k at matrix M (moved, turned, and scaled the same in all directions)
+  put(k, M, c) {
+    const V = this.V * 3, P = this.P, N = this.N, C = c && this.C, S = this.P0, T = this.N0, e = M.elements, s = 1 / (Math.hypot(e[0], e[1], e[2]) || 1);
+    for (let v = 0, o = k * V; v < V; v += 3, o += 3) {
+      const x = S[v], y = S[v + 1], z = S[v + 2], a = T[v] * s, b = T[v + 1] * s, d = T[v + 2] * s;
+      for (let q = 0; q < 3; q++) { P[o + q] = e[q] * x + e[4 + q] * y + e[8 + q] * z + e[12 + q]; N[o + q] = e[q] * a + e[4 + q] * b + e[8 + q] * d; }
+      if (C) { C[o] = c.r; C[o + 1] = c.g; C[o + 2] = c.b; }
     }
+  }
+  // once every frame, also when nothing changed: a buffer that stays the same for a while is moved to memory where the
+  // next write waits for the graphics card (up to 0.9 s on Windows). All of it is only a few KB.
+  send() {
+    if (!this.n) return;
+    this.geometry = this.turns.send(this.n * this.V); this.geometry.setDrawRange(0, this.n * this.per);
   }
 }
 
@@ -148,11 +197,8 @@ export class FX {
     this.time = 0;
     // debris cubes
     this.debrisMax = 600;
-    this.debris = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.2 }), this.debrisMax);
-    this.debris.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.debris.count = 0; this.debris.castShadow = true; this.debris.frustumCulled = false;
-    this.debris.setColorAt(0, _c.set(1, 1, 1));
-    scene.add(this.debris);
+    this.debris = new Many(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.2, vertexColors: true }), this.debrisMax);
+    this.debris.castShadow = true; scene.add(this.debris);
     this.dl = [];
     this.nLights = 4;
     // light pool
@@ -347,6 +393,16 @@ export class FX {
     _c.set(color);
     this.glow.spawn(pos.x, pos.y, pos.z, rnd(-0.3, 0.3), rnd(-0.3, 0.3), rnd(-0.3, 0.3), _c.r, _c.g, _c.b, size, rnd(0.12, 0.25), 0, 0, 0);
   }
+  // one of each kind of mesh made on the spot (lightning, slashes, blade trails, streaks, black holes), to build their shaders early
+  samples() {
+    const line = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 1, 0)]);
+    const basic = (o) => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, ...o });
+    return [
+      new THREE.Line(line, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, toneMapped: false })),
+      new THREE.Mesh(crescentGeo(2.4), arcMat('#ffffff')), new THREE.Mesh(crescentGeo(2.4), basic({ vertexColors: true, side: THREE.DoubleSide })),
+      new THREE.Mesh(this.holeGeo, basic()), new THREE.Mesh(this.holeGeo, new THREE.MeshBasicMaterial({ color: 0x000000 })),
+    ];
+  }
   zap(points, color) {
     const pts = [];
     for (let i = 0; i < points.length - 1; i++) {
@@ -411,15 +467,12 @@ export class FX {
   trailPoint(id, base, tip, color, scene = this.scene) {
     let T = this.trails.get(id);
     if (!T) {
-      const MAX = TRAIL_MAX, g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage));
-      g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(MAX * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage));
-      const idx = [];
+      const MAX = TRAIL_MAX, idx = [];
       for (let i = 0; i < MAX - 1; i++) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
-      g.setIndex(idx); g.setDrawRange(0, 0);
-      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+      const turns = new Turns({ position: [new Float32Array(MAX * 2 * 3), 3], color: [new Float32Array(MAX * 2 * 3), 3] }, {}, new THREE.BufferAttribute(new Uint16Array(idx), 1));
+      const m = new THREE.Mesh(turns.now, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
       m.frustumCulled = false; m.renderOrder = 7;
-      T = { m, pts: [], col: new THREE.Color(), idle: 0 };
+      T = { m, turns, pts: [], col: new THREE.Color(), idle: 0 };
       this.trails.set(id, T);
     }
     if (T.m.parent !== scene) scene.add(T.m);
@@ -435,7 +488,7 @@ export class FX {
       T.idle += dt;
       for (const p of T.pts) p.age += dt;
       while (T.pts.length && T.pts[0].age > LIFE) T.pts.shift();
-      if (T.idle > 10) { T.m.parent && T.m.parent.remove(T.m); T.m.geometry.dispose(); T.m.material.dispose(); this.trails.delete(id); continue; }
+      if (T.idle > 10) { T.m.parent && T.m.parent.remove(T.m); T.turns.dispose(); T.m.material.dispose(); this.trails.delete(id); continue; }
       const P = T.pts, n = P.length;
       if (n < 2) { T.m.visible = false; continue; }
       T.m.visible = true;
@@ -462,7 +515,7 @@ export class FX {
         col.set([0, 0, 0, T.col.r * 1.5 + 0.7, T.col.g * 1.5 + 0.7, T.col.b * 1.5 + 0.7], v * 6);
         v++;
       }
-      T.m.geometry.attributes.position.needsUpdate = true; T.m.geometry.attributes.color.needsUpdate = true;
+      T.m.geometry = T.turns.send(v * 2);
       T.m.geometry.setDrawRange(0, Math.max(0, (v - 1) * 6));
     }
   }
@@ -581,12 +634,9 @@ export class FX {
       d.r.x += d.w.x * dt; d.r.y += d.w.y * dt; d.r.z += d.w.z * dt;
       const sc = d.s * Math.min(1, d.t * 2);
       M.compose(d.p, Q.setFromEuler(d.r), S.set(sc, sc, sc));
-      this.debris.setMatrixAt(n, M);
-      this.debris.setColorAt(n, d.c);
+      this.debris.put(n, M, d.c);
       n++;
     }
-    this.debris.count = n;
-    this.debris.instanceMatrix.needsUpdate = true;
-    if (this.debris.instanceColor) this.debris.instanceColor.needsUpdate = true;
+    this.debris.count = n; this.debris.send();
   }
 }

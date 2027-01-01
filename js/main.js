@@ -8,7 +8,6 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { Lensflare, LensflareElement } from 'three/addons/objects/Lensflare.js';
 import { paintTextures, World } from './world.js';
@@ -19,11 +18,12 @@ import { Net } from './net.js';
 import { Sfx } from './audio.js';
 import { Avatar, ViewModel, makeGun, gunKey } from './avatar.js';
 import { CATS, decodeOutfit, encodeOutfit, randomOutfit, cleanOutfit, NO_OUTFIT } from './cosmetics.js';
-import { KNIVES, knifeKind, waveSpec, SHARD_WAVE } from './knives.js';
-import { RIFLE, SHOTGUN, SNIPER, gunInfo, gunKind, gunStats, makeGunModel } from './guns.js';
-import { arcQuat } from './fx.js';
+import { KNIVES, makeKnifeModel, knifeKind, waveSpec, SHARD_WAVE } from './knives.js';
+import { RIFLE, SHOTGUN, SNIPER, SHOTGUNS, SNIPERS, gunInfo, gunKind, gunStats, makeGunModel } from './guns.js';
+import { arcQuat, Many } from './fx.js';
 import { EMOTES, EMOTE_KEYS, EMOTE_LABELS } from './emotes.js';
 import { buildTutorial } from './tutorial.js';
+import { safeChat } from './chat-safe.js';
 import { loadProfile, saveProfile } from './store.js';
 import { DICT } from './lang/text.js';
 import { Lang, onLang, t as tr, th, tn, upText, upper, num, joinList, applyDom, loadFonts, fitFont, setDir, esc } from './i18n.js';
@@ -141,24 +141,52 @@ vm.scene.environment = scene.environment;
 const vmPass = new RenderPass(vm.scene, camera);
 vmPass.clear = false; vmPass.clearDepth = true;
 composer.addPass(vmPass);
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.35, 0.4, 0.95);
+// the glow. The three.js pass paints it over the picture itself; here the last pass adds it (tBloom), which saves
+// painting and smoothing the whole screen once more
+class Glow extends UnrealBloomPass {
+  render(rd, writeBuffer, readBuffer) {
+    const auto = rd.autoClear, Q = this.fsQuad;
+    rd.getClearColor(this._oldClearColor); const alpha = rd.getClearAlpha();
+    rd.autoClear = false; rd.setClearColor(this.clearColor, 0);
+    const draw = (mat, target) => { Q.material = mat; rd.setRenderTarget(target); rd.clear(); Q.render(rd); };
+    this.highPassUniforms.tDiffuse.value = readBuffer.texture; this.highPassUniforms.luminosityThreshold.value = this.threshold;
+    draw(this.materialHighPassFilter, this.renderTargetBright);
+    let from = this.renderTargetBright;
+    for (let i = 0; i < this.nMips; i++) {
+      const B = this.separableBlurMaterials[i], U = B.uniforms;
+      U.colorTexture.value = from.texture; U.direction.value = UnrealBloomPass.BlurDirectionX; draw(B, this.renderTargetsHorizontal[i]);
+      U.colorTexture.value = this.renderTargetsHorizontal[i].texture; U.direction.value = UnrealBloomPass.BlurDirectionY; draw(B, this.renderTargetsVertical[i]);
+      from = this.renderTargetsVertical[i];
+    }
+    const C = this.compositeMaterial.uniforms;
+    C.bloomStrength.value = this.strength; C.bloomRadius.value = this.radius; C.bloomTintColors.value = this.bloomTintColors;
+    draw(this.compositeMaterial, this.renderTargetsHorizontal[0]);
+    rd.setClearColor(this._oldClearColor, alpha); rd.autoClear = auto;
+  }
+}
+const bloom = new Glow(new THREE.Vector2(innerWidth, innerHeight), 0.35, 0.4, 0.95);
 composer.addPass(bloom);
-const finalPass = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uCA: { value: 0.0015 }, uVig: { value: 0.22 }, uDamage: { value: 0 }, uSpeed: { value: 0 }, uLow: { value: 0 } },
-  vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-  fragmentShader: `
-  uniform sampler2D tDiffuse; uniform float uTime,uCA,uVig,uDamage,uSpeed,uLow; varying vec2 vUv;
+// the last look of the picture and the change to screen colours (three's OutputPass) in one go
+const finalPass = new ShaderPass(new THREE.RawShaderMaterial({
+  uniforms: { tDiffuse: { value: null }, tBloom: { value: bloom.renderTargetsHorizontal[0].texture }, uBloom: { value: 1 }, toneMappingExposure: { value: 1 }, uTime: { value: 0 }, uCA: { value: 0.0015 }, uVig: { value: 0.22 }, uDamage: { value: 0 }, uSpeed: { value: 0 }, uLow: { value: 0 } },
+  vertexShader: `precision highp float; uniform mat4 modelViewMatrix, projectionMatrix; attribute vec3 position; attribute vec2 uv;
+  varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+  fragmentShader: `precision highp float;
+  #include <tonemapping_pars_fragment>
+  #include <colorspace_pars_fragment>
+  uniform sampler2D tDiffuse, tBloom; uniform float uTime,uCA,uVig,uDamage,uSpeed,uLow,uBloom; varying vec2 vUv;
+  vec3 pic(vec2 p){ vec3 c = texture2D(tDiffuse, p).rgb; if(uBloom > 0.5) c += texture2D(tBloom, p).rgb; return c; }
   float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
   void main(){
     vec2 c = vUv-0.5; float r = length(c);
     float ca = uCA + uSpeed*0.006;
     vec3 col;
-    col.r = texture2D(tDiffuse, vUv - c*ca).r;
-    col.g = texture2D(tDiffuse, vUv).g;
-    col.b = texture2D(tDiffuse, vUv + c*ca).b;
+    col.r = pic(vUv - c*ca).r;
+    col.g = pic(vUv).g;
+    col.b = pic(vUv + c*ca).b;
     if(uSpeed > 0.01){
       vec3 acc = col;
-      for(int i=1;i<6;i++) acc += texture2D(tDiffuse, vUv - c*float(i)*0.013*uSpeed).rgb;
+      for(int i=1;i<6;i++) acc += pic(vUv - c*float(i)*0.013*uSpeed);
       col = mix(col, acc/6.0, smoothstep(0.12,0.55,r)*uSpeed);
       float ang = atan(c.y,c.x)/6.2831*64.0;
       float h = hash(vec2(floor(ang), floor(uTime*16.0)));
@@ -173,17 +201,16 @@ const finalPass = new ShaderPass({
     float edge = smoothstep(0.22,0.8,r);
     col = mix(col, col*vec3(1.3,0.25,0.25)+vec3(0.12,0.0,0.0), clamp(uDamage+pulse*0.6,0.0,1.0)*edge);
     col += (hash(vUv*vec2(1920.0,1080.0)+fract(uTime))-0.5)*0.006;
-    gl_FragColor = vec4(col,1.0);
+    gl_FragColor = sRGBTransferOETF(vec4(ACESFilmicToneMapping(col),1.0));
   }`,
-});
+}));
 composer.addPass(finalPass);
-composer.addPass(new OutputPass());
 const fxaa = new ShaderPass(FXAAShader);
 composer.addPass(fxaa);
 
 function flareTex(size, stops) {
   const c = document.createElement('canvas'); c.width = c.height = size;
-  const g = c.getContext('2d'), gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  const g = c.getContext('2d', { willReadFrequently: true }), gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
   stops.forEach(([o, col]) => gr.addColorStop(o, col));
   g.fillStyle = gr; g.fillRect(0, 0, size, size);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
@@ -208,7 +235,11 @@ const world = new World(scene, matchMedia('(hover: none) and (pointer: coarse)')
 const fx = new FX(scene, world, 'high');
 const sfx = new Sfx();
 const net = new Net(onMessage, onNetStatus);
-net.canHost = () => inGame && !document.hidden; // the host runs the bots, so it must be someone actually playing
+net.canHost = () => inGame && !tut && !document.hidden; // the host runs the bots, so it must be someone actually playing
+// The room stays open while the player is back in the menu or in the tutorial, but only a match speaks in it,
+// and what happens there is not shown again until the next PLAY.
+let leftMatch = false;
+function say(msg) { if (inGame && !tut) net.send(msg); }
 
 // ---------------------------------------------------------------- entities
 const COLORS = ['#ff4d6d', '#ff9f1c', '#ffe600', '#4ade80', '#22d3ee', '#3b82f6', '#a855f7', '#f472b6', '#ffffff', '#94a3b8'];
@@ -238,8 +269,8 @@ const loadedProfile = DEMO ? {} : loadProfile(); // a recording neither reads no
 const saved = typeof loadedProfile.then === 'function' ? {} : loadedProfile;
 // In IU Arena the name is the nickname of the player's IU profile: no random name, no renaming, not saved by the game.
 // On the website the player types a name as before. An unknown name is shown as "Player" in the reader's language.
-const IU_NAME = !DEMO && !!globalThis.IUArena;
-const iuName = () => (typeof globalThis.IUArena.playerName === 'string' ? globalThis.IUArena.playerName.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 32) : '');
+const IU_NAME = !DEMO && (ARENA_BUILD || !!globalThis.IUArena);
+const iuName = () => (typeof globalThis.IUArena?.playerName === 'string' ? globalThis.IUArena.playerName.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 32) : '');
 const shownName = (n) => n || tr('player.anon');
 const ownName = (p) => (IU_NAME ? iuName() : p.name || 'Player' + ((Math.random() * 900 + 100) | 0));
 const me = makeEntity('p' + Math.random().toString(36).slice(2, 10), ownName(saved), saved.color || COLORS[(Math.random() * 8) | 0]);
@@ -345,7 +376,7 @@ addEventListener('mousemove', (e) => {
 canvas.addEventListener('click', () => { if (inGame && !locked) canvas.requestPointerLock()?.catch?.(() => {}); });
 // the pause screen: resume with a click anywhere except on the language choice
 $('clickToPlay').addEventListener('click', (e) => {
-  if (!inGame || e.target.closest('.langRow, .fullBtn')) return;
+  if (!inGame || e.target.closest('.langRow, button')) return;
   if (touchMode) { mouseFreed = false; $('clickToPlay').classList.add('hidden'); markPlaying(); } else canvas.requestPointerLock()?.catch?.(() => {});
 });
 function openPause() {
@@ -470,7 +501,7 @@ function drawLanguage() {
     s.value = Lang.choice;
   });
   // menu
-  if (!me.name) $('nameInput').value = shownName('');
+  if (!me.name) showName();
   const n = num(UPGRADES.length);
   $('galleryTitle').innerHTML = esc(tr('menu.gallery', { n: UPGRADES.length })).replace(n, `<b>${n}</b>`);
   for (const [d, u] of galleryCards) d.innerHTML = `<img src="${iconURL(u.icon, u.rarity, 96)}"><b>${esc(tn(u.name))}</b><i>${tr('rar.' + u.rarity)}</i>`;
@@ -504,9 +535,30 @@ function labelCanvas() {
 document.addEventListener('change', (e) => { if (e.target.classList.contains('langSel')) Lang.set(e.target.value); });
 
 // ---------------------------------------------------------------- menu
+// the name in the menu: a field on the website, just the IU nickname in the Arena build
+function showName() {
+  const el = $('nameInput');
+  if (el.tagName === 'INPUT') { el.value = shownName(me.name); el.readOnly = IU_NAME; } else el.textContent = shownName(me.name);
+}
+const SENS = [0.2, 3, 0.05]; // from, to, step
+function setSens(v) {
+  sens = clamp(Math.round(v / SENS[2]) * SENS[2], SENS[0], SENS[1]);
+  const el = $('sens');
+  el.setAttribute('aria-valuenow', sens.toFixed(2)); el.style.setProperty('--k', (sens - SENS[0]) / (SENS[1] - SENS[0]));
+}
+function setupSens() {
+  const el = $('sens'), rtl = () => document.documentElement.dir === 'rtl';
+  const at = (e) => { const r = el.getBoundingClientRect(), k = clamp((e.clientX - r.left - 9) / (r.width - 18), 0, 1); setSens(SENS[0] + (rtl() ? 1 - k : k) * (SENS[1] - SENS[0])); };
+  el.addEventListener('pointerdown', (e) => { el.setPointerCapture(e.pointerId); at(e); });
+  el.addEventListener('pointermove', (e) => { if (el.hasPointerCapture(e.pointerId)) at(e); });
+  el.addEventListener('keydown', (e) => {
+    const side = rtl() ? -1 : 1, d = { ArrowRight: side, ArrowLeft: -side, ArrowUp: 1, ArrowDown: -1, PageUp: 10, PageDown: -10, Home: -99, End: 99 }[e.key];
+    if (d) { e.preventDefault(); setSens(sens + d * SENS[2]); }
+  });
+  setSens(sens);
+}
 function buildMenu() {
-  $('nameInput').value = shownName(me.name);
-  $('nameInput').readOnly = IU_NAME;
+  showName();
   const sw = $('swatches');
   COLORS.forEach((c) => {
     const d = document.createElement('div');
@@ -516,7 +568,7 @@ function buildMenu() {
     sw.appendChild(d);
   });
   $('quality').value = quality;
-  $('sens').value = sens;
+  setupSens();
   const gal = $('gallery');
   const pool = [...UPGRADES].sort(() => Math.random() - 0.5).slice(0, 14).sort((a, b) => RARITY[b.rarity].idx - RARITY[a.rarity].idx);
   for (const u of pool) {
@@ -529,7 +581,7 @@ function buildMenu() {
   $('playBtn').onclick = () => withProfile(() => startGame(false));
   $('tutBtn').onclick = () => withProfile(() => startGame(true));
   $('custBtn').onclick = openWardrobe;
-  $('tutExit').onclick = exitTutorial;
+  $('tutExit').onclick = $('pauseMenu').onclick = exitToMenu;
   $('nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') withProfile(() => startGame(false)); });
   setupChat();
   drawPreview();
@@ -610,53 +662,111 @@ function drawPreview() { $('playBtn').style.setProperty('--pc', me.color); }
 
 // resolution = base for the quality level x an automatic scale that drops when the game runs slow
 let basePR = 1, resScale = 1;
+const tuned = new Map(), tuneKey = () => [quality, innerWidth, innerHeight].join();
 function setPR() {
   const pr = basePR * resScale;
   if (Math.abs(renderer.getPixelRatio() - pr) < 0.01) return;
-  renderer.setPixelRatio(pr); composer.setPixelRatio(pr); onResize();
+  renderer.setPixelRatio(pr); fitPictures();
+}
+// what the shaders depend on
+function lightsFor(q) {
+  sun.castShadow = q !== 'low';
+  renderer.shadowMap.type = q === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+  fx.setLightCount(q === 'high' ? 3 : q === 'medium' ? 1 : 0);
 }
 function applyQuality() {
   const dpr = DEMO ? 1 : devicePixelRatio || 1;
   basePR = quality === 'high' ? Math.min(dpr, touchMode ? 1.5 : 2) : quality === 'medium' ? Math.min(dpr, 1.25) : Math.min(dpr, 1);
-  resScale = 1;
-  renderer.setPixelRatio(basePR); composer.setPixelRatio(basePR); onResize();
+  resScale = tuned.get(tuneKey()) || 1; // (what was measured for this quality and window before)
+  setPR(); fitPictures();
   const ns = quality === 'low' ? 0 : MSAA;
   for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== ns) { t.samples = ns; t.dispose(); }
   fxaa.enabled = ns === 0; // FXAA only when MSAA is off
-  sun.castShadow = quality !== 'low';
-  renderer.shadowMap.type = quality === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+  lightsFor(quality);
   const ms = quality === 'high' ? 2048 : 1024;
   if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
-  bloom.enabled = quality !== 'low';
+  bloom.enabled = quality !== 'low'; finalPass.uniforms.uBloom.value = bloom.enabled ? 1 : 0;
   flare.visible = quality === 'high';
   fx.q = quality === 'low' ? 0.45 : quality === 'medium' ? 0.75 : 1;
-  fx.setLightCount(quality === 'high' ? 3 : quality === 'medium' ? 1 : 0);
 }
-let frameMs = 16.7, resT = 0, goodChecks = 0, slowChecks = 0;
+// Every change of the resolution makes new pictures on the graphics card and throws the old ones away, and some drivers
+// answer that with a freeze of up to a few seconds a little later. So the right one is measured behind the loading screen
+// (tune); during a round it only goes down, in as few steps as possible, and up again when the next round starts.
+let frameMs = 16.7, resT = 0, slowChecks = 0, slowRes = 0;
+const RES = [1, 0.9, 0.8, 0.7];
+// the best step that should bring a frame of ms down to want (most of the work is per pixel)
+const resFor = (ms, want) => RES.find((s) => s <= resScale * Math.sqrt(want / ms) + 0.02) || 0.7;
+let lowering = false, qualityPicked = false; // picked: the player chose the quality in the menu since the page was opened
+$('quality').addEventListener('change', () => { qualityPicked = true; });
+// one step down; the shaders for it are built first, a little at a time, so the game does not stop for them
+async function lowerQuality(far = false) {
+  if (lowering) return;
+  lowering = true;
+  const q = quality === 'high' && !far ? 'medium' : 'low'; // far: Medium would be too slow as well (it is about half the work of High)
+  warmFor = q;
+  try { await warmShaders(q); } catch (e) {}
+  lowering = false;
+  quality = q;
+  $('quality').value = quality;
+  saveProfile({ quality });
+  applyQuality();
+  frameMs = 16.7;
+  if (!Loader.active) tellQuality(); // (behind the loading screen tune() says it once, at the end)
+}
+function tellQuality() {
+  const q = quality;
+  if (inGame) later(() => addChatLine('', '#9ca3af', () => tr('msg.quality', { q: tr('menu.' + q) })), 0);
+}
 function adaptResolution(rawMs, dt) {
-  if (DEMO || Loader.active || document.hidden) { resT = 0; return; } // loading hitches are not "this PC is slow"
+  if (DEMO || lowering || Loader.active || document.hidden) { resT = 0; return; } // loading hitches are not "this PC is slow"
   frameMs += (Math.min(rawMs, 100) - frameMs) * 0.05;
   resT += dt;
   if (resT < 1.2) return;
   resT = 0;
-  if (frameMs > 21 && resScale > 0.71) { resScale = Math.max(0.7, resScale - 0.05); goodChecks = 0; slowChecks = 0; setPR(); return; }
+  if (frameMs > 22 && resScale > 0.71) { // for a few seconds, not just one busy moment
+    if (++slowRes < 3) return;
+    slowRes = slowChecks = 0;
+    resScale = Math.min(RES[RES.indexOf(resScale) + 1] || 0.7, resFor(frameMs, 16)); setPR();
+    tuned.set(tuneKey(), resScale); frameMs = 16.7; return;
+  }
+  slowRes = 0;
   // still slow at the lowest resolution: step the quality down (High -> Medium -> Low) and remember it
   // (only when well under 30 fps, so a screen or battery saver that caps the game at 30 fps does not count)
   if (frameMs > 36 && resScale < 0.71 && quality !== 'low') {
-    if (++slowChecks >= 3) {
-      slowChecks = 0;
-      quality = quality === 'high' ? 'medium' : 'low';
-      $('quality').value = quality;
-      saveProfile({ quality });
-      applyQuality();
-      frameMs = 16.7; goodChecks = 0;
-      addChatLine('', '#9ca3af', () => tr('msg.quality', { q: tr('menu.' + quality) }));
-    }
+    if (++slowChecks >= 3) { slowChecks = 0; lowerQuality(); }
     return;
   }
   slowChecks = 0;
-  if (frameMs < 17.8) { if (++goodChecks >= 4 && resScale < 1) { resScale = Math.min(1, resScale + 0.05); goodChecks = 0; setPR(); } }
-  else goodChecks = 0;
+}
+// Behind the loading screen: draw the view a few times, measure, and start the round with a resolution (and, on a very
+// slow graphics card, a quality) that runs well, instead of finding out during the first fight.
+async function tune() {
+  if (DEMO) return;
+  const t0 = performance.now();
+  const gl = renderer.getContext(), px = new Uint8Array(4), q0 = quality;
+  for (let round = 0; round < 3; round++) {
+    let ms = 1e9;
+    for (let i = 0; i < 7; i++) {
+      const t = performance.now();
+      composer.render(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); // (waits until it is really drawn)
+      if (i > 1) ms = Math.min(ms, performance.now() - t);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    // too slow even at the lowest resolution (about half the work)?
+    const most = qualityPicked ? 36 : 25;
+    if (ms * 0.55 > most && quality !== 'low') { await lowerQuality(ms * 0.55 * 0.5 > most); continue; }
+    // up again only when there is plenty of room, so that it does not go back and forth from round to round
+    const s = ms > 15 ? resFor(ms, 14) : ms < 8 ? resFor(ms, 12) : resScale;
+    if (s !== resScale) { resScale = s; setPR(); }
+    tuned.set(tuneKey(), resScale);
+    break;
+  }
+  if (quality !== q0) tellQuality();
+  // after a change of quality the driver tidies up: let it do that while the loading screen is still there
+  if (quality !== q0) for (let i = 0, calm = 0, t = performance.now(); i < 400 && calm < 40; i++) {
+    await new Promise((r) => requestAnimationFrame(r));
+    const n = performance.now(); calm = n - t < 45 ? calm + 1 : 0; if (n - t0 > 6000) break; t = n;
+  }
 }
 
 // what is saved: in IU Arena without the name (it belongs to the IU profile)
@@ -669,7 +779,6 @@ function startGame(tutorial = false) {
   closeWardrobe();
   me.name = IU_NAME ? iuName() : ($('nameInput').value.trim() || me.name).slice(0, 16);
   quality = $('quality').value;
-  sens = parseFloat($('sens').value) || 1;
   if (profileHere) saveProfile(myProfile());
   me.avatar.setColor(me.color); me.avatar.setInfo(shownName(me.name), me.hp, me.stats.maxHp); vm.setColor(me.color);
   me.bulletColor = brighten(me.color);
@@ -678,7 +787,7 @@ function startGame(tutorial = false) {
   $('hud').classList.remove('hidden');
   inGame = true; mouseFreed = false; markPlaying();
   if (tutorial) startTutorial();
-  else if (!netStarted) { netStarted = true; net.start(); }
+  else { leftMatch = false; if (!netStarted) { netStarted = true; net.start(); } }
   spawnEntity(me);
   if (touchMode) {
     $('touch').classList.remove('hidden');
@@ -686,60 +795,134 @@ function startGame(tutorial = false) {
   } else canvas.requestPointerLock()?.catch?.(() => {});
   renderOwned();
   Loader.set(0.5, tr('load.shaders'));
-  warmUp().then(() => Loader.hide(1100));
+  warmUp().then(tune).catch(() => {}).then(() => Loader.hide(1100));
 }
 
 // Compile every shader in the scene now, behind the loading screen, instead of the first time something
 // appears in the middle of a fight. Hidden things (explosion flashes, rings, effects waiting in a pool) count too.
-let warming = null;
+let warming = null, warmFor = ''; // warmFor: the quality whose shaders are wanted
 // Arena build: the 3D view is first drawn once its shaders are built, so a slow GPU never freezes the menu
 let shown3D = !ARENA_BUILD;
 function warmUp() {
-  if (warming) return warming;
+  if (warming) { const same = warmFor === quality; warmFor = quality; return same ? warming : warming.then(warmUp); } // (another quality was chosen meanwhile: that one is dropped)
+  warmFor = quality;
   warming = (async () => {
     try {
       await paintTextures();
       camera.updateMatrixWorld();
-      if (ARENA_BUILD || DEMO) await compileStepByStep(); // (a recording needs the same number of steps every time)
-      else if (renderer.compileAsync) { await renderer.compileAsync(scene, camera); await renderer.compileAsync(vm.scene, camera); }
-      else { renderer.compile(scene, camera); renderer.compile(vm.scene, camera); }
-    } catch (e) {}
+      await warmShaders(quality);
+    } catch (e) { console.warn('shader warm-up:', e); }
     shown3D = true;
     // a couple of real frames also builds the shadow, bloom and post-processing shaders
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   })().finally(() => { warming = null; });
   return warming;
 }
-// The same shaders as renderer.compile(), built one program at a time with a pause after each one, so the page
-// keeps answering clicks and taps meanwhile (GPUs without parallel shader compiling otherwise stall for seconds).
-async function compileStepByStep() {
-  const gl = renderer.getContext(), done = new Set(renderer.info.programs), keys = new Set();
+// Builds every shader the way the game uses it: into the same kind of picture the game is painted in, and by really
+// drawing one thing with it (many graphics drivers finish a shader only when something is drawn with it for the first
+// time, and that used to freeze the game for up to a second in the middle of a fight).
+// A pause after each, so the page keeps answering clicks and taps meanwhile.
+const WARM = 30; // a layer that only the thing being warmed is on
+const warmed = new Set();
+// what decides which shader a material gets
+const shaderKey = (m) => [m.type, m.isShaderMaterial ? m.uuid : '', m.transparent, m.side, m.blending, m.toneMapped, m.fog, m.flatShading, m.vertexColors, m.alphaTest, m.depthTest, m.depthWrite, m.colorWrite, m.premultipliedAlpha,
+  ...['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'alphaMap', 'envMap'].map((k) => (m[k] ? 1 : 0))].join();
+const drawKey = (o) => { const g = o.geometry; return [[].concat(o.material).map(shaderKey), o.type, g ? Object.keys(g.attributes).sort() : '', o.castShadow, o.receiveShadow, o.instanceColor ? 1 : 0].join(); };
+// Looks that nobody wears yet (skins, clothes, gun styles, guns, knives, what upgrades put on a body) and effects that are
+// thrown away after use: one sample of each kind stays in both scenes, never shown, so that its shader is ready and kept.
+let closet = null;
+async function fillCloset(pause) {
+  if (closet) return;
+  closet = [];
+  const seen = new Set(), pictures = new Set(), bags = [scene, vm.scene].map((sc) => { const g = new THREE.Group(); g.visible = g.matrixWorldAutoUpdate = false; sc.add(g); return g; });
+  const take = (o) => {
+    if (!o.material || o.isSprite) return;
+    for (const m of [].concat(o.material)) for (const k of ['map', 'emissiveMap', 'normalMap']) if (m[k] && m[k].image) pictures.add(m[k]);
+    const key = drawKey(o);
+    if (seen.has(key) || o.isInstancedMesh) return;
+    seen.add(key);
+    for (const g of bags) { const c = new o.constructor(o.geometry, o.material); c.castShadow = o.castShadow; c.receiveShadow = o.receiveShadow; g.add(c); }
+  };
+  const doll = new Avatar(scene, '#ffffff', '', false); doll.setVisible(false);
+  const most = Math.max(...CATS.map((c) => c.items.length));
+  for (let i = 1; i <= most; i++) { doll.setOutfit(encodeOutfit(CATS.map((c) => (i <= c.items.length ? i : 0)))); doll.root.traverse(take); if (i % 4 === 0) await pause(); }
+  doll.setBodyLook(0x7fffffff); doll.setLook(0xffff); doll.root.traverse(take); await pause();
+  for (let k = 0; k < KNIVES.length; k++) { makeKnifeModel(k).traverse(take); if (k % 4 === 3) await pause(); }
+  for (const [g, list] of [[SHOTGUN, SHOTGUNS], [SNIPER, SNIPERS]]) for (let k = 0; k < list.length; k++) { makeGunModel(g, k).group.traverse(take); if (k % 4 === 3) await pause(); }
+  doll.dispose();
+  // and the pictures: a billboard, too, is sent to the graphics card now and not when it first comes into view
+  scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) for (const k of ['map', 'emissiveMap', 'normalMap', 'roughnessMap']) if (m[k] && m[k].image) pictures.add(m[k]); });
+  fx.samples().forEach(take);
+  for (const t of pictures) { renderer.initTexture(t); await pause(); }
+}
+async function warmShaders(q) {
+  const gl = renderer.getContext(), done = new Set(renderer.info.programs), pause = () => new Promise((r) => setTimeout(r, 0));
+  const target = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: composer.renderTarget1.samples });
   const settle = async () => {
     for (const p of renderer.info.programs) {
       if (done.has(p)) continue;
       done.add(p);
-      gl.getProgramParameter(p.program, gl.LINK_STATUS); // waits for this one program only
-      await new Promise((r) => setTimeout(r, 0));
+      if (!DEMO) for (let i = 0; i < 400 && p.isReady && !p.isReady(); i++) await new Promise((r) => setTimeout(r, 4)); // (the driver builds it beside the game)
+      gl.getProgramParameter(p.program, gl.LINK_STATUS);
+      await pause();
     }
   };
+  // the lights of quality q for one moment, then back to those of the game
+  const as = (fn) => { lightsFor(q); renderer.setRenderTarget(target); try { fn(); } finally { renderer.setRenderTarget(null); lightsFor(quality); } };
+  await fillCloset(pause);
   for (const sc of [scene, vm.scene]) {
-    const list = [];
-    sc.traverse((o) => { if (o.material) list.push(o); });
+    const list = [], lights = [];
+    sc.traverse((o) => { if (o.isLight) lights.push(o); else if (o.material && o !== flare) list.push(o); });
+    // ask for all of them first: the driver builds several at the same time
+    const todo = [], asked = new Set();
     for (const o of list) {
-      const g = o.geometry, mats = Array.isArray(o.material) ? o.material : [o.material];
-      const key = mats.map((m) => m.uuid).join() + o.type + (g ? Object.keys(g.attributes).join() + Object.keys(g.morphAttributes).join() : '') + (o.instanceColor ? 1 : 0);
-      if (keys.has(key)) continue;
-      keys.add(key);
-      renderer.compile(o, camera, sc);
-      await settle();
+      if (q !== warmFor) return;
+      const key = [q, sc === scene, drawKey(o)].join();
+      if (warmed.has(key) || asked.has(key)) continue;
+      asked.add(key); todo.push([key, o]);
+      as(() => renderer.compile(o, camera, sc)); // (into the game's own picture: linear colours, not the screen's)
+      await pause();
+    }
+    await settle();
+    for (const [key, o] of todo) {
+      if (q !== warmFor) return;
+      warmed.add(key);
+      const g = o.geometry;
+      // draw it, alone, whatever its place in the city or in a pool
+      as(() => {
+        const shut = [], mask = o.layers.mask, seen = camera.layers.mask, cull = o.frustumCulled, count = o.count, range = g && g.drawRange.count;
+        for (let p = o; p; p = p.parent) if (!p.visible) { shut.push(p); p.visible = true; }
+        for (const l of lights) l.layers.enable(WARM);
+        o.layers.set(WARM); camera.layers.set(WARM); o.frustumCulled = false;
+        if (o.isInstancedMesh && !count) o.count = 1;
+        if (g && !range) g.drawRange.count = 3;
+        try { renderer.render(sc, camera); } finally {
+          o.layers.mask = mask; camera.layers.mask = seen; o.frustumCulled = cull;
+          if (o.isInstancedMesh) o.count = count;
+          if (g) g.drawRange.count = range;
+          for (const l of lights) l.layers.disable(WARM);
+          for (const p of shut) p.visible = false;
+        }
+      });
+      await pause();
     }
   }
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
   for (const pass of composer.passes) for (const v of Object.values(pass)) for (const m of [].concat(v)) {
-    if (!m || !m.isMaterial) continue;
-    quad.material = m; renderer.compile(quad, camera); await settle();
+    if (!m || !m.isMaterial || pass.enabled === false) continue;
+    quad.material = m;
+    renderer.setRenderTarget(pass === fxaa || (pass === finalPass && !fxaa.enabled) ? null : target);
+    renderer.compile(quad, camera); renderer.setRenderTarget(null); await settle();
   }
-  quad.geometry.dispose();
+  quad.geometry.dispose(); target.dispose();
+  // the driver works through all this on its own time: go on when it has finished
+  const px = new Uint8Array(4), sync = !DEMO && gl.fenceSync ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) : null;
+  if (sync) {
+    gl.flush();
+    for (let i = 0; i < 1500 && gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED; i++) await new Promise((r) => setTimeout(r, 10));
+    gl.deleteSync(sync);
+  }
+  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
 }
 
 // ---------------------------------------------------------------- spawning & stats
@@ -1021,7 +1204,7 @@ function queueShot(b) {
   l.push([r2(b.p.x), r2(b.p.y), r2(b.p.z), r2(b.v.x), r2(b.v.y), r2(b.v.z), r2(b.size), b.color, r2(b.life), b.bgrav, b.homing, b.wave, b.bounce, b.pierce, b.ghost, b.boomerang, b.accel, b.grow, b.sticky, b.warp]);
 }
 function flushShots() {
-  for (const [o, l] of outShots) { for (let i = 0; i < l.length; i += 40) net.send({ t: 'shot', o, b: l.slice(i, i + 40) }); }
+  for (const [o, l] of outShots) { for (let i = 0; i < l.length; i += 40) say({ t: 'shot', o, b: l.slice(i, i + 40) }); }
   outShots.clear();
 }
 function onShot(m) {
@@ -1077,7 +1260,7 @@ function nearestTarget(p, owner, maxD, ahead) {
 const HOLES = 140;
 const holeTex = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 64;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true });
   const gr = g.createRadialGradient(32, 32, 0, 32, 32, 30);
   gr.addColorStop(0, 'rgba(8,8,10,1)'); gr.addColorStop(0.25, 'rgba(15,14,14,.95)'); gr.addColorStop(0.45, 'rgba(45,42,40,.6)'); gr.addColorStop(1, 'rgba(60,55,50,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
@@ -1085,10 +1268,10 @@ const holeTex = (() => {
   for (let i = 0; i < 7; i++) { const a = Math.random() * 6.28, l = 12 + Math.random() * 16; g.beginPath(); g.moveTo(32 + Math.cos(a) * 6, 32 + Math.sin(a) * 6); g.lineTo(32 + Math.cos(a + 0.2) * l * 0.6, 32 + Math.sin(a + 0.2) * l * 0.6); g.lineTo(32 + Math.cos(a) * l, 32 + Math.sin(a) * l); g.stroke(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 })();
-const holeMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({
+const holeMesh = new Many(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({
   map: holeTex, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
 }), HOLES);
-holeMesh.count = 0; holeMesh.frustumCulled = false; holeMesh.renderOrder = 1;
+holeMesh.renderOrder = 1;
 scene.add(holeMesh);
 let holeI = 0;
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _sc = new V3(), _hn = new V3(), _hp = new V3();
@@ -1099,14 +1282,13 @@ function wallHit(p, nArr, size = 1) {
   _q.setFromUnitVectors(ZAX, _hn);
   _q.multiply(new THREE.Quaternion().setFromAxisAngle(ZAX, Math.random() * 6.28));
   const s = (0.16 + Math.random() * 0.06) * Math.min(3, Math.sqrt(size));
-  holeMesh.setMatrixAt(holeI, _m4.compose(_hp, _q, _sc.set(s, s, 1)));
+  holeMesh.put(holeI, _m4.compose(_hp, _q, _sc.set(s, s, s)));
   holeI = (holeI + 1) % HOLES; holeMesh.count = Math.max(holeMesh.count, holeI === 0 ? HOLES : holeI);
-  holeMesh.instanceMatrix.needsUpdate = true;
   fx.smokePuff(_hp, 2, 0.08, 0.25, 0.7, 0.5, 0.5);
 }
 const CASES = 30;
-const caseMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.012, 0.012, 0.05, 8), new THREE.MeshStandardMaterial({ color: 0xc8a24a, metalness: 1, roughness: 0.3 }), CASES);
-caseMesh.frustumCulled = false; caseMesh.count = 0; scene.add(caseMesh);
+const caseMesh = new Many(new THREE.CylinderGeometry(0.012, 0.012, 0.05, 8), new THREE.MeshStandardMaterial({ color: 0xc8a24a, metalness: 1, roughness: 0.3 }), CASES);
+scene.add(caseMesh);
 const cases = [];
 let caseI = 0;
 function ejectCase() {
@@ -1120,10 +1302,12 @@ function ejectCase() {
 }
 const _dq = new THREE.Quaternion(), _e = new THREE.Euler();
 function updateCases(dt) {
+  holeMesh.send();
   if (!caseMesh.count) return;
+  if (cases.every((c) => c.t <= 0)) { caseI = caseMesh.count = 0; return; } // all gone: nothing to draw or send
   for (let i = 0; i < caseMesh.count; i++) {
     const c = cases[i];
-    if (!c || c.t <= 0) { caseMesh.setMatrixAt(i, _m4.makeScale(0, 0, 0)); continue; }
+    if (!c || c.t <= 0) { caseMesh.put(i, _m4.makeScale(0, 0, 0)); continue; }
     c.t -= dt;
     c.v.y -= 22 * dt;
     const step = c.v.length() * dt;
@@ -1140,9 +1324,9 @@ function updateCases(dt) {
     }
     _dq.setFromEuler(_e.set(c.w.x * dt, c.w.y * dt, c.w.z * dt));
     c.q.multiply(_dq);
-    caseMesh.setMatrixAt(i, _m4.compose(c.p, c.q, _sc.set(1, 1, 1)));
+    caseMesh.put(i, _m4.compose(c.p, c.q, _sc.set(1, 1, 1)));
   }
-  caseMesh.instanceMatrix.needsUpdate = true;
+  caseMesh.send();
 }
 
 const _n = new V3(), _perp = new V3(), _c = new V3();
@@ -1164,7 +1348,7 @@ function updateBullets(dt) {
     if (b.homing) {
       const dirN = _n.copy(b.v).divideScalar(sp);
       const t = nearestTarget(b.p, b.owner, 45, dirN);
-      if (t) { center(t, _c).sub(b.p).normalize(); dirN.lerp(_c, Math.min(1, b.homing * dt)).normalize(); b.v.copy(dirN).multiplyScalar(sp); }
+      if (t) { center(t, _c).sub(b.p).normalize(); dirN.lerp(_c, Math.min(1, b.homing * (botAir(b.owner, t) ? 0.15 : 1) * dt)).normalize(); b.v.copy(dirN).multiplyScalar(sp); }
     }
     if (b.warp > 0) { // teleport bullets: blink to just in front of an enemy they are flying toward
       const dirN = _n.copy(b.v).divideScalar(sp), t = warpTarget(b, dirN);
@@ -1249,7 +1433,7 @@ const WARP_C = '#b06bff';
 function warpTarget(b, dirN) {
   let best = null, bd = 60;
   for (const t of targets) {
-    if (t.id === b.owner || b.hitSet.has(t.id) || t.cloaked || (t.flags & 8)) continue;
+    if (t.id === b.owner || b.hitSet.has(t.id) || t.cloaked || (t.flags & 8) || botAir(b.owner, t)) continue;
     center(t, _c).sub(b.p);
     const d = _c.length();
     if (d < bd && d > 3.5 && _c.dot(dirN) / d > 0.985) { bd = d; best = t; }
@@ -1279,7 +1463,7 @@ function blinkTo(e, p, n, back) {
     e.pos.set(x, y0, z); e.vel.set(0, 2, 0); e.slideT = 0;
     const to = center(e);
     fx.streak(from, to, WARP_C, 0.2, 0.3); fx.burst(from, WARP_C, 24, 5, 0.3, 0.5, 0, 2); fx.burst(to, WARP_C, 24, 5, 0.3, 0.5, 0, 2);
-    net.send({ t: 'fx', k: 'kfx', a: from.toArray().map(r2), b: to.toArray().map(r2), c: WARP_C });
+    say({ t: 'fx', k: 'kfx', a: from.toArray().map(r2), b: to.toArray().map(r2), c: WARP_C });
     if (e === me) { sfx.warp(1); floatText('an.blink', '#c9a2ff'); }
     return true;
   }
@@ -1303,7 +1487,7 @@ function impact(b, p, n, hitEnt) {
     }
   }
   if (!b.mini && st.hole > 0) createHole(p, st.hole, b.owner, true);
-  if (st.confetti) { fx.confetti(p, 25); net.send({ t: 'fx', k: 'conf', p: p.toArray().map(r2) }); }
+  if (st.confetti) { fx.confetti(p, 25); say({ t: 'fx', k: 'conf', p: p.toArray().map(r2) }); }
 }
 function expire(b) {
   const st = b.st;
@@ -1394,7 +1578,7 @@ function chainLightning(from, dmg, n, owner, color) {
   }
   if (pts.length > 1) {
     fx.zap(pts, '#9fd8ff'); sfx.zap();
-    net.send({ t: 'fx', k: 'zap', pts: pts.map((p) => p.toArray().map(r2)) });
+    say({ t: 'fx', k: 'zap', pts: pts.map((p) => p.toArray().map(r2)) });
   }
 }
 function heal(e, x) { e.hp = Math.min(e.stats.maxHp, e.hp + x); }
@@ -1403,7 +1587,7 @@ function dealDamage(id, p) {
   if (tut && id.startsWith('dummy-')) { const d = tut.dummies.find((x) => x.id === id); if (d) dummyHit(d, p); return; }
   const b = botById(id);
   if (b) return receiveHit(b, p);
-  net.send({ t: 'hit', to: id, ...p, kb: (p.kb || [0, 0, 0]).map(r2), dmg: r2(p.dmg) });
+  say({ t: 'hit', to: id, ...p, kb: (p.kb || [0, 0, 0]).map(r2), dmg: r2(p.dmg) });
 }
 // the block shield (G) stops everything that comes from the front
 function blocks(t, from) {
@@ -1420,7 +1604,7 @@ function receiveHit(e, p) {
     const foe = entityById(p.from);
     if (foe && blocks(e, foe.pos)) {
       const d = new V3(foe.pos.x - e.pos.x, 0, foe.pos.z - e.pos.z).normalize(), at = center(e).addScaledVector(d, 1.1);
-      blockFx(at, d); net.send({ t: 'fx', k: 'block', p: at.toArray().map(r2) });
+      blockFx(at, d); say({ t: 'fx', k: 'block', p: at.toArray().map(r2) });
       e.lastAttacker = { id: p.from, t: now() }; if (e.isBot && e.aware) e.aware.set(p.from, now() + 15);
       if (!e.guardN++) { if (st.guardHeal) heal(e, st.guardHeal); if (e === me) floatText('an.block', GUARD_C); }
       if (st.parry) dealDamage(p.from, { dmg: Math.min(50, p.dmg * st.parry), from: e.id, nt: 1, kb: [0, 0, 0], how: 'thorns' });
@@ -1465,7 +1649,7 @@ function explodeAt(p, r, dmg, ownerId, color, burn = 0, how = 'boom', broadcast 
   fx.explosion(p, r, color);
   sfx.boom(hearVol(p), r);
   fx.shake = Math.max(fx.shake, clamp(1 - camera.position.distanceTo(p) / (r * 8 + 10), 0, 1) * 0.9);
-  if (broadcast) net.send({ t: 'fx', k: 'boom', p: p.toArray().map(r2), r: r2(r), c: color });
+  if (broadcast) say({ t: 'fx', k: 'boom', p: p.toArray().map(r2), r: r2(r), c: color });
   for (const t of targets) {
     const c = center(t);
     const d = c.distanceTo(p), reach = r + 0.6 * t.scale;
@@ -1485,7 +1669,7 @@ function createHole(p, s, owner, broadcast) {
   fx.blackHole(p, 1.6, s);
   holes.push({ p: p.clone(), t: 1.6, s, owner });
   sfx.hole();
-  if (broadcast) net.send({ t: 'fx', k: 'hole', p: p.toArray().map(r2), s, o: owner });
+  if (broadcast) say({ t: 'fx', k: 'hole', p: p.toArray().map(r2), s, o: owner });
 }
 function updateHoles(dt) {
   for (let i = holes.length - 1; i >= 0; i--) {
@@ -1510,7 +1694,7 @@ function killEntity(e, killerId, how) {
   if (!e.alive) return;
   if (isLocal(e) && how !== 'fell' && e.livesUsed < e.stats.extraLife) { // extra life: back up with half HP
     e.livesUsed++; e.hp = e.stats.maxHp * 0.5; e.spawnProt = 1.5; e.burn = null; e.shieldHp = e.stats.shield;
-    reviveFx(e.pos); net.send({ t: 'fx', k: 'revive', p: e.pos.toArray().map(r2) });
+    reviveFx(e.pos); say({ t: 'fx', k: 'revive', p: e.pos.toArray().map(r2) });
     if (e === me) { const n = e.stats.extraLife - e.livesUsed; announce(() => tr('an.life', { n }), '#ffd23f'); }
     return;
   }
@@ -1523,7 +1707,7 @@ function killEntity(e, killerId, how) {
   const bomb = e.stats.deathBomb;
   const lost = e.upgrades.slice();
   onDeath(msg);
-  net.send(msg);
+  say(msg);
   if (bomb > 0) explodeAt(e.pos.clone().add(new V3(0, 1, 0)), 5 + bomb * 2.5, 50 * bomb, e.id, e.color, 0, 'boom');
   e.upgrades = []; e.pending = [];
   applyStats(e);
@@ -1694,7 +1878,7 @@ function leap(e) {
   e.leapCd = LEAP_CD * st.leapCd;
   const up = new V3(d.x * 0.5, 1, d.z * 0.5).normalize();
   fx.jumpRing(e.pos, e.color); fx.dashBurst(e.pos, up, e.color);
-  net.send({ t: 'fx', k: 'dash', p: e.pos.toArray().map(r2), d: up.toArray().map(r2), c: e.color });
+  say({ t: 'fx', k: 'dash', p: e.pos.toArray().map(r2), d: up.toArray().map(r2), c: e.color });
   if (st.leapBoom) shockwave(e, e.pos.clone().add(new V3(0, 0.4, 0)), 5.5, st.leapBoom, e.color);
   sfx.leap(e === me ? 1 : 0.6 * hearVol(e.pos));
   if (e === me) me.dashFov = 0.8;
@@ -1720,7 +1904,7 @@ function dash(e) {
   e.dashCd = 2.4 / (1 + (st.dash - 1) * 0.6);
   if (st.dashHit) { e.dashHitT = 0.4; e.dashHits = new Set(); e.ramDmg = st.dashHit; }
   fx.dashBurst(e.pos, d, e.color);
-  net.send({ t: 'fx', k: 'dash', p: e.pos.toArray().map(r2), d: d.toArray().map(r2), c: e.color });
+  say({ t: 'fx', k: 'dash', p: e.pos.toArray().map(r2), d: d.toArray().map(r2), c: e.color });
   if (e === me) { sfx.dash(); me.dashFov = 1; }
 }
 function slam(e) {
@@ -1760,10 +1944,10 @@ function tickMechanics(e, dt) {
       for (const t of targets) { if (t.id === e.id || t.cloaked || (t.flags & 8) || t.spawnProt > 0) continue; const d = t.pos.distanceTo(e.pos); if (d < bd) { bd = d; best = t; } }
       if (best) {
         const p = best.pos.clone(), dmg = st.strike, id = e.id;
-        strikeTele(p); net.send({ t: 'fx', k: 'tele', p: p.toArray().map(r2) });
+        strikeTele(p); say({ t: 'fx', k: 'tele', p: p.toArray().map(r2) });
         later(() => {
           fx.zap([p.clone().add(new V3(rand(-3, 3), 40, rand(-3, 3))), p.clone().add(new V3(0, 0.5, 0))], '#ff5a6e');
-          net.send({ t: 'fx', k: 'zap', pts: [p.clone().add(new V3(0, 40, 0)), p].map((v) => v.toArray().map(r2)) });
+          say({ t: 'fx', k: 'zap', pts: [p.clone().add(new V3(0, 40, 0)), p].map((v) => v.toArray().map(r2)) });
           explodeAt(p.clone().add(new V3(0, 0.6, 0)), 4, dmg, id, '#ff3040', 0, 'boom');
         }, 900);
       }
@@ -1800,7 +1984,7 @@ function tickMechanics(e, dt) {
 // a ring-shaped push around p (air-jump shockwave / stomp flash); dmg 0 = just the visual
 function shockwave(e, p, r, dmg, color) {
   fx.ring(p, color, 0.4, Math.max(2, r), 0.35); fx.burst(p, color, 24, 9, 0.3, 0.35, 0, 3);
-  net.send({ t: 'fx', k: 'pulse', p: p.toArray().map(r2), c: color, r: Math.max(2, r) });
+  say({ t: 'fx', k: 'pulse', p: p.toArray().map(r2), c: color, r: Math.max(2, r) });
   if (!dmg) return;
   for (const t of targets) {
     if (t.id === e.id) continue;
@@ -1819,7 +2003,7 @@ function reviveFx(p) {
 function thunderStrike(t, dmg, owner) {
   const c = center(t), top = c.clone().add(new V3(rand(-2, 2), 30, rand(-2, 2)));
   fx.zap([top, c], '#bfe0ff'); fx.light(c, '#9fd8ff', 18, 0.2, 12); sfx.zap();
-  net.send({ t: 'fx', k: 'zap', pts: [top, c].map((v) => v.toArray().map(r2)) });
+  say({ t: 'fx', k: 'zap', pts: [top, c].map((v) => v.toArray().map(r2)) });
   dealDamage(t.id, { dmg, kb: [0, 4, 0], from: owner, how: 'zap' });
   if (owner === me.id) dmgNumber(c.clone().add(new V3(0, 0.6, 0)), dmg, true, false);
 }
@@ -1855,11 +2039,11 @@ function dropMine(e, p) {
   if (g === -Infinity) return; // not over the edge
   p.y = g;
   const mine = mines.filter((m) => m.local && m.owner === e.id);
-  if (mine.length >= 8) { removeMine(mine[0].id); net.send({ t: 'fx', k: 'mineX', id: mine[0].id }); }
+  if (mine.length >= 8) { removeMine(mine[0].id); say({ t: 'fx', k: 'mineX', id: mine[0].id }); }
   const id = e.id + '-m' + mineSeq++;
   const M = addMineMesh(id, p, e.color);
   Object.assign(M, { local: true, owner: e.id, dmg: 50 + e.stats.dmg * 0.6, r: 3.6 + e.stats.explode * 0.8, color: e.color });
-  net.send({ t: 'fx', k: 'mine', id, p: p.toArray().map(r2), c: e.color });
+  say({ t: 'fx', k: 'mine', id, p: p.toArray().map(r2), c: e.color });
 }
 function updateMines(dt) {
   for (let i = mines.length - 1; i >= 0; i--) {
@@ -1870,7 +2054,7 @@ function updateMines(dt) {
     let boom = M.t > 40;
     if (M.t > 1) for (const t of targets) if (t.id !== M.owner && t.pos.distanceTo(M.p) < 2.2 * (t.scale || 1)) boom = true;
     if (!boom) continue;
-    removeMine(M.id); net.send({ t: 'fx', k: 'mineX', id: M.id });
+    removeMine(M.id); say({ t: 'fx', k: 'mineX', id: M.id });
     explodeAt(M.p.clone().add(new V3(0, 0.5, 0)), M.r, M.dmg, M.owner, M.color, 0, 'boom');
   }
 }
@@ -1878,7 +2062,7 @@ function updateMines(dt) {
 const fires = [];
 function addFirePatch(p, owner, burn, local) {
   fires.push({ p, owner, burn, local, t: 3, cd: {} });
-  if (local) net.send({ t: 'fx', k: 'fire', p: p.toArray().map(r2), o: owner });
+  if (local) say({ t: 'fx', k: 'fire', p: p.toArray().map(r2), o: owner });
 }
 function updateFire(dt) {
   for (let i = fires.length - 1; i >= 0; i--) {
@@ -1952,7 +2136,7 @@ function knifeSwipe(e) {
   if (K.dash) {
     startSlashDash(e, fwd, base);
     sfx.slash(v, false);
-    net.send({ t: 'fx', k: 'knife', o: e.id, h: 0, kk: e.knifeKind, sd: e.swingDir, p: e.pos.toArray().map(r2), f: fwd.toArray().map(r2), r: r2(reach), sc: e.scale, hp: [] });
+    say({ t: 'fx', k: 'knife', o: e.id, h: 0, kk: e.knifeKind, sd: e.swingDir, p: e.pos.toArray().map(r2), f: fwd.toArray().map(r2), r: r2(reach), sc: e.scale, hp: [] });
     return;
   }
   for (const t of targets) {
@@ -2003,7 +2187,7 @@ function knifeSwipe(e) {
   sfx.slash(v, hitPts.length > 0);
   if (K.quake) sfx.slam();
   knifeVisual(e.pos, e.scale, fwd, e.knifeKind, e.swingDir, reach, e === me);
-  net.send({ t: 'fx', k: 'knife', o: e.id, h: hitPts.length ? 1 : 0, kk: e.knifeKind, sd: e.swingDir, p: e.pos.toArray().map(r2), f: fwd.toArray().map(r2), r: r2(reach), sc: e.scale, hp: hitPts });
+  say({ t: 'fx', k: 'knife', o: e.id, h: hitPts.length ? 1 : 0, kk: e.knifeKind, sd: e.swingDir, p: e.pos.toArray().map(r2), f: fwd.toArray().map(r2), r: r2(reach), sc: e.scale, hp: hitPts });
 }
 // where a wielder's blade tip is right now (view model for you, avatar for everyone else)
 const _bt = new V3();
@@ -2028,7 +2212,7 @@ function fireWaves(e, fwd, base, delay, from) {
     }
     waveLaunchFx(tip, K, e === me);
     sfx.wave(e === me ? 1 : hearVol(tip));
-    net.send({ t: 'fx', k: 'kwave', o: e.id, kk: kind, sd, p: tip.toArray().map(r2), w: dirs, sz: r2(ws.size), sp: r2(ws.speed), pc: ws.pierce ? 1 : 0 });
+    say({ t: 'fx', k: 'kwave', o: e.id, kk: kind, sd, p: tip.toArray().map(r2), w: dirs, sz: r2(ws.size), sp: r2(ws.speed), pc: ws.pierce ? 1 : 0 });
   };
   if (delay) later(go, delay); else go();
 }
@@ -2066,7 +2250,7 @@ function tickSlashDash(e, dt) {
     const leech = (st.lifesteal || 0) + (st.knifeLeech || 0);
     if (isLocal(e) && leech) heal(e, dmg * leech);
     knifeHitFx(c, K, d, e.swingDir);
-    net.send({ t: 'fx', k: 'knife', o: e.id, h: 1, kk: e.knifeKind, sd: e.swingDir, hp: [c.toArray().map(r2)] });
+    say({ t: 'fx', k: 'knife', o: e.id, h: 1, kk: e.knifeKind, sd: e.swingDir, hp: [c.toArray().map(r2)] });
     if (e === me) { hitmarker(true); dmgNumber(c, dmg, crit, false); sfx.hit(true); fx.shake = Math.min(1, fx.shake + 0.35); }
   }
   if (e.sdT <= 0) {
@@ -2075,7 +2259,7 @@ function tickSlashDash(e, dt) {
     const c1 = center(e);
     fx.streak(e.sdFrom, c1, K.c, 0.32, 0.35);
     fx.burst(c1, K.c, 20, 6, 0.25, 0.4, 0, 2);
-    net.send({ t: 'fx', k: 'kfx', a: e.sdFrom.toArray().map(r2), b: c1.toArray().map(r2), c: K.c });
+    say({ t: 'fx', k: 'kfx', a: e.sdFrom.toArray().map(r2), b: c1.toArray().map(r2), c: K.c });
     e.swingDir = -e.swingDir; e.avatar.swipe(e.swingDir); if (e === me) vm.swipe(e.swingDir);
     fireWaves(e, d, e.sdBase, 60);
   }
@@ -2099,7 +2283,7 @@ function blinkBehind(e, t, flat) {
   e.yaw = Math.atan2(t.pos.x - dest.x, t.pos.z - dest.z) + Math.PI; // face them
   fx.streak(from, center(e), '#9b5cff', 0.2, 0.3);
   fx.smokePuff(from, 6, 0.5, 0.8, 0.6, 0.2, 2); fx.burst(from, '#9b5cff', 24, 5, 0.3, 0.5, 0, 2); fx.burst(center(e), '#9b5cff', 24, 5, 0.3, 0.5, 0, 2);
-  net.send({ t: 'fx', k: 'kfx', a: from.toArray().map(r2), b: center(e).toArray().map(r2), c: '#9b5cff' });
+  say({ t: 'fx', k: 'kfx', a: from.toArray().map(r2), b: center(e).toArray().map(r2), c: '#9b5cff' });
   if (e === me) { sfx.airJump(); floatText('an.blink', '#c9a2ff'); }
 }
 function crystalShards(e, t, dmg, K) {
@@ -2111,7 +2295,7 @@ function crystalShards(e, t, dmg, K) {
     dirs.push(d.toArray().map(r2));
   }
   fx.burst(c, '#ffffff', 20, 8, 0.15, 0.3, 4, 2);
-  net.send({ t: 'fx', k: 'kwave', o: e.id, kk: e.knifeKind, sh: 1, p: c.toArray().map(r2), w: dirs });
+  say({ t: 'fx', k: 'kwave', o: e.id, kk: e.knifeKind, sh: 1, p: c.toArray().map(r2), w: dirs });
 }
 // storm blade: lightning jumps from the target to the next ones nearby
 function chainZap(e, first, dmg, n) {
@@ -2127,7 +2311,7 @@ function chainZap(e, first, dmg, n) {
     if (e === me) dmgNumber(c, dmg, false, false);
     pts.push(c); from = c;
   }
-  if (pts.length > 1) { fx.zap(pts, '#9fd8ff'); net.send({ t: 'fx', k: 'zap', pts: pts.map((p) => p.toArray().map(r2)) }); sfx.zap(); }
+  if (pts.length > 1) { fx.zap(pts, '#9fd8ff'); say({ t: 'fx', k: 'zap', pts: pts.map((p) => p.toArray().map(r2)) }); sfx.zap(); }
   else fx.sparks(pts[0], null, '#9fd8ff', 16);
 }
 // a knife hit: a glowing cut line across the target along the swing, sparks and a flash
@@ -2332,7 +2516,7 @@ function throwGun(e, dir) {
   const p = muzzlePos(e);
   const v = dir.clone().multiplyScalar(32).add(new V3(0, 5, 0)).add(e.vel.clone().multiplyScalar(0.5));
   addThrown({ owner: e.id, local: true, p, v, n: st.throwN, st, color: e.color, conf: st.confetti, g: heldKey(e) });
-  net.send({ t: 'fx', k: 'throw', o: e.id, g: heldKey(e), p: p.toArray().map(r2), v: v.toArray().map(r2), c: e.color });
+  say({ t: 'fx', k: 'throw', o: e.id, g: heldKey(e), p: p.toArray().map(r2), v: v.toArray().map(r2), c: e.color });
   e.gunAway = 1.3; e.throwCd = st.throwCd;
   sfx.throwSnd();
 }
@@ -2366,7 +2550,7 @@ function updateThrown(dt) {
     explodeAt(T.p, 4.5, 45, T.owner, T.color, 0, 'boom');
     const fake = owner || { id: T.owner, stats: T.st, bulletColor: brighten(T.color) };
     for (let k = 0; k < T.n; k++) makeBullet(fake, T.p, randSphere(), 1, { mini: true, dmgMul: 0.55, sizeMul: 0.8, speedMul: 0.6, lifeMul: 0.7 });
-    if (T.conf) { fx.confetti(T.p, 60); net.send({ t: 'fx', k: 'conf', p: T.p.toArray().map(r2) }); }
+    if (T.conf) { fx.confetti(T.p, 60); say({ t: 'fx', k: 'conf', p: T.p.toArray().map(r2) }); }
   }
 }
 const _orbPos = [];
@@ -2536,7 +2720,7 @@ function addBot() {
   spawnEntity(b);
   b.spawnProt = 2;
 }
-function removeBot(b) { b.avatar.dispose(); net.send({ t: 'leave', id: b.id }); }
+function removeBot(b) { b.avatar.dispose(); say({ t: 'leave', id: b.id }); }
 function los(a, b) {
   const d = b.clone().sub(a), l = d.length();
   return !world.raycast(a, d.divideScalar(l), l - 0.5);
@@ -2647,6 +2831,11 @@ function botDodge(b, wx, wz) {
   else if (x > 0.4 && canLand(b, go[0], go[1], 8.5 * b.stats.move, 12.5 * b.stats.jump)) { b.wantJump = true; b.dodgeT = 0.5; }
   else b.dodgeT = rand(0.25, 0.45);
 }
+// Someone who jumps, leaps or falls is hard to hit: a bot's shot goes wide by up to this much (metres), more the farther
+// and faster they are. Its homing and teleport bullets do not make up for that either (botAir).
+const inAir = (t) => !!t && !t.dummy && !t.onGround && !(t.slideT > 0);
+const airMiss = (t, dist) => (inAir(t) ? (1.2 + dist * 0.05 + (t.vel ? t.vel.length() : 0) * 0.05) * (1 - 0.3 * botD) : 0);
+const botAir = (owner, t) => /^bot-/.test(owner) && inAir(t);
 function updateBot(b, dt) {
   botCatchUp(b, dt);
   if (!b.alive) { if (tut) return; b.respawnT -= dt; if (b.respawnT <= 0) spawnEntity(b); return; } // duel bots stay dead
@@ -2713,7 +2902,7 @@ function updateBot(b, dt) {
       const c = center(foe);
       b.yaw = Math.atan2(-(c.x - b.pos.x), -(c.z - b.pos.z));
       const m = muzzlePos(b);
-      shoot(b, m, jitter(c.add(b.aimOff).sub(m).normalize(), 0.06));
+      shoot(b, m, jitter(c.add(b.aimOff).addScaledVector(randSphere(), Math.cbrt(Math.random()) * airMiss(foe, dist)).sub(m).normalize(), 0.06));
       b.fireCd = 1 / (gst(b).rate * 0.3) + rand(0.2, 0.5);
     } else b.yaw = angLerp(b.yaw, d > 0.6 ? Math.atan2(-wx, -wz) : Math.atan2(b.pos.x - foe.pos.x, b.pos.z - foe.pos.z), 1 - Math.exp(-6 * dt)); // in cover: watch where they come from
     b.pitch *= 0.9;
@@ -2742,9 +2931,10 @@ function updateBot(b, dt) {
     if (b.react <= 0 && b.guardT <= 0 && b.fireCd <= 0 && b.reload <= 0 && b.ammo > 0 && b.gunAway <= 0 && !b.knifeOut && b.swapT <= 0) {
       const m = muzzlePos(b);
       const tv = b.target.vel || new V3();
-      const lead = c.clone().addScaledVector(tv, Math.min(0.5, m.distanceTo(c) / gst(b).speed) * rand(0.2, 0.9)).add(b.aimOff);
+      const lead = c.clone().addScaledVector(tv, Math.min(0.5, m.distanceTo(c) / gst(b).speed) * rand(0.2, 0.9)).add(b.aimOff).addScaledVector(randSphere(), Math.cbrt(Math.random()) * airMiss(b.target, dist));
       shoot(b, m, jitter(lead.sub(m).normalize(), 0.02));
       b.fireCd = 1 / (gst(b).rate * rateMult(b) * (0.38 + 0.27 * botD)) + rand(0.05, 0.3) * (1 - botD * 0.6);
+      if (inAir(b.target)) b.fireCd *= 1.4; // and it takes more care before the next one
     }
     if (b.stats.throwN > 0 && Math.random() < 0.005) throwGun(b, c.clone().sub(muzzlePos(b)).normalize());
     if (b.knifeOut && b.swapT <= 0 && b.knifeCd <= 0 && (center(b).distanceTo(c) < b.stats.knifeRange + 0.5 || (bws && dist < 15 && Math.random() < 0.04))) {
@@ -2821,8 +3011,8 @@ function stateMsg(e) {
 }
 setInterval(() => {
   if (!inGame) return;
-  net.send(stateMsg(me));
-  for (const b of bots) net.send(stateMsg(b));
+  say(stateMsg(me));
+  for (const b of bots) say(stateMsg(b));
 }, 33);
 
 function onState(m) {
@@ -2894,7 +3084,7 @@ function explodeVisual(p, r, c) {
   fx.shake = Math.max(fx.shake, clamp(1 - camera.position.distanceTo(p) / (r * 8 + 10), 0, 1) * 0.9);
 }
 function onMessage(m) {
-  if (!m || !m.t) return;
+  if (!m || !m.t || leftMatch || tut) return;
   switch (m.t) {
     case 's': onState(m); break;
     case 'shot': if (m.o !== me.id && !botById(m.o)) onShot(m); break;
@@ -2909,7 +3099,7 @@ function onMessage(m) {
     case 'chat': {
       const e = entityById(m.id);
       if (!e || e === me || botById(m.id) || typeof m.x !== 'string') break;
-      const said = m.x.replace(/\s+/g, ' ').trim().slice(0, 80);
+      const said = safeChat(m.x.replace(/\s+/g, ' ').trim().slice(0, 80));
       if (typeof m.b === 'string' && /^[kd][0-7]$/.test(m.b)) showChat(e, () => tr('bot.' + m.b)); // a bot: its line in this player's language
       else if (said) showChat(e, () => said);
       break;
@@ -2917,7 +3107,10 @@ function onMessage(m) {
   }
 }
 let netState = 'connecting', netText = ['net.connecting'];
-function onNetStatus(s, key, params) { netState = s; netText = [key, params]; botTimer = 0; }
+function onNetStatus(s, key, params) {
+  if (tut) { tut.net = [s, [key, params]]; return; } // the tutorial shows its own line
+  netState = s; netText = [key, params]; botTimer = 0;
+}
 
 // trail and effect of an outfit: fewer particles far away and on low graphics
 function styleFx(av, dt, pos, speed, first = false) {
@@ -3238,7 +3431,7 @@ function renderOwned() {
   for (const id of me.upgrades) counts.set(id, (counts.get(id) || 0) + 1);
   const list = [...counts.entries()].sort((a, b) => RARITY[UPGRADES[b[0]].rarity].idx - RARITY[UPGRADES[a[0]].rarity].idx);
   const low = innerHeight > innerWidth && innerHeight <= 700;
-  const most = !touchMode ? 1e9 : low ? (innerWidth < 300 ? 6 : 8) : 11; // a phone shows the best ones and how many more there are
+  const most = !touchMode ? 1e9 : low ? (innerWidth < 300 ? 6 : 8) : innerHeight <= 350 ? 5 : 11; // a phone shows the best ones and how many more there are
   $('owned').innerHTML = list.slice(0, list.length > most + 1 ? most : list.length).map(([id, n]) => {
     const u = UPGRADES[id];
     return `<div class="own" style="--rc:${RARITY[u.rarity].color}"><img src="${iconURL(u.icon, u.rarity, 64)}">${n > 1 ? `<b>×${n}</b>` : ''}<span>${esc(tn(u.name))}</span></div>`;
@@ -3292,18 +3485,24 @@ function startTutorial() {
   $('tutExit').classList.remove('hidden');
   later(() => announce(() => tr('an.tutorial'), '#22d3ee'), 400);
 }
-// EXIT TUTORIAL: back to the menu inside the same page. Ends this training round only: its roofs, dummies, duel bot,
-// shots, timers and HUD. The page, the compiled shaders, the sound and the player's saved profile are left alone.
-function exitTutorial() {
-  if (!tut) return;
+// EXIT TUTORIAL and MAIN MENU (in the pause): back to the menu inside the same page. Ends this round only: its fighters,
+// training roofs, shots, timers and HUD. The page, the compiled shaders, the sound, the room and the player's saved
+// profile are left alone; PLAY goes into a new round.
+function exitToMenu() {
+  if (!inGame) return;
   cancelRoundTimers();
-  inGame = false; mouseFreed = false; markPlaying();
-  // the fighters
+  // the fighters (while still in the match, so the room hears that this player and their bots left)
   while (bots.length) removeBot(bots.pop());
-  for (const d of tut.dummies) scene.remove(d.avatar.root);
-  tut.map.hide();
-  [netState, netText] = tut.net;
-  tut = null; labelCanvas();
+  say({ t: 'leave', id: me.id });
+  for (const id of [...others.keys()]) removeOther(id);
+  inGame = false; mouseFreed = false; markPlaying();
+  leftMatch = netStarted;
+  if (tut) {
+    for (const d of tut.dummies) scene.remove(d.avatar.root);
+    tut.map.hide();
+    [netState, netText] = tut.net;
+    tut = null; labelCanvas();
+  }
   botTimer = noBotsT = botD = topUps = 0;
   // everything still flying, lying or burning
   while (bullets.length) removeBullet(bullets.length - 1);
@@ -3440,7 +3639,7 @@ function makeDummy(i, p) {
 }
 function drawDummy(d, dps, kbs, idle) {
   d.redraw = () => drawDummy(d, dps, kbs, idle);
-  const g = d.statCv.getContext('2d');
+  const g = d.statCv.getContext('2d', { willReadFrequently: true });
   setDir(g, tr('dm.title'));
   g.clearRect(0, 0, 512, 176);
   g.fillStyle = 'rgba(10,6,22,.78)'; g.beginPath(); g.roundRect(8, 8, 496, 160, 22); g.fill();
@@ -3521,13 +3720,15 @@ function sendChat(txt) {
   txt = String(txt).replace(/\s+/g, ' ').trim().slice(0, 80);
   if (!txt || now() - lastChatT < 0.7) return;
   lastChatT = now();
+  const safe = safeChat(txt);
+  if (safe !== txt) { txt = safe; addChatLine('', '#9ca3af', () => tr('msg.chatSafe')); }
   showChat(me, () => txt);
-  if (!tut) net.send({ t: 'chat', id: me.id, x: txt });
+  if (!tut) say({ t: 'chat', id: me.id, x: txt });
 }
 // a bot's line travels as a code, so everybody reads it in their own language (x: for players with an older version)
 function botSay(b, lines) {
   const code = lines + ((Math.random() * 8) | 0);
-  later(() => { showChat(b, () => tr('bot.' + code)); if (!tut) net.send({ t: 'chat', id: b.id, x: DICT.en['bot.' + code], b: code }); }, 400 + Math.random() * 900);
+  later(() => { showChat(b, () => tr('bot.' + code)); if (!tut) say({ t: 'chat', id: b.id, x: DICT.en['bot.' + code], b: code }); }, 400 + Math.random() * 900);
 }
 function showChat(e, txt) {
   e.avatar.say(txt());
@@ -3583,10 +3784,13 @@ function onResize() {
   const W = DEMO ? 1280 : innerWidth, H = DEMO ? 720 : innerHeight; // a recording is always 1280x720
   camera.aspect = W / H; camera.updateProjectionMatrix();
   renderer.setSize(W, H);
-  composer.setSize(W, H);
-  bloom.resolution.set(W, H);
-  const pr = renderer.getPixelRatio();
-  fxaa.material.uniforms.resolution.value.set(1 / (W * pr), 1 / (H * pr));
+  fitPictures();
+}
+// all the pictures a frame goes through, in the size and resolution of the canvas (each is made anew only if that changed)
+function fitPictures() {
+  const v = renderer.getSize(new THREE.Vector2()), pr = renderer.getPixelRatio();
+  composer._pixelRatio = pr; composer.setSize(v.x, v.y);
+  fxaa.material.uniforms.resolution.value.set(1 / (v.x * pr), 1 / (v.y * pr));
 }
 addEventListener('resize', onResize);
 addEventListener('resize', () => { if (inGame && touchMode) renderOwned(); });
@@ -3658,7 +3862,33 @@ function frame(t) {
     mmT -= dt;
     if (mmT <= 0 && !tut) { mmT = 1 / 20; drawMinimap(); }
   }
-  if (shown3D) composer.render();
+  if (shown3D) { const away = hideUnseen(t); composer.render(); for (const r of away) r.visible = r.matrixWorldAutoUpdate = true; }
+}
+// A fighter is about a hundred small pieces. Behind you or outside the picture (and far enough that no shadow of theirs
+// can fall into it) none of them has to be moved or looked at; far away, pieces smaller than a pixel are left out.
+const frustum = new THREE.Frustum(), viewM = new THREE.Matrix4(), ball = new THREE.Sphere(), awayList = [];
+function hideUnseen(t) {
+  awayList.length = 0;
+  frustum.setFromProjectionMatrix(viewM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse.copy(camera.matrixWorld).invert()));
+  const focal = renderer.domElement.height / 2 / Math.tan((camera.fov * Math.PI) / 360);
+  const see = (av, scale) => {
+    const R = av.root;
+    if (!R.visible) return;
+    const d = camera.position.distanceTo(R.position);
+    ball.center.copy(R.position); ball.center.y += 1.5 * scale; ball.radius = 4 * scale + 1;
+    if (!frustum.intersectsSphere(ball) && (!sun.castShadow || d > 85)) { R.visible = R.matrixWorldAutoUpdate = false; awayList.push(R); return; }
+    if (t < (av.pieceT || 0)) return;
+    av.pieceT = t + 250;
+    const least = (0.5 * d) / (focal * scale); // half a pixel, in the fighter's own size
+    R.traverse((o) => {
+      if (!o.isMesh) return;
+      const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
+      o.layers.mask = d > 12 && (g.boundingSphere.radius + g.boundingSphere.center.length()) * Math.max(o.scale.x, o.scale.y, o.scale.z) < least ? 0 : 1;
+    });
+  };
+  for (const b of bots) see(b.avatar, b.scale);
+  for (const o of others.values()) see(o.avatar, o.scale);
+  return awayList;
 }
 
 buildMenu();
@@ -3670,11 +3900,11 @@ let profileHere = typeof loadedProfile.then !== 'function';
 const profileReady = Promise.resolve(loadedProfile).then((p) => {
   if (profileHere) return;
   profileHere = true;
-  if (p.name && !IU_NAME) { me.name = p.name; $('nameInput').value = p.name; }
+  if (p.name && !IU_NAME) { me.name = p.name; showName(); }
   if (p.color) { me.color = p.color; $('swatches').querySelectorAll('.swatch').forEach((x) => x.classList.toggle('on', x.dataset.c === p.color)); drawPreview(); me.avatar.setColor(p.color); vm.setColor(p.color); me.bulletColor = brighten(p.color); }
   if (p.outfit !== undefined) { me.outfit = p.outfit = cleanOutfit(p.outfit); me.avatar.setOutfit(p.outfit); vm.setOutfit(p.outfit); if (ward) ward.av.setOutfit(p.outfit); }
   if (p.quality) { quality = p.quality; $('quality').value = quality; applyQuality(); }
-  if (p.sens) { sens = p.sens; $('sens').value = sens; }
+  if (p.sens) setSens(p.sens);
 }).catch(() => { profileHere = true; });
 // PLAY / TUTORIAL pressed before the profile arrived: start as soon as it does, so the saved name, colour, outfit
 // and settings are used instead of being replaced by the defaults. No answer for 8 s: play now, save nothing over it.

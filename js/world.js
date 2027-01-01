@@ -63,7 +63,7 @@ function pixelNoise(seed, n, S) {
 }
 // height field (Float32Array S*S, 0..1) -> tangent-space normal map texture (wraps at edges)
 function normalTex(h, S, strength, c = makeCanvas(S, S)) {
-  const g = c.getContext('2d'), img = g.createImageData(S, S), d = img.data;
+  const g = c.getContext('2d', { willReadFrequently: true }), img = g.createImageData(S, S), d = img.data;
   for (let y = 0; y < S; y++) {
     const yu = ((y - 1 + S) % S) * S, yd = ((y + 1) % S) * S, yc = y * S;
     for (let x = 0; x < S; x++) {
@@ -91,7 +91,7 @@ function paintFacade(seed, st, S, mc, ec, oc, nc) {
   const r = mulberry32(seed);
   const C = 16, cell = S / C, k = S / 512;
   const pad = st.pad * k, padTop = st.padTop * k, bot = 6 * k, fr = 1.5 * k;
-  const g = mc.getContext('2d'), e = ec.getContext('2d'), o = oc.getContext('2d');
+  const g = mc.getContext('2d', { willReadFrequently: true }), e = ec.getContext('2d', { willReadFrequently: true }), o = oc.getContext('2d', { willReadFrequently: true });
   const h = new Float32Array(S * S).fill(0.6);
   o.fillStyle = 'rgb(255,215,15)'; o.fillRect(0, 0, S, S); // G = roughness, B = metalness
   g.fillStyle = st.base; g.fillRect(0, 0, S, S);
@@ -182,7 +182,7 @@ function roofTexture(S = 1024) {
 }
 function paintRoof(S, c, nc) {
   // tar / gravel membrane, 8 m per tile
-  const g = c.getContext('2d'), img = g.createImageData(S, S), d = img.data;
+  const g = c.getContext('2d', { willReadFrequently: true }), img = g.createImageData(S, S), d = img.data;
   const h = new Float32Array(S * S);
   const n1 = pixelNoise(77, 6, S), n2 = pixelNoise(78, 48, S), n3 = pixelNoise(79, 256, S);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
@@ -217,7 +217,7 @@ function paintRoof(S, c, nc) {
 
 // plank crate and brushed-metal panel textures for the rooftop props
 function crateTexture(S = 256) {
-  const c = makeCanvas(S, S), g = c.getContext('2d'), h = new Float32Array(S * S).fill(0.5), r = mulberry32(5);
+  const c = makeCanvas(S, S), g = c.getContext('2d', { willReadFrequently: true }), h = new Float32Array(S * S).fill(0.5), r = mulberry32(5);
   const nz = makeNoise(6, 64);
   const img = g.createImageData(S, S), d = img.data;
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
@@ -238,7 +238,7 @@ function crateTexture(S = 256) {
   return { map: tex(c), normal: normalTex(h, S, 6) };
 }
 function metalTexture(S = 256) {
-  const c = makeCanvas(S, S), g = c.getContext('2d'), h = new Float32Array(S * S), img = g.createImageData(S, S), d = img.data;
+  const c = makeCanvas(S, S), g = c.getContext('2d', { willReadFrequently: true }), h = new Float32Array(S * S), img = g.createImageData(S, S), d = img.data;
   const nz = makeNoise(11, 32);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const brush = nz(x / S * 8, y / S * 0.25), f = 0.88 + brush * 0.2 + (Math.random() - 0.5) * 0.06;
@@ -254,7 +254,7 @@ function metalTexture(S = 256) {
 
 // (drawn again when the language changes, see World.drawTexts)
 function drawBillboard(c, text, sub, hue) {
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true });
   setDir(g, text + sub);
   if (!NIGHT) {
     // daytime: a printed poster, no glow
@@ -285,7 +285,7 @@ function drawBillboard(c, text, sub, hue) {
 }
 
 function helipadTexture() {
-  const c = makeCanvas(256, 256), g = c.getContext('2d');
+  const c = makeCanvas(256, 256), g = c.getContext('2d', { willReadFrequently: true });
   g.clearRect(0, 0, 256, 256);
   g.strokeStyle = '#f5d742'; g.lineWidth = 12; g.beginPath(); g.arc(128, 128, 110, 0, 7); g.stroke();
   g.fillStyle = '#f2f2f2'; g.font = 'bold 150px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('H', 128, 136);
@@ -293,7 +293,7 @@ function helipadTexture() {
 }
 
 function cloudTexture() {
-  const S = 256, c = makeCanvas(S, S), g = c.getContext('2d');
+  const S = 256, c = makeCanvas(S, S), g = c.getContext('2d', { willReadFrequently: true });
   const img = g.createImageData(S, S);
   const r = mulberry32(9);
   const N = 32, grid = new Float32Array(N * N).map(() => r());
@@ -746,12 +746,19 @@ export class World {
       }
     }
 
+    // Depth first: the city is one big mesh per material, so without this a wall behind another building is painted in
+    // full and then painted over, and that is most of the work of a frame. These copies only write how far away things
+    // are; after them every pixel of the city is painted once. The picture is the same.
+    // (pushed back a hair, so a graphics card that rounds differently in the two passes cannot punch holes)
+    const depthMat = new THREE.MeshBasicMaterial({ colorWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
+    const depthFirst = (m) => { const d = new THREE.Mesh(m.geometry, depthMat); d.renderOrder = -20; d.matrixAutoUpdate = m.matrixAutoUpdate = false; scene.add(d); };
+
     // ---- merged buildings: one draw call per facade style + one for all roofs ----
     sideGeos.forEach((list, i) => {
       const m = new THREE.Mesh(mergeGeometries(list, false), this.sideMats[i]);
-      m.castShadow = m.receiveShadow = true; scene.add(m);
+      m.castShadow = m.receiveShadow = true; scene.add(m); depthFirst(m);
     });
-    { const m = new THREE.Mesh(mergeGeometries(roofGeos, false), roofMat); m.castShadow = m.receiveShadow = true; scene.add(m); }
+    { const m = new THREE.Mesh(mergeGeometries(roofGeos, false), roofMat); m.castShadow = m.receiveShadow = true; scene.add(m); depthFirst(m); }
 
     // ---- merge static props per material ----
     for (const key in geos) {
@@ -761,7 +768,7 @@ export class World {
       const m = new THREE.Mesh(merged, mats[key]);
       const glow = (NIGHT && key.startsWith('neon')) || key === 'red';
       m.castShadow = !glow; m.receiveShadow = !glow;
-      scene.add(m);
+      scene.add(m); if (!glow) depthFirst(m);
     }
 
     // ---- distant skyline (no collision) ----
@@ -778,7 +785,7 @@ export class World {
     bg.forEach((list, i) => {
       if (!list.length) return;
       const m = new THREE.Mesh(mergeGeometries(list, false), this.sideMats[i]);
-      scene.add(m);
+      scene.add(m); depthFirst(m);
     });
 
     // ---- clouds sea below the roofs ----

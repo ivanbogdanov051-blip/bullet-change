@@ -316,12 +316,21 @@ await group('progress', async () => {
   await A.ctx.close();
   const B = await open('Новый Ник'); // clean window, same IU storage, before any input; the player has a new nickname by now
   const p2 = await B.page.evaluate(() => IUArenaTest.progress());
-  const nameShown = await B.page.inputValue('#nameInput');
+  const nameShown = await B.page.textContent('#nameInput');
   await B.ctx.close();
   assert(p2 === p1, `progress after reopening: ${p2} expected ${p1}`);
   assert(nameShown === 'Новый Ник' && !/name|Nick/.test(savedText), 'menu shows name ' + nameShown + ', saved ' + savedText);
   assert(!A.errs.length && !B.errs.length, 'page errors: ' + [...A.errs, ...B.errs].join('; '));
-  // bad data in storage is ignored (version, types, ranges)
+  // the sensitivity slider: mouse and keyboard, mirrored in Arabic, saved with PLAY, still there in a new window
+  const sl = await open(), sens = (P) => P.page.evaluate(() => +document.getElementById('sens').getAttribute('aria-valuenow'));
+  const at = async (k) => { const r = await sl.page.locator('#sens').boundingBox(); await sl.page.mouse.move(r.x + 9 + (r.width - 18) * 0.5, r.y + r.height / 2); await sl.page.mouse.down(); await sl.page.mouse.move(r.x + 9 + (r.width - 18) * k, r.y + r.height / 2, { steps: 4 }); await sl.page.mouse.up(); return sens(sl); };
+  const got = [await at(1), await at(0), await at(0.75)];
+  await sl.page.evaluate(() => IUArenaTest.setLanguage('ar')); got.push(await at(0.25)); await sl.page.evaluate(() => IUArenaTest.setLanguage('en'));
+  await sl.page.focus('#sens'); await sl.page.keyboard.press('ArrowRight'); got.push(await sens(sl));
+  await tapOrClick(sl.page, '#playBtn', false); await waitInGame(sl.page); await sl.ctx.close();
+  const sl2 = await open(); got.push(await sens(sl2)); await sl2.ctx.close();
+  assert(got.join() === '3,0.2,2.3,2.3,2.35,2.35' && !sl.errs.length, 'sensitivity slider: ' + got + ' ' + sl.errs.join('; '));
+  hub.store.set('progress.v1', savedText);
   hub.store.set('progress.v1', JSON.stringify({ v: 1, name: 5, color: 'red', outfit: -3, quality: 'ultra', sens: 99 }));
   const C = await open();
   const p3 = await C.page.evaluate(() => IUArenaTest.progress());
@@ -344,7 +353,7 @@ await group('progress', async () => {
   await old.page.evaluate(() => IUArenaTest.save()); assert(hub.store.get('progress.v1') === later, 'a newer save was overwritten');
   await old.ctx.close(); await fresh.ctx.close(); assert(!old.errs.length && !fresh.errs.length && !D.errs.length, 'page errors: ' + [...old.errs, ...fresh.errs, ...D.errs].join('; '));
   // no nickname from IU: the neutral word, in the player's language
-  const anon = await open(null); const an = [await anon.page.inputValue('#nameInput')]; await anon.page.evaluate(() => IUArenaTest.setLanguage('ru')); an.push(await anon.page.inputValue('#nameInput')); await anon.ctx.close();
+  const anon = await open(null); const an = [await anon.page.textContent('#nameInput')]; await anon.page.evaluate(() => IUArenaTest.setLanguage('ru')); an.push(await anon.page.textContent('#nameInput')); await anon.ctx.close();
   assert(an.join() === 'Player,Игрок', 'without a nickname: ' + an);
   assert(!/red|-3/.test(p3) && !C.errs.length, 'invalid saved data was used: ' + p3);
   // without IUArena (website / preview): the profile lasts for the visit, nothing breaks and nothing is written to the browser
@@ -352,10 +361,10 @@ await group('progress', async () => {
   await serve(ctx, 'arena.local', ARENA);
   const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message));
   await page.goto('http://arena.local/index.html'); await waitMenu(page);
-  await page.fill('#nameInput', 'NoIU'); await tapOrClick(page, '#playBtn', false); await waitInGame(page);
-  const ls = await page.evaluate(() => localStorage.length + '|' + __game.me.name);
+  await tapOrClick(page, '#playBtn', false); await waitInGame(page);
+  const ls = await page.evaluate(() => localStorage.length + '|' + __game.me.name + '|' + document.getElementById('nameInput').textContent);
   await ctx.close();
-  assert(ls === '0|NoIU' && !errs.length, 'profile without IUArena: ' + ls + ' ' + errs.join(';'));
+  assert(ls === '0||Player' && !errs.length, 'profile without IUArena: ' + ls + ' ' + errs.join(';'));
   // an outfit saved by the version before the new customization slots (one number) still looks the same
   const was = makeHub(); was.store.set('progress.v1', JSON.stringify({ v: 1, color: '#a855f7', outfit: 0x54321 }));
   const O5 = await open('Old', was); const p5 = await O5.page.evaluate(() => IUArenaTest.progress()); await O5.ctx.close();
@@ -576,6 +585,12 @@ await group('layout', async () => {
       if (btns.includes(id)) { const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); if (!e.contains(t)) out.push(id + ' is covered by ' + (t && (t.id || t.className))); }
       box[id] = r;
     }
+    // big enough for a thumb (the main buttons, by screen), and never over the crosshair
+    const need = W > H ? (H >= 380 ? 60 : H >= 360 ? 56 : 42) : W > 600 ? 40 : H >= 760 ? 50 : W >= 320 ? 38 : 34, cross = { left: W / 2 - 14, right: W / 2 + 14, top: H / 2 - 14, bottom: H / 2 + 14 };
+    for (const id of btns.slice(0, 13)) if (box[id]) {
+      const r = box[id]; if (id !== 'tCards' && Math.min(r.width, r.height) < need) out.push(id + ' is only ' + r.width.toFixed() + ' px, ' + need + ' are needed here');
+      if (r.left < cross.right && r.right > cross.left && r.top < cross.bottom && r.bottom > cross.top) out.push(id + ' covers the crosshair');
+    }
     const ids = Object.keys(box);
     ids.forEach((a, i) => ids.slice(i + 1).forEach((b) => { const p = box[a], q = box[b], x = Math.min(p.right, q.right) - Math.max(p.left, q.left), y = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top); if (x > 1.5 && y > 1.5) out.push(`${a} covers ${b} by ${x.toFixed()}x${y.toFixed()}`); }));
     // the left thumb: 40% of the width, the lower 42% of the height, belongs to the joystick alone
@@ -701,6 +716,11 @@ await group('net', async () => {
   const killsAfter = await B.page.evaluate(() => __game.me.kills);
   const pending = await B.page.evaluate(() => __game.me.pending.length);
   assert(killsAfter === killsBefore + 1 && pending === 1, `kill reward: kills ${killsBefore} -> ${killsAfter}, picks ${pending}`);
+  // chat: a typed line arrives, contacts in it do not (covered when sent, and covered again when an old version sends them)
+  await A.page.keyboard.press('Enter'); await A.page.keyboard.type('hello a@b.com'); await A.page.keyboard.press('Enter'); await sleep(900);
+  await A.page.evaluate(() => __game.net.send({ t: 'chat', id: __game.me.id, x: 'call +7 999 123-45-67 or www.x.com' })); await sleep(700);
+  const chatA = await A.page.evaluate(() => document.getElementById('chatLog').innerText), chatB = await B.page.evaluate(() => document.getElementById('chatLog').innerText);
+  assert(/hello \*\*\*/.test(chatB) && /call \*\*\* or \*\*\*/.test(chatB) && !/a@b|999|x\.com/.test(chatA + chatB), 'chat with contacts: ' + JSON.stringify([chatA, chatB]));
   // a message that claims to come from another player's id is refused
   const rej0 = await B.page.evaluate(() => __game.net.rejected);
   await B.page.evaluate((m) => globalThis.__iuEmit('message', m), { from: 'iu-a', data: { kind: 'bc1', e: 1, n: 999999, a: 1, m: [{ t: 'chat', id: ib.me, x: 'fake' }] } });
@@ -715,6 +735,14 @@ await group('net', async () => {
   hub.members.set('iu-a', A.page); await hub.room(); await sleep(1500);
   const back = await info(B);
   assert(back.others.includes(ia.me), 'A not shown after coming back');
+  // A goes to the menu through the pause: gone for B at once, B runs the bots; A presses PLAY again: both see each other, one runs the bots
+  await pressExit(A.page, false, A.page, '#pauseMenu');
+  await B.page.waitForFunction((id) => !__game.others.has(id), ia.me, { timeout: 5000 }).catch(() => { throw Error('A still shown after MAIN MENU'); });
+  await B.page.waitForFunction(() => __game.net.isHost && __game.bots.length >= 2, null, { timeout: 15000 }).catch(() => { throw Error('nobody runs the bots after MAIN MENU'); });
+  const away = await info(A); assert(await st(A.page) === 'menu' && !away.others.length && !away.bots && !away.host, 'A in the menu: ' + JSON.stringify(away));
+  await tapOrClick(A.page, '#playBtn', false); await waitInGame(A.page); await sleep(6000);
+  const a3 = await info(A), b3 = await info(B);
+  assert(a3.others.includes(b3.me) && b3.others.includes(a3.me) && a3.host !== b3.host && (a3.host ? a3 : b3).bots >= 2 && !(a3.host ? b3 : a3).bots, 'after PLAY again: ' + JSON.stringify([a3, b3]));
   // the room refuses: the game says so in the player's language, goes on with bots and asks again by itself
   const joins = hub.joins; hub.members.delete('iu-b');
   await B.page.evaluate(() => globalThis.__iuEmit('roomError', { code: 'full' })); await sleep(300);
@@ -880,10 +908,10 @@ await group('moves', async () => {
 // ------------------------------------------------------------------ 5b. EXIT TUTORIAL: back to the menu inside the page, then again, then a match
 const playing = (f) => f.evaluate(() => document.documentElement.dataset.iuPlaying);
 // frees the mouse like Esc does (Chromium's test input does not always send Esc to the lock) and presses EXIT TUTORIAL
-async function pressExit(page, touch, f = page) {
+async function pressExit(page, touch, f = page, sel = '#tutExit') {
   if (!touch) { await page.keyboard.press('Escape'); await f.evaluate(() => { if (document.pointerLockElement) document.exitPointerLock(); }); await sleep(250); }
-  const b = await f.locator('#tutExit').boundingBox();
-  assert(b, 'EXIT TUTORIAL not visible');
+  const b = await f.locator(sel).boundingBox();
+  assert(b, sel + ' not visible');
   if (touch) await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); else await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
 }
 // stand on one of the tutorial's pads (moved there by the test: walking the course is not part of this check)
@@ -941,20 +969,23 @@ await group('tutorial', async () => {
     const base = await world(page), menuShot = {};
     const enter = async () => { await tapOrClick(page, '#tutBtn', touch); await page.waitForFunction(() => IUArenaTest.state() === 'tutorial' && !Loader.active, null, { timeout: 90000 }); assert(await playing(page) === 'true', 'data-iu-playing must be true in the tutorial'); };
     let progress = null;
-    const leave = async (what) => {
-      await pressExit(page, touch);
+    const leave = async (what, match = false) => {
+      if (match && touch) await tapOrClick(page, '#tPause', true);
+      await pressExit(page, touch, page, match ? '#pauseMenu' : '#tutExit');
       const quiet = () => page.evaluate(() => { const vis = (id) => document.getElementById(id).checkVisibility({ opacityProperty: true, visibilityProperty: true }), m = __game.me;
         return { state: IUArenaTest.state(), menu: vis('menu'), play: vis('playBtn'), hud: vis('hud'), exit: vis('tutExit'), says: vis('announce') ? document.getElementById('announce').textContent : '', log: document.getElementById('chatLog').children.length + document.getElementById('killfeed').children.length,
           alive: m.alive, ups: m.upgrades.length, picks: m.pending.length, k: m.kills, d: m.deaths, body: m.avatar.root.visible, lock: !!document.pointerLockElement, mark: window.__mark, playing: document.documentElement.dataset.iuPlaying }; });
       const want = JSON.stringify({ state: 'menu', menu: true, play: true, hud: false, exit: false, says: '', log: 0, alive: false, ups: 0, picks: 0, k: 0, d: 0, body: false, lock: false, mark: 1, playing: 'false' });
+      const said = hub.log.length; // (what the match said before)
       const at0 = JSON.stringify(await quiet()); assert(at0 === want, `leaving while ${what}: ${at0}`);
       same(base, await world(page), 'left while ' + what);
       await sleep(1600); // longer than every delayed action of a round: nothing from it may wake up in the menu
       const at1 = JSON.stringify(await quiet()); assert(at1 === want, `${what}, 1.6 s after leaving: ${at1}`);
       same(base, await world(page), '1.6 s after leaving while ' + what);
       const p = await page.evaluate(() => IUArenaTest.progress()); progress = progress || p;
-      assert(p === progress && await page.inputValue('#nameInput') === 'Learner', 'profile changed by leaving: ' + p);
-      assert(!hub.log.length, 'the tutorial sent messages to the room');
+      assert(p === progress && await page.textContent('#nameInput') === 'Learner', 'profile changed by leaving: ' + p);
+      if (match) assert(!hub.log.slice(said).some(([, d]) => d.m.some((m) => m[0] === 's')), 'still in the room after MAIN MENU');
+      else assert(hub.log.length === said, 'the tutorial sent messages to the room');
     };
     // 1: move and shoot with real input, then leave with everything a round can leave behind still in the air
     await enter();
@@ -1040,6 +1071,13 @@ await group('tutorial', async () => {
     await page.evaluate(() => { const g = __game; g.me.spawnProt = 0; g.killEntity(g.me, null, 'fell'); });
     assert(await state() === 'dead', 'no result screen'); await page.waitForFunction(() => IUArenaTest.state() === 'game', null, { timeout: 90000 });
     assert(await page.evaluate(() => __game.me.pos.z) < 600, 'respawned on the training roofs');
+    // MAIN MENU in the pause: out of the match with everything still in the air, then the tutorial (silent in the room), then a new match
+    await page.evaluate(() => { const g = __game; g.me.spawnProt = 60; g.me.upgrades.push(3, 5); g.applyStats(g.me); g.me.ammo = 5; g.me.reload = 0; for (let i = 0; i < 3; i++) g.fire(); g.me.pending.push([1, 2, 3, 4, 5]); g.renderChoices(); g.openCards(false); });
+    await leave('in a match', true);
+    const said = hub.log.length; await enter(); await sleep(800);
+    assert(hub.log.length === said, 'the tutorial after a match speaks in the room'); await leave('the tutorial after a match');
+    await tapOrClick(page, '#playBtn', touch); await waitInGame(page); await page.waitForFunction(() => __game.bots.length >= 2 && __game.me.alive && !__game.me.upgrades.length, null, { timeout: 30000 });
+    assert(hub.members.size === 1 && /Online/.test(await page.evaluate(() => document.getElementById('netText').textContent)), 'the second match is not in the room');
     assert(await page.evaluate(() => window.__mark) === 1, 'the page was loaded again');
     // the profile is the same in a new window
     const saved = hub.store.get('progress.v1'); await ctx.close();
@@ -1075,7 +1113,9 @@ await group('parity', async () => {
       assert(so === sa, `${name}: state ${so} vs ${sa}`);
     };
     // same settings in both
-    await both(async (P) => { await P.page.fill('#nameInput', 'Tester'); await P.page.locator('#swatches .swatch').nth(3).click(); await P.page.selectOption('#quality', touch ? 'low' : 'high'); });
+    await O.page.fill('#nameInput', 'Tester'); // (in the Arena build the name comes from IU and cannot be typed)
+    assert(await A.page.evaluate(() => document.querySelectorAll('input, textarea, form, iframe, a').length) === 1, 'the Arena page has more fields than the chat line');
+    await both(async (P) => { await P.page.locator('#swatches .swatch').nth(3).click(); await P.page.selectOption('#quality', touch ? 'low' : 'high'); });
     await scene('menu');
     await both((P) => tapOrClick(P.page, '#custBtn', touch)); await scene('wardrobe');
     // RANDOM OUTFIT is random on purpose (each page would get another outfit): pick the same items by hand instead

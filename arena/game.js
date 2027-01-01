@@ -8089,10 +8089,10 @@ window.Lang = (() => {
       planes[5].copy(p5);
       return this;
     }
-    copy(frustum) {
+    copy(frustum2) {
       const planes = this.planes;
       for (let i = 0; i < 6; i++) {
-        planes[i].copy(frustum.planes[i]);
+        planes[i].copy(frustum2.planes[i]);
       }
       return this;
     }
@@ -10003,7 +10003,7 @@ window.Lang = (() => {
     }
     /**
      * Pre-compiles the cubemap shader. You can get faster start-up by invoking this method during
-     * your texture's network fetch for increased concurrency.
+    *
      */
     compileCubemapShader() {
       if (this._cubemapMaterial === null) {
@@ -10013,7 +10013,7 @@ window.Lang = (() => {
     }
     /**
      * Pre-compiles the equirectangular shader. You can get faster start-up by invoking this method during
-     * your texture's network fetch for increased concurrency.
+    *
      */
     compileEquirectangularShader() {
       if (this._equirectMaterial === null) {
@@ -18678,130 +18678,6 @@ window.Lang = (() => {
     vertexPosition.y += _rotatedPosition.y;
     vertexPosition.applyMatrix4(_viewWorldMatrix);
   }
-  var InstancedBufferAttribute = class extends BufferAttribute {
-    constructor(array, itemSize, normalized, meshPerAttribute = 1) {
-      super(array, itemSize, normalized);
-      this.isInstancedBufferAttribute = true;
-      this.meshPerAttribute = meshPerAttribute;
-    }
-    copy(source) {
-      super.copy(source);
-      this.meshPerAttribute = source.meshPerAttribute;
-      return this;
-    }
-    toJSON() {
-      const data = super.toJSON();
-      data.meshPerAttribute = this.meshPerAttribute;
-      data.isInstancedBufferAttribute = true;
-      return data;
-    }
-  };
-  var _instanceLocalMatrix = /* @__PURE__ */ new Matrix4();
-  var _instanceWorldMatrix = /* @__PURE__ */ new Matrix4();
-  var _instanceIntersects = [];
-  var _box3 = /* @__PURE__ */ new Box3();
-  var _identity = /* @__PURE__ */ new Matrix4();
-  var _mesh$1 = /* @__PURE__ */ new Mesh();
-  var _sphere$3 = /* @__PURE__ */ new Sphere();
-  var InstancedMesh = class extends Mesh {
-    constructor(geometry, material, count) {
-      super(geometry, material);
-      this.isInstancedMesh = true;
-      this.instanceMatrix = new InstancedBufferAttribute(new Float32Array(count * 16), 16);
-      this.instanceColor = null;
-      this.count = count;
-      this.boundingBox = null;
-      this.boundingSphere = null;
-      for (let i = 0; i < count; i++) {
-        this.setMatrixAt(i, _identity);
-      }
-    }
-    computeBoundingBox() {
-      const geometry = this.geometry;
-      const count = this.count;
-      if (this.boundingBox === null) {
-        this.boundingBox = new Box3();
-      }
-      if (geometry.boundingBox === null) {
-        geometry.computeBoundingBox();
-      }
-      this.boundingBox.makeEmpty();
-      for (let i = 0; i < count; i++) {
-        this.getMatrixAt(i, _instanceLocalMatrix);
-        _box3.copy(geometry.boundingBox).applyMatrix4(_instanceLocalMatrix);
-        this.boundingBox.union(_box3);
-      }
-    }
-    computeBoundingSphere() {
-      const geometry = this.geometry;
-      const count = this.count;
-      if (this.boundingSphere === null) {
-        this.boundingSphere = new Sphere();
-      }
-      if (geometry.boundingSphere === null) {
-        geometry.computeBoundingSphere();
-      }
-      this.boundingSphere.makeEmpty();
-      for (let i = 0; i < count; i++) {
-        this.getMatrixAt(i, _instanceLocalMatrix);
-        _sphere$3.copy(geometry.boundingSphere).applyMatrix4(_instanceLocalMatrix);
-        this.boundingSphere.union(_sphere$3);
-      }
-    }
-    copy(source, recursive) {
-      super.copy(source, recursive);
-      this.instanceMatrix.copy(source.instanceMatrix);
-      if (source.instanceColor !== null) this.instanceColor = source.instanceColor.clone();
-      this.count = source.count;
-      if (source.boundingBox !== null) this.boundingBox = source.boundingBox.clone();
-      if (source.boundingSphere !== null) this.boundingSphere = source.boundingSphere.clone();
-      return this;
-    }
-    getColorAt(index, color) {
-      color.fromArray(this.instanceColor.array, index * 3);
-    }
-    getMatrixAt(index, matrix) {
-      matrix.fromArray(this.instanceMatrix.array, index * 16);
-    }
-    raycast(raycaster, intersects2) {
-      const matrixWorld = this.matrixWorld;
-      const raycastTimes = this.count;
-      _mesh$1.geometry = this.geometry;
-      _mesh$1.material = this.material;
-      if (_mesh$1.material === void 0) return;
-      if (this.boundingSphere === null) this.computeBoundingSphere();
-      _sphere$3.copy(this.boundingSphere);
-      _sphere$3.applyMatrix4(matrixWorld);
-      if (raycaster.ray.intersectsSphere(_sphere$3) === false) return;
-      for (let instanceId = 0; instanceId < raycastTimes; instanceId++) {
-        this.getMatrixAt(instanceId, _instanceLocalMatrix);
-        _instanceWorldMatrix.multiplyMatrices(matrixWorld, _instanceLocalMatrix);
-        _mesh$1.matrixWorld = _instanceWorldMatrix;
-        _mesh$1.raycast(raycaster, _instanceIntersects);
-        for (let i = 0, l = _instanceIntersects.length; i < l; i++) {
-          const intersect = _instanceIntersects[i];
-          intersect.instanceId = instanceId;
-          intersect.object = this;
-          intersects2.push(intersect);
-        }
-        _instanceIntersects.length = 0;
-      }
-    }
-    setColorAt(index, color) {
-      if (this.instanceColor === null) {
-        this.instanceColor = new InstancedBufferAttribute(new Float32Array(this.instanceMatrix.count * 3), 3);
-      }
-      color.toArray(this.instanceColor.array, index * 3);
-    }
-    setMatrixAt(index, matrix) {
-      matrix.toArray(this.instanceMatrix.array, index * 16);
-    }
-    updateMorphTargets() {
-    }
-    dispose() {
-      this.dispatchEvent({ type: "dispose" });
-    }
-  };
   var LineBasicMaterial = class extends Material {
     constructor(parameters) {
       super();
@@ -23810,132 +23686,6 @@ window.Lang = (() => {
   UnrealBloomPass.BlurDirectionX = new Vector2(1, 0);
   UnrealBloomPass.BlurDirectionY = new Vector2(0, 1);
 
-  // node_modules/three/examples/jsm/shaders/OutputShader.js
-  var OutputShader = {
-    name: "OutputShader",
-    uniforms: {
-      "tDiffuse": { value: null },
-      "toneMappingExposure": { value: 1 }
-    },
-    vertexShader: (
-      /* glsl */
-      `
-		precision highp float;
-
-		uniform mat4 modelViewMatrix;
-		uniform mat4 projectionMatrix;
-
-		attribute vec3 position;
-		attribute vec2 uv;
-
-		varying vec2 vUv;
-
-		void main() {
-
-			vUv = uv;
-			gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
-
-		}`
-    ),
-    fragmentShader: (
-      /* glsl */
-      `
-	
-		precision highp float;
-
-		uniform sampler2D tDiffuse;
-
-		#include <tonemapping_pars_fragment>
-		#include <colorspace_pars_fragment>
-
-		varying vec2 vUv;
-
-		void main() {
-
-			gl_FragColor = texture2D( tDiffuse, vUv );
-
-			// tone mapping
-
-			#ifdef LINEAR_TONE_MAPPING
-
-				gl_FragColor.rgb = LinearToneMapping( gl_FragColor.rgb );
-
-			#elif defined( REINHARD_TONE_MAPPING )
-
-				gl_FragColor.rgb = ReinhardToneMapping( gl_FragColor.rgb );
-
-			#elif defined( CINEON_TONE_MAPPING )
-
-				gl_FragColor.rgb = OptimizedCineonToneMapping( gl_FragColor.rgb );
-
-			#elif defined( ACES_FILMIC_TONE_MAPPING )
-
-				gl_FragColor.rgb = ACESFilmicToneMapping( gl_FragColor.rgb );
-
-			#elif defined( AGX_TONE_MAPPING )
-
-				gl_FragColor.rgb = AgXToneMapping( gl_FragColor.rgb );
-
-			#endif
-
-			// color space
-
-			#ifdef SRGB_TRANSFER
-
-				gl_FragColor = sRGBTransferOETF( gl_FragColor );
-
-			#endif
-
-		}`
-    )
-  };
-
-  // node_modules/three/examples/jsm/postprocessing/OutputPass.js
-  var OutputPass = class extends Pass {
-    constructor() {
-      super();
-      const shader = OutputShader;
-      this.uniforms = UniformsUtils.clone(shader.uniforms);
-      this.material = new RawShaderMaterial({
-        name: shader.name,
-        uniforms: this.uniforms,
-        vertexShader: shader.vertexShader,
-        fragmentShader: shader.fragmentShader
-      });
-      this.fsQuad = new FullScreenQuad(this.material);
-      this._outputColorSpace = null;
-      this._toneMapping = null;
-    }
-    render(renderer2, writeBuffer, readBuffer) {
-      this.uniforms["tDiffuse"].value = readBuffer.texture;
-      this.uniforms["toneMappingExposure"].value = renderer2.toneMappingExposure;
-      if (this._outputColorSpace !== renderer2.outputColorSpace || this._toneMapping !== renderer2.toneMapping) {
-        this._outputColorSpace = renderer2.outputColorSpace;
-        this._toneMapping = renderer2.toneMapping;
-        this.material.defines = {};
-        if (ColorManagement.getTransfer(this._outputColorSpace) === SRGBTransfer) this.material.defines.SRGB_TRANSFER = "";
-        if (this._toneMapping === LinearToneMapping) this.material.defines.LINEAR_TONE_MAPPING = "";
-        else if (this._toneMapping === ReinhardToneMapping) this.material.defines.REINHARD_TONE_MAPPING = "";
-        else if (this._toneMapping === CineonToneMapping) this.material.defines.CINEON_TONE_MAPPING = "";
-        else if (this._toneMapping === ACESFilmicToneMapping) this.material.defines.ACES_FILMIC_TONE_MAPPING = "";
-        else if (this._toneMapping === AgXToneMapping) this.material.defines.AGX_TONE_MAPPING = "";
-        this.material.needsUpdate = true;
-      }
-      if (this.renderToScreen === true) {
-        renderer2.setRenderTarget(null);
-        this.fsQuad.render(renderer2);
-      } else {
-        renderer2.setRenderTarget(writeBuffer);
-        if (this.clear) renderer2.clear(renderer2.autoClearColor, renderer2.autoClearDepth, renderer2.autoClearStencil);
-        this.fsQuad.render(renderer2);
-      }
-    }
-    dispose() {
-      this.material.dispose();
-      this.fsQuad.dispose();
-    }
-  };
-
   // node_modules/three/examples/jsm/shaders/FXAAShader.js
   var FXAAShader = {
     name: "FXAAShader",
@@ -24720,6 +24470,7 @@ hud.resume|CLICK TO RESUME|\u041D\u0410\u0416\u041C\u0418, \u0427\u0422\u041E\u0
 hud.resumeTap|TAP TO RESUME|\u041D\u0410\u0416\u041C\u0418, \u0427\u0422\u041E\u0411\u042B \u041F\u0420\u041E\u0414\u041E\u041B\u0416\u0418\u0422\u042C|\u0627\u0636\u063A\u0637 \u0644\u0644\u0645\u062A\u0627\u0628\u0639\u0629|TOCA PARA SEGUIR
 hud.resumeHint|Esc frees the mouse \xB7 Tab = scoreboard \xB7 Enter = chat \xB7 B = emotes|Esc \u043E\u0441\u0432\u043E\u0431\u043E\u0436\u0434\u0430\u0435\u0442 \u043C\u044B\u0448\u044C \xB7 Tab \u2014 \u0441\u0447\u0451\u0442 \xB7 Enter \u2014 \u0447\u0430\u0442 \xB7 B \u2014 \u044D\u043C\u043E\u0446\u0438\u0438|Esc \u064A\u062D\u0631\u0631 \u0627\u0644\u0641\u0623\u0631\u0629 \xB7 Tab \u0627\u0644\u0646\u062A\u0627\u0626\u062C \xB7 Enter \u0627\u0644\u062F\u0631\u062F\u0634\u0629 \xB7 B \u0627\u0644\u062A\u0639\u0627\u0628\u064A\u0631|Esc libera el rat\xF3n \xB7 Tab = marcador \xB7 Enter = chat \xB7 B = gestos
 hud.paused|PAUSE|\u041F\u0410\u0423\u0417\u0410|\u0625\u064A\u0642\u0627\u0641 \u0645\u0624\u0642\u062A|PAUSA
+hud.toMenu|MAIN MENU|\u0413\u041B\u0410\u0412\u041D\u041E\u0415 \u041C\u0415\u041D\u042E|\u0627\u0644\u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0631\u0626\u064A\u0633\u064A\u0629|MEN\xDA PRINCIPAL
 
 card.choose|CHOOSE AN UPGRADE|\u0412\u042B\u0411\u0415\u0420\u0418 \u0423\u041B\u0423\u0427\u0428\u0415\u041D\u0418\u0415|\u0627\u062E\u062A\u0631 \u062A\u0631\u0642\u064A\u0629|ELIGE UNA MEJORA
 card.more|+{n} more|\u0435\u0449\u0451 {n}|+{n} \u0623\u062E\u0631\u0649|+{n} m\xE1s
@@ -24791,6 +24542,7 @@ an.pick5|PICK 5 UPGRADES|\u0412\u042B\u0411\u0415\u0420\u0418 5 \u0423\u041B\u04
 msg.gotGun|New weapon: {gun}! Mouse wheel, X or 1-4 to switch weapons|\u041D\u043E\u0432\u043E\u0435 \u043E\u0440\u0443\u0436\u0438\u0435: {gun}! \u0421\u043C\u0435\u043D\u0430 \u043E\u0440\u0443\u0436\u0438\u044F: \u043A\u043E\u043B\u0451\u0441\u0438\u043A\u043E \u043C\u044B\u0448\u0438, X \u0438\u043B\u0438 1\u20134|\u0633\u0644\u0627\u062D \u062C\u062F\u064A\u062F: {gun}! \u0628\u062F\u0651\u0644 \u0627\u0644\u0623\u0633\u0644\u062D\u0629 \u0628\u0639\u062C\u0644\u0629 \u0627\u0644\u0641\u0623\u0631\u0629 \u0623\u0648 X \u0623\u0648 1\u20134|Arma nueva: {gun}. Cambia con la rueda del rat\xF3n, X o 1-4
 msg.gotGunTap|New weapon: {gun}! Tap the gun button to switch weapons|\u041D\u043E\u0432\u043E\u0435 \u043E\u0440\u0443\u0436\u0438\u0435: {gun}! \u0421\u043C\u0435\u043D\u0430 \u043E\u0440\u0443\u0436\u0438\u044F: \u043A\u043D\u043E\u043F\u043A\u0430 \u0441 \u043E\u0440\u0443\u0436\u0438\u0435\u043C|\u0633\u0644\u0627\u062D \u062C\u062F\u064A\u062F: {gun}! \u0627\u0636\u063A\u0637 \u0632\u0631 \u0627\u0644\u0633\u0644\u0627\u062D \u0644\u0644\u062A\u0628\u062F\u064A\u0644|Arma nueva: {gun}. Toca el bot\xF3n del arma para cambiar
 msg.quality|Graphics set to \u201C{q}\u201D to keep the game smooth (change it in the menu)|\u0413\u0440\u0430\u0444\u0438\u043A\u0430 \u043F\u0435\u0440\u0435\u043A\u043B\u044E\u0447\u0435\u043D\u0430 \u043D\u0430 \xAB{q}\xBB, \u0447\u0442\u043E\u0431\u044B \u0438\u0433\u0440\u0430 \u0448\u043B\u0430 \u043F\u043B\u0430\u0432\u043D\u043E (\u043C\u043E\u0436\u043D\u043E \u0438\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u0432 \u043C\u0435\u043D\u044E)|\u062A\u0645 \u0636\u0628\u0637 \u0627\u0644\u0631\u0633\u0648\u0645\u064A\u0627\u062A \u0639\u0644\u0649 \xAB{q}\xBB \u0644\u062A\u0639\u0645\u0644 \u0627\u0644\u0644\u0639\u0628\u0629 \u0628\u0633\u0644\u0627\u0633\u0629 (\u064A\u0645\u0643\u0646\u0643 \u062A\u063A\u064A\u064A\u0631\u0647\u0627 \u0645\u0646 \u0627\u0644\u0642\u0627\u0626\u0645\u0629)|Gr\xE1ficos en \xAB{q}\xBB para que el juego vaya fluido (c\xE1mbialo en el men\xFA)
+msg.chatSafe|To keep you safe, links, e-mails, accounts and phone numbers are hidden in chat|\u0414\u043B\u044F \u0442\u0432\u043E\u0435\u0439 \u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E\u0441\u0442\u0438 \u0441\u0441\u044B\u043B\u043A\u0438, \u043F\u043E\u0447\u0442\u0430, \u0430\u043A\u043A\u0430\u0443\u043D\u0442\u044B \u0438 \u0442\u0435\u043B\u0435\u0444\u043E\u043D\u044B \u0432 \u0447\u0430\u0442\u0435 \u0441\u043A\u0440\u044B\u0432\u0430\u044E\u0442\u0441\u044F|\u062D\u0641\u0627\u0638\u064B\u0627 \u0639\u0644\u0649 \u0633\u0644\u0627\u0645\u062A\u0643\u060C \u062A\u064F\u062E\u0641\u0649 \u0627\u0644\u0631\u0648\u0627\u0628\u0637 \u0648\u0627\u0644\u0628\u0631\u064A\u062F \u0648\u0627\u0644\u062D\u0633\u0627\u0628\u0627\u062A \u0648\u0623\u0631\u0642\u0627\u0645 \u0627\u0644\u0647\u0648\u0627\u062A\u0641 \u0641\u064A \u0627\u0644\u062F\u0631\u062F\u0634\u0629|Para protegerte, el chat oculta enlaces, correos, cuentas y tel\xE9fonos
 msg.duel|DUEL|\u0414\u0423\u042D\u041B\u042C|\u0645\u0628\u0627\u0631\u0632\u0629|DUELO
 msg.botPicked|{name} picked: {list}|{name} \u0432\u044B\u0431\u0438\u0440\u0430\u0435\u0442: {list}|\u0627\u062E\u062A\u064A\u0627\u0631\u0627\u062A {name}: {list}|{name} elige: {list}
 
@@ -27956,7 +27708,7 @@ Parkour Legend|\u041B\u0435\u0433\u0435\u043D\u0434\u0430 \u043F\u0430\u0440\u04
     };
   }
   function normalTex(h, S2, strength, c = makeCanvas(S2, S2)) {
-    const g = c.getContext("2d"), img = g.createImageData(S2, S2), d = img.data;
+    const g = c.getContext("2d", { willReadFrequently: true }), img = g.createImageData(S2, S2), d = img.data;
     for (let y = 0; y < S2; y++) {
       const yu = (y - 1 + S2) % S2 * S2, yd = (y + 1) % S2 * S2, yc = y * S2;
       for (let x = 0; x < S2; x++) {
@@ -27985,7 +27737,7 @@ Parkour Legend|\u041B\u0435\u0433\u0435\u043D\u0434\u0430 \u043F\u0430\u0440\u04
     const r = mulberry32(seed);
     const C = 16, cell = S2 / C, k = S2 / 512;
     const pad = st.pad * k, padTop = st.padTop * k, bot = 6 * k, fr = 1.5 * k;
-    const g = mc4.getContext("2d"), e = ec.getContext("2d"), o = oc.getContext("2d");
+    const g = mc4.getContext("2d", { willReadFrequently: true }), e = ec.getContext("2d", { willReadFrequently: true }), o = oc.getContext("2d", { willReadFrequently: true });
     const h = new Float32Array(S2 * S2).fill(0.6);
     o.fillStyle = "rgb(255,215,15)";
     o.fillRect(0, 0, S2, S2);
@@ -28126,7 +27878,7 @@ Parkour Legend|\u041B\u0435\u0433\u0435\u043D\u0434\u0430 \u043F\u0430\u0440\u04
     return { map: tex(c), normal: tex(nc, false) };
   }
   function paintRoof(S2, c, nc) {
-    const g = c.getContext("2d"), img = g.createImageData(S2, S2), d = img.data;
+    const g = c.getContext("2d", { willReadFrequently: true }), img = g.createImageData(S2, S2), d = img.data;
     const h = new Float32Array(S2 * S2);
     const n1 = pixelNoise(77, 6, S2), n2 = pixelNoise(78, 48, S2), n3 = pixelNoise(79, 256, S2);
     for (let y = 0; y < S2; y++) for (let x = 0; x < S2; x++) {
@@ -28165,7 +27917,7 @@ Parkour Legend|\u041B\u0435\u0433\u0435\u043D\u0434\u0430 \u043F\u0430\u0440\u04
     normalTex(h, S2, S2 / 160, nc);
   }
   function crateTexture(S2 = 256) {
-    const c = makeCanvas(S2, S2), g = c.getContext("2d"), h = new Float32Array(S2 * S2).fill(0.5), r = mulberry32(5);
+    const c = makeCanvas(S2, S2), g = c.getContext("2d", { willReadFrequently: true }), h = new Float32Array(S2 * S2).fill(0.5), r = mulberry32(5);
     const nz = makeNoise(6, 64);
     const img = g.createImageData(S2, S2), d = img.data;
     for (let y = 0; y < S2; y++) for (let x = 0; x < S2; x++) {
@@ -28203,7 +27955,7 @@ Parkour Legend|\u041B\u0435\u0433\u0435\u043D\u0434\u0430 \u043F\u0430\u0440\u04
     return { map: tex(c), normal: normalTex(h, S2, 6) };
   }
   function metalTexture(S2 = 256) {
-    const c = makeCanvas(S2, S2), g = c.getContext("2d"), h = new Float32Array(S2 * S2), img = g.createImageData(S2, S2), d = img.data;
+    const c = makeCanvas(S2, S2), g = c.getContext("2d", { willReadFrequently: true }), h = new Float32Array(S2 * S2), img = g.createImageData(S2, S2), d = img.data;
     const nz = makeNoise(11, 32);
     for (let y = 0; y < S2; y++) for (let x = 0; x < S2; x++) {
       const brush = nz(x / S2 * 8, y / S2 * 0.25), f = 0.88 + brush * 0.2 + (Math.random() - 0.5) * 0.06;
@@ -28224,7 +27976,7 @@ Parkour Legend|\u041B\u0435\u0433\u0435\u043D\u0434\u0430 \u043F\u0430\u0440\u04
     return { map: tex(c), normal: normalTex(h, S2, 4) };
   }
   function drawBillboard(c, text, sub, hue2) {
-    const g = c.getContext("2d");
+    const g = c.getContext("2d", { willReadFrequently: true });
     setDir(g, text + sub);
     if (!NIGHT) {
       const gr2 = g.createLinearGradient(0, 0, 0, 224);
@@ -28279,7 +28031,7 @@ Parkour Legend|\u041B\u0435\u0433\u0435\u043D\u0434\u0430 \u043F\u0430\u0440\u04
     g.shadowBlur = 0;
   }
   function helipadTexture() {
-    const c = makeCanvas(256, 256), g = c.getContext("2d");
+    const c = makeCanvas(256, 256), g = c.getContext("2d", { willReadFrequently: true });
     g.clearRect(0, 0, 256, 256);
     g.strokeStyle = "#f5d742";
     g.lineWidth = 12;
@@ -28294,7 +28046,7 @@ Parkour Legend|\u041B\u0435\u0433\u0435\u043D\u0434\u0430 \u043F\u0430\u0440\u04
     return tex(c);
   }
   function cloudTexture() {
-    const S2 = 256, c = makeCanvas(S2, S2), g = c.getContext("2d");
+    const S2 = 256, c = makeCanvas(S2, S2), g = c.getContext("2d", { willReadFrequently: true });
     const img = g.createImageData(S2, S2);
     const r = mulberry32(9);
     const N = 32, grid = new Float32Array(N * N).map(() => r());
@@ -28783,15 +28535,24 @@ Parkour Legend|\u041B\u0435\u0433\u0435\u043D\u0434\u0430 \u043F\u0430\u0440\u04
           }
         }
       }
+      const depthMat = new MeshBasicMaterial({ colorWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
+      const depthFirst = (m) => {
+        const d = new Mesh(m.geometry, depthMat);
+        d.renderOrder = -20;
+        d.matrixAutoUpdate = m.matrixAutoUpdate = false;
+        scene2.add(d);
+      };
       sideGeos.forEach((list, i) => {
         const m = new Mesh(mergeGeometries(list, false), this.sideMats[i]);
         m.castShadow = m.receiveShadow = true;
         scene2.add(m);
+        depthFirst(m);
       });
       {
         const m = new Mesh(mergeGeometries(roofGeos, false), roofMat);
         m.castShadow = m.receiveShadow = true;
         scene2.add(m);
+        depthFirst(m);
       }
       for (const key in geos) {
         const list = geos[key].map((g) => g.index ? g.toNonIndexed() : g);
@@ -28804,6 +28565,7 @@ Parkour Legend|\u041B\u0435\u0433\u0435\u043D\u0434\u0430 \u043F\u0430\u0440\u04
         m.castShadow = !glow;
         m.receiveShadow = !glow;
         scene2.add(m);
+        if (!glow) depthFirst(m);
       }
       const bg = [[], [], [], []];
       for (let k = 0; k < 340; k++) {
@@ -28819,6 +28581,7 @@ Parkour Legend|\u041B\u0435\u0433\u0435\u043D\u0434\u0430 \u043F\u0430\u0440\u04
         if (!list.length) return;
         const m = new Mesh(mergeGeometries(list, false), this.sideMats[i]);
         scene2.add(m);
+        depthFirst(m);
       });
       const ct = cloudTexture();
       this.clouds = [];
@@ -28876,6 +28639,40 @@ void main(){
   float a = smoothstep(0.5, 0.15, d);
   gl_FragColor = vec4(vColor, a * vAlpha);
 }`;
+  var TURNS = 4;
+  var Turns = class {
+    // arrays: { name: [Float32Array, numbers per corner] } that change · fixed: attributes that stay the same · index
+    constructor(arrays, fixed = {}, index = null) {
+      this.sets = Array.from({ length: TURNS }, () => {
+        const g = new BufferGeometry();
+        for (const k in arrays) g.setAttribute(k, new BufferAttribute(arrays[k][0], arrays[k][1]).setUsage(DynamicDrawUsage));
+        for (const k in fixed) g.setAttribute(k, fixed[k]);
+        if (index) g.setIndex(index);
+        g.setDrawRange(0, 0);
+        return g;
+      });
+      this.names = Object.keys(arrays);
+      this.i = 0;
+    }
+    get now() {
+      return this.sets[this.i];
+    }
+    // the first n corners have changed: the next set takes them
+    send(n) {
+      this.i = (this.i + 1) % TURNS;
+      const g = this.now;
+      for (const k of this.names) {
+        const a2 = g.attributes[k];
+        a2.clearUpdateRanges();
+        a2.addUpdateRange(0, Math.max(1, n) * a2.itemSize);
+        a2.needsUpdate = true;
+      }
+      return g;
+    }
+    dispose() {
+      for (const g of this.sets) g.dispose();
+    }
+  };
   var PointCloud = class {
     constructor(scene2, max, additive) {
       this.max = max;
@@ -28892,16 +28689,7 @@ void main(){
       this.grav = new Float32Array(max);
       this.drag = new Float32Array(max);
       this.a0 = new Float32Array(max);
-      const g = new BufferGeometry();
-      this.aPos = new BufferAttribute(this.pos, 3).setUsage(DynamicDrawUsage);
-      this.aCol = new BufferAttribute(this.col, 3).setUsage(DynamicDrawUsage);
-      this.aSz = new BufferAttribute(this.sz, 1).setUsage(DynamicDrawUsage);
-      this.aAl = new BufferAttribute(this.al, 1).setUsage(DynamicDrawUsage);
-      this.attrs = [this.aPos, this.aCol, this.aSz, this.aAl];
-      g.setAttribute("position", this.aPos);
-      g.setAttribute("color", this.aCol);
-      g.setAttribute("size", this.aSz);
-      g.setAttribute("alpha", this.aAl);
+      this.turns = new Turns({ position: [this.pos, 3], color: [this.col, 3], size: [this.sz, 1], alpha: [this.al, 1] });
       this.mat = new ShaderMaterial({
         uniforms: { uScale: { value: 500 } },
         vertexShader: VERT,
@@ -28910,7 +28698,7 @@ void main(){
         depthWrite: false,
         blending: additive ? AdditiveBlending : NormalBlending
       });
-      this.points = new Points(g, this.mat);
+      this.points = new Points(this.turns.now, this.mat);
       this.points.frustumCulled = false;
       this.points.renderOrder = additive ? 5 : 4;
       scene2.add(this.points);
@@ -28976,14 +28764,58 @@ void main(){
         this.sz[i] = this.s0[i] + (this.s1[i] - this.s0[i]) * t2;
         this.al[i] = this.a0[i] * (1 - t2 * t2);
       }
-      this.points.geometry.setDrawRange(0, this.n);
-      for (const a2 of this.attrs) {
-        if (a2.clearUpdateRanges) {
-          a2.clearUpdateRanges();
-          a2.addUpdateRange(0, Math.max(1, this.n) * a2.itemSize);
-        }
-        a2.needsUpdate = true;
+      this.points.visible = this.n > 0;
+      if (this.n) {
+        this.points.geometry = this.turns.send(this.n);
+        this.points.geometry.setDrawRange(0, this.n);
       }
+    }
+  };
+  var Many = class extends Mesh {
+    constructor(shape2, mat2, max) {
+      const V = shape2.attributes.position.count, idx = [], arr = () => new Float32Array(max * V * 3), P4 = arr(), N = arr(), C = mat2.vertexColors ? arr() : null, fixed = {};
+      for (let k = 0; k < max; k++) for (const v of shape2.index.array) idx.push(k * V + v);
+      if (mat2.map) {
+        const uv = new Float32Array(max * V * 2);
+        for (let k = 0; k < max; k++) uv.set(shape2.attributes.uv.array, k * V * 2);
+        fixed.uv = new BufferAttribute(uv, 2);
+      }
+      const turns = new Turns({ position: [P4, 3], normal: [N, 3], ...C ? { color: [C, 3] } : {} }, fixed, new BufferAttribute(new Uint16Array(idx), 1));
+      super(turns.now, mat2);
+      Object.assign(this, { turns, V, P: P4, N, C, per: shape2.index.count, P0: shape2.attributes.position.array, N0: shape2.attributes.normal.array, n: 0 });
+      this.frustumCulled = false;
+      this.visible = false;
+    }
+    get count() {
+      return this.n;
+    }
+    set count(n) {
+      this.n = n;
+      this.visible = n > 0;
+      this.geometry.setDrawRange(0, n * this.per);
+    }
+    // copy k at matrix M (moved, turned, and scaled the same in all directions)
+    put(k, M4, c) {
+      const V = this.V * 3, P4 = this.P, N = this.N, C = c && this.C, S2 = this.P0, T = this.N0, e = M4.elements, s = 1 / (Math.hypot(e[0], e[1], e[2]) || 1);
+      for (let v = 0, o = k * V; v < V; v += 3, o += 3) {
+        const x = S2[v], y = S2[v + 1], z = S2[v + 2], a2 = T[v] * s, b = T[v + 1] * s, d = T[v + 2] * s;
+        for (let q = 0; q < 3; q++) {
+          P4[o + q] = e[q] * x + e[4 + q] * y + e[8 + q] * z + e[12 + q];
+          N[o + q] = e[q] * a2 + e[4 + q] * b + e[8 + q] * d;
+        }
+        if (C) {
+          C[o] = c.r;
+          C[o + 1] = c.g;
+          C[o + 2] = c.b;
+        }
+      }
+    }
+    // once every frame, also when nothing changed: a buffer that stays the same for a while is moved to memory where the
+    // next write waits for the graphics card (up to 0.9 s on Windows). All of it is only a few KB.
+    send() {
+      if (!this.n) return;
+      this.geometry = this.turns.send(this.n * this.V);
+      this.geometry.setDrawRange(0, this.n * this.per);
     }
   };
   var _c = new Color();
@@ -29050,12 +28882,8 @@ void main(){
       this.shake = 0;
       this.time = 0;
       this.debrisMax = 600;
-      this.debris = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial({ roughness: 0.4, metalness: 0.2 }), this.debrisMax);
-      this.debris.instanceMatrix.setUsage(DynamicDrawUsage);
-      this.debris.count = 0;
+      this.debris = new Many(new BoxGeometry(1, 1, 1), new MeshStandardMaterial({ roughness: 0.4, metalness: 0.2, vertexColors: true }), this.debrisMax);
       this.debris.castShadow = true;
-      this.debris.frustumCulled = false;
-      this.debris.setColorAt(0, _c.set(1, 1, 1));
       scene2.add(this.debris);
       this.dl = [];
       this.nLights = 4;
@@ -29288,6 +29116,18 @@ void main(){
       _c.set(color);
       this.glow.spawn(pos.x, pos.y, pos.z, rnd(-0.3, 0.3), rnd(-0.3, 0.3), rnd(-0.3, 0.3), _c.r, _c.g, _c.b, size, rnd(0.12, 0.25), 0, 0, 0);
     }
+    // one of each kind of mesh made on the spot (lightning, slashes, blade trails, streaks, black holes), to build their shaders early
+    samples() {
+      const line = new BufferGeometry().setFromPoints([new Vector3(), new Vector3(0, 1, 0)]);
+      const basic = (o) => new MeshBasicMaterial({ color: 16777215, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false, ...o });
+      return [
+        new Line(line, new LineBasicMaterial({ color: 16777215, transparent: true, blending: AdditiveBlending, toneMapped: false })),
+        new Mesh(crescentGeo(2.4), arcMat("#ffffff")),
+        new Mesh(crescentGeo(2.4), basic({ vertexColors: true, side: DoubleSide })),
+        new Mesh(this.holeGeo, basic()),
+        new Mesh(this.holeGeo, new MeshBasicMaterial({ color: 0 }))
+      ];
+    }
     zap(points, color) {
       const pts = [];
       for (let i = 0; i < points.length - 1; i++) {
@@ -29386,20 +29226,16 @@ void main(){
     trailPoint(id, base, tip, color, scene2 = this.scene) {
       let T = this.trails.get(id);
       if (!T) {
-        const MAX = TRAIL_MAX, g = new BufferGeometry();
-        g.setAttribute("position", new BufferAttribute(new Float32Array(MAX * 2 * 3), 3).setUsage(DynamicDrawUsage));
-        g.setAttribute("color", new BufferAttribute(new Float32Array(MAX * 2 * 3), 3).setUsage(DynamicDrawUsage));
-        const idx = [];
+        const MAX = TRAIL_MAX, idx = [];
         for (let i = 0; i < MAX - 1; i++) {
           const k = i * 2;
           idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
         }
-        g.setIndex(idx);
-        g.setDrawRange(0, 0);
-        const m = new Mesh(g, new MeshBasicMaterial({ vertexColors: true, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false }));
+        const turns = new Turns({ position: [new Float32Array(MAX * 2 * 3), 3], color: [new Float32Array(MAX * 2 * 3), 3] }, {}, new BufferAttribute(new Uint16Array(idx), 1));
+        const m = new Mesh(turns.now, new MeshBasicMaterial({ vertexColors: true, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false }));
         m.frustumCulled = false;
         m.renderOrder = 7;
-        T = { m, pts: [], col: new Color(), idle: 0 };
+        T = { m, turns, pts: [], col: new Color(), idle: 0 };
         this.trails.set(id, T);
       }
       if (T.m.parent !== scene2) scene2.add(T.m);
@@ -29418,7 +29254,7 @@ void main(){
         while (T.pts.length && T.pts[0].age > LIFE) T.pts.shift();
         if (T.idle > 10) {
           T.m.parent && T.m.parent.remove(T.m);
-          T.m.geometry.dispose();
+          T.turns.dispose();
           T.m.material.dispose();
           this.trails.delete(id);
           continue;
@@ -29455,8 +29291,7 @@ void main(){
           col.set([0, 0, 0, T.col.r * 1.5 + 0.7, T.col.g * 1.5 + 0.7, T.col.b * 1.5 + 0.7], v * 6);
           v++;
         }
-        T.m.geometry.attributes.position.needsUpdate = true;
-        T.m.geometry.attributes.color.needsUpdate = true;
+        T.m.geometry = T.turns.send(v * 2);
         T.m.geometry.setDrawRange(0, Math.max(0, (v - 1) * 6));
       }
     }
@@ -29618,13 +29453,11 @@ void main(){
         d.r.z += d.w.z * dt;
         const sc2 = d.s * Math.min(1, d.t * 2);
         M4.compose(d.p, Q.setFromEuler(d.r), S2.set(sc2, sc2, sc2));
-        this.debris.setMatrixAt(n, M4);
-        this.debris.setColorAt(n, d.c);
+        this.debris.put(n, M4, d.c);
         n++;
       }
       this.debris.count = n;
-      this.debris.instanceMatrix.needsUpdate = true;
-      if (this.debris.instanceColor) this.debris.instanceColor.needsUpdate = true;
+      this.debris.send();
     }
   };
 
@@ -32969,7 +32802,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
   function iconCanvas(icon, rarity, size = 128) {
     const c = document.createElement("canvas");
     c.width = c.height = size;
-    const g = c.getContext("2d");
+    const g = c.getContext("2d", { willReadFrequently: true });
     const col = RARITY[rarity]?.color || "#ccc";
     const s = size / 100;
     g.scale(s, s);
@@ -33279,6 +33112,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
         this.states.set(msg.id, pack(msg));
         return;
       }
+      if (msg.t === "leave") this.states.delete(msg.id);
       if (msg.t === "shot" && Array.isArray(msg.b) && msg.b.length > 1 && bytes(msg) > MAX_BYTES - 60) {
         const h = msg.b.length >> 1;
         this.send({ ...msg, b: msg.b.slice(0, h) });
@@ -33668,7 +33502,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     c.width = c.height = size;
     let s = 11 + key.length * 97 + key.charCodeAt(0) * 13;
     const r = () => (s = (s * 9301 + 49297) % 233280) / 233280;
-    draw(c.getContext("2d"), r, size);
+    draw(c.getContext("2d", { willReadFrequently: true }), r, size);
     const t2 = new CanvasTexture(c);
     t2.colorSpace = SRGBColorSpace;
     t2.wrapS = t2.wrapT = RepeatWrapping;
@@ -34154,7 +33988,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     if (tc[key]) return tc[key];
     const c = document.createElement("canvas");
     c.width = c.height = 128;
-    draw(c.getContext("2d"));
+    draw(c.getContext("2d", { willReadFrequently: true }));
     const t2 = new CanvasTexture(c);
     t2.colorSpace = SRGBColorSpace;
     return tc[key] = t2;
@@ -34556,7 +34390,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     if (m) return m;
     const c = document.createElement("canvas");
     c.width = c.height = 256;
-    draw(c.getContext("2d"));
+    draw(c.getContext("2d", { willReadFrequently: true }));
     const t2 = new CanvasTexture(c);
     t2.colorSpace = SRGBColorSpace;
     return mc["disc" + key] = new MeshBasicMaterial({ map: t2, transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending, toneMapped: false, color: new Color(1.9, 1.9, 1.9) });
@@ -36518,7 +36352,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
       const c = document.createElement("canvas");
       c.width = 512;
       c.height = 256;
-      const g = c.getContext("2d"), R2 = 21;
+      const g = c.getContext("2d", { willReadFrequently: true }), R2 = 21;
       g.fillStyle = "rgba(70,190,255,.16)";
       g.fillRect(0, 0, 512, 256);
       g.lineWidth = 3;
@@ -36553,7 +36387,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     if (haloTex) return haloTex;
     const c = document.createElement("canvas");
     c.width = c.height = 128;
-    const g = c.getContext("2d"), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    const g = c.getContext("2d", { willReadFrequently: true }), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
     gr.addColorStop(0, "rgba(255,255,255,0.55)");
     gr.addColorStop(0.35, "rgba(255,255,255,0.22)");
     gr.addColorStop(1, "rgba(255,255,255,0)");
@@ -36564,7 +36398,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     return haloTex;
   }
   function drawBubble(cv, text) {
-    const g = cv.getContext("2d");
+    const g = cv.getContext("2d", { willReadFrequently: true });
     g.clearRect(0, 0, cv.width, cv.height);
     g.font = "600 34px Rubik, Arial, sans-serif";
     setDir(g, String(text));
@@ -36800,8 +36634,10 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
       this.slideK = 0;
       this.skinned = [[body2, this.bodyMat], ...this.arms.map((m) => [m, this.bodyMat]), ...this.legMeshes.map((m) => [m, this.darkMat]), [headM, this.headMat], ...this.handMeshes.map((m) => [m, this.headMat])];
     }
+    // (canvases that become textures are kept in main memory, willReadFrequently: from a canvas on the graphics card the
+    // browser has to bring the picture back first, and the game stood still for up to 0.3 s at every hit)
     drawLabel() {
-      const g = this.labelCanvas.getContext("2d");
+      const g = this.labelCanvas.getContext("2d", { willReadFrequently: true });
       g.clearRect(0, 0, 256, 72);
       g.textAlign = "center";
       g.lineWidth = 6;
@@ -36820,6 +36656,13 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
       g.fillRect(38, 44, 180, 14);
       g.fillStyle = f > 0.5 ? "#4ade80" : f > 0.25 ? "#fbbf24" : "#ef4444";
       g.fillRect(40, 46, 176 * f, 10);
+      const small = this.labelSmall || (this.labelSmall = [128, 64, 32, 16].map((w) => Object.assign(document.createElement("canvas"), { width: w, height: 72 * w / 256 | 0 })));
+      small.forEach((c, i) => {
+        const s = c.getContext("2d", { willReadFrequently: true });
+        s.clearRect(0, 0, c.width, c.height);
+        s.drawImage(i ? small[i - 1] : this.labelCanvas, 0, 0, c.width, c.height);
+      });
+      this.labelTex.mipmaps = [this.labelCanvas, ...small];
       this.labelTex.needsUpdate = true;
     }
     setInfo(name, hp, maxHp, tag3 = "") {
@@ -37091,7 +36934,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
   var TUT_ORIGIN = new Vector3(0, 0, 1100);
   var Y0 = 140;
   function drawSign(c, title, text, color) {
-    const W2 = c.width, H2 = c.height, g = c.getContext("2d");
+    const W2 = c.width, H2 = c.height, g = c.getContext("2d", { willReadFrequently: true });
     setDir(g, title);
     g.shadowBlur = 0;
     const grd = g.createLinearGradient(0, 0, 0, H2);
@@ -37145,7 +36988,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     return x;
   };
   function drawPad(c, color, label) {
-    const S2 = c.width, g = c.getContext("2d");
+    const S2 = c.width, g = c.getContext("2d", { willReadFrequently: true });
     g.clearRect(0, 0, S2, S2);
     setDir(g, label);
     g.strokeStyle = color;
@@ -37254,9 +37097,9 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
       const grp2 = new Group();
       const map = canvasTexture(1024, 560);
       map.anisotropy = 4;
-      const say = () => [t("sign." + key + ".t"), t("sign." + key)];
-      drawn.push({ say: () => say().join(" ").replace(" \xB6", ""), draw: () => {
-        drawSign(map.image, ...say(), color);
+      const say2 = () => [t("sign." + key + ".t"), t("sign." + key)];
+      drawn.push({ say: () => say2().join(" ").replace(" \xB6", ""), draw: () => {
+        drawSign(map.image, ...say2(), color);
         map.needsUpdate = true;
       } });
       const mat2 = new MeshBasicMaterial({ map, toneMapped: false, color: new Color(1.25, 1.25, 1.25), side: DoubleSide });
@@ -37330,6 +37173,19 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
       duelBot: new Vector3(O.x + 194, Y0 + 2.05, O.z)
     };
   }
+
+  // js/chat-safe.js
+  var CONTACTS = [
+    /\S*@\S+/gu,
+    // e-mail and @account
+    /(?:[a-z]{2,}:\/\/|www\.)\S*/giu,
+    // a link
+    /[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*\.(?:[a-z]{2,}|рф)(?![\p{L}\p{N}])(?:\/\S*)?/giu,
+    // a web address without the beginning
+    /\+?\p{Nd}(?:[\s().-]*\p{Nd}){5,}/gu
+    // six digits or more, also with spaces or dashes between them
+  ];
+  var safeChat = (text) => CONTACTS.reduce((s, re) => s.replace(re, "***"), String(text));
 
   // js/main.js
   var $ = (id) => document.getElementById(id);
@@ -37440,24 +37296,64 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
   vmPass.clear = false;
   vmPass.clearDepth = true;
   composer.addPass(vmPass);
-  var bloom = new UnrealBloomPass(new Vector2(innerWidth, innerHeight), 0.35, 0.4, 0.95);
+  var Glow = class extends UnrealBloomPass {
+    render(rd, writeBuffer, readBuffer) {
+      const auto = rd.autoClear, Q = this.fsQuad;
+      rd.getClearColor(this._oldClearColor);
+      const alpha = rd.getClearAlpha();
+      rd.autoClear = false;
+      rd.setClearColor(this.clearColor, 0);
+      const draw = (mat2, target) => {
+        Q.material = mat2;
+        rd.setRenderTarget(target);
+        rd.clear();
+        Q.render(rd);
+      };
+      this.highPassUniforms.tDiffuse.value = readBuffer.texture;
+      this.highPassUniforms.luminosityThreshold.value = this.threshold;
+      draw(this.materialHighPassFilter, this.renderTargetBright);
+      let from = this.renderTargetBright;
+      for (let i = 0; i < this.nMips; i++) {
+        const B2 = this.separableBlurMaterials[i], U = B2.uniforms;
+        U.colorTexture.value = from.texture;
+        U.direction.value = UnrealBloomPass.BlurDirectionX;
+        draw(B2, this.renderTargetsHorizontal[i]);
+        U.colorTexture.value = this.renderTargetsHorizontal[i].texture;
+        U.direction.value = UnrealBloomPass.BlurDirectionY;
+        draw(B2, this.renderTargetsVertical[i]);
+        from = this.renderTargetsVertical[i];
+      }
+      const C = this.compositeMaterial.uniforms;
+      C.bloomStrength.value = this.strength;
+      C.bloomRadius.value = this.radius;
+      C.bloomTintColors.value = this.bloomTintColors;
+      draw(this.compositeMaterial, this.renderTargetsHorizontal[0]);
+      rd.setClearColor(this._oldClearColor, alpha);
+      rd.autoClear = auto;
+    }
+  };
+  var bloom = new Glow(new Vector2(innerWidth, innerHeight), 0.35, 0.4, 0.95);
   composer.addPass(bloom);
-  var finalPass = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uCA: { value: 15e-4 }, uVig: { value: 0.22 }, uDamage: { value: 0 }, uSpeed: { value: 0 }, uLow: { value: 0 } },
-    vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-    fragmentShader: `
-  uniform sampler2D tDiffuse; uniform float uTime,uCA,uVig,uDamage,uSpeed,uLow; varying vec2 vUv;
+  var finalPass = new ShaderPass(new RawShaderMaterial({
+    uniforms: { tDiffuse: { value: null }, tBloom: { value: bloom.renderTargetsHorizontal[0].texture }, uBloom: { value: 1 }, toneMappingExposure: { value: 1 }, uTime: { value: 0 }, uCA: { value: 15e-4 }, uVig: { value: 0.22 }, uDamage: { value: 0 }, uSpeed: { value: 0 }, uLow: { value: 0 } },
+    vertexShader: `precision highp float; uniform mat4 modelViewMatrix, projectionMatrix; attribute vec3 position; attribute vec2 uv;
+  varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader: `precision highp float;
+  #include <tonemapping_pars_fragment>
+  #include <colorspace_pars_fragment>
+  uniform sampler2D tDiffuse, tBloom; uniform float uTime,uCA,uVig,uDamage,uSpeed,uLow,uBloom; varying vec2 vUv;
+  vec3 pic(vec2 p){ vec3 c = texture2D(tDiffuse, p).rgb; if(uBloom > 0.5) c += texture2D(tBloom, p).rgb; return c; }
   float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
   void main(){
     vec2 c = vUv-0.5; float r = length(c);
     float ca = uCA + uSpeed*0.006;
     vec3 col;
-    col.r = texture2D(tDiffuse, vUv - c*ca).r;
-    col.g = texture2D(tDiffuse, vUv).g;
-    col.b = texture2D(tDiffuse, vUv + c*ca).b;
+    col.r = pic(vUv - c*ca).r;
+    col.g = pic(vUv).g;
+    col.b = pic(vUv + c*ca).b;
     if(uSpeed > 0.01){
       vec3 acc = col;
-      for(int i=1;i<6;i++) acc += texture2D(tDiffuse, vUv - c*float(i)*0.013*uSpeed).rgb;
+      for(int i=1;i<6;i++) acc += pic(vUv - c*float(i)*0.013*uSpeed);
       col = mix(col, acc/6.0, smoothstep(0.12,0.55,r)*uSpeed);
       float ang = atan(c.y,c.x)/6.2831*64.0;
       float h = hash(vec2(floor(ang), floor(uTime*16.0)));
@@ -37472,17 +37368,16 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     float edge = smoothstep(0.22,0.8,r);
     col = mix(col, col*vec3(1.3,0.25,0.25)+vec3(0.12,0.0,0.0), clamp(uDamage+pulse*0.6,0.0,1.0)*edge);
     col += (hash(vUv*vec2(1920.0,1080.0)+fract(uTime))-0.5)*0.006;
-    gl_FragColor = vec4(col,1.0);
+    gl_FragColor = sRGBTransferOETF(vec4(ACESFilmicToneMapping(col),1.0));
   }`
-  });
+  }));
   composer.addPass(finalPass);
-  composer.addPass(new OutputPass());
   var fxaa = new ShaderPass(FXAAShader);
   composer.addPass(fxaa);
   function flareTex(size, stops) {
     const c = document.createElement("canvas");
     c.width = c.height = size;
-    const g = c.getContext("2d"), gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    const g = c.getContext("2d", { willReadFrequently: true }), gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
     stops.forEach(([o, col]) => gr.addColorStop(o, col));
     g.fillStyle = gr;
     g.fillRect(0, 0, size, size);
@@ -37508,7 +37403,11 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
   var fx = new FX(scene, world, "high");
   var sfx = new Sfx();
   var net = new Net(onMessage, onNetStatus);
-  net.canHost = () => inGame && !document.hidden;
+  net.canHost = () => inGame && !tut && !document.hidden;
+  var leftMatch = false;
+  function say(msg) {
+    if (inGame && !tut) net.send(msg);
+  }
   var COLORS = ["#ff4d6d", "#ff9f1c", "#ffe600", "#4ade80", "#22d3ee", "#3b82f6", "#a855f7", "#f472b6", "#ffffff", "#94a3b8"];
   var BOT_NAMES = ["Botrick", "Cubey", "Sir Shootsalot", "Roofus", "Blocky McBlock", "Pew Pew Pete", "Ledge Lord", "Squarebert", "Captain Cube", "Gravity Gary"];
   var roundState = () => ({
@@ -37601,8 +37500,8 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
   }
   var loadedProfile = DEMO ? {} : loadProfile();
   var saved = typeof loadedProfile.then === "function" ? {} : loadedProfile;
-  var IU_NAME = !DEMO && !!globalThis.IUArena;
-  var iuName = () => typeof globalThis.IUArena.playerName === "string" ? globalThis.IUArena.playerName.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, 32) : "";
+  var IU_NAME = !DEMO && (ARENA_BUILD || !!globalThis.IUArena);
+  var iuName = () => typeof globalThis.IUArena?.playerName === "string" ? globalThis.IUArena.playerName.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, 32) : "";
   var shownName = (n) => n || t("player.anon");
   var ownName = (p) => IU_NAME ? iuName() : p.name || "Player" + (Math.random() * 900 + 100 | 0);
   var me = makeEntity("p" + Math.random().toString(36).slice(2, 10), ownName(saved), saved.color || COLORS[Math.random() * 8 | 0]);
@@ -37758,7 +37657,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     });
   });
   $("clickToPlay").addEventListener("click", (e) => {
-    if (!inGame || e.target.closest(".langRow, .fullBtn")) return;
+    if (!inGame || e.target.closest(".langRow, button")) return;
     if (touchMode) {
       mouseFreed = false;
       $("clickToPlay").classList.add("hidden");
@@ -37957,7 +37856,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
       s.innerHTML = [["auto", t("lang.auto")], ["ru", "\u0420\u0443\u0441\u0441\u043A\u0438\u0439"], ["en", "English"], ["ar", "\u0627\u0644\u0639\u0631\u0628\u064A\u0629"], ["es", "Espa\xF1ol"]].map(([v, n2]) => `<option value="${v}">${n2}</option>`).join("");
       s.value = Lang.choice;
     });
-    if (!me.name) $("nameInput").value = shownName("");
+    if (!me.name) showName();
     const n = num(UPGRADES.length);
     $("galleryTitle").innerHTML = esc(t("menu.gallery", { n: UPGRADES.length })).replace(n, `<b>${n}</b>`);
     for (const [d, u] of galleryCards) d.innerHTML = `<img src="${iconURL(u.icon, u.rarity, 96)}"><b>${esc(tn(u.name))}</b><i>${t("rar." + u.rarity)}</i>`;
@@ -37994,9 +37893,44 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
   document.addEventListener("change", (e) => {
     if (e.target.classList.contains("langSel")) Lang.set(e.target.value);
   });
+  function showName() {
+    const el = $("nameInput");
+    if (el.tagName === "INPUT") {
+      el.value = shownName(me.name);
+      el.readOnly = IU_NAME;
+    } else el.textContent = shownName(me.name);
+  }
+  var SENS = [0.2, 3, 0.05];
+  function setSens(v) {
+    sens = clamp3(Math.round(v / SENS[2]) * SENS[2], SENS[0], SENS[1]);
+    const el = $("sens");
+    el.setAttribute("aria-valuenow", sens.toFixed(2));
+    el.style.setProperty("--k", (sens - SENS[0]) / (SENS[1] - SENS[0]));
+  }
+  function setupSens() {
+    const el = $("sens"), rtl = () => document.documentElement.dir === "rtl";
+    const at = (e) => {
+      const r = el.getBoundingClientRect(), k = clamp3((e.clientX - r.left - 9) / (r.width - 18), 0, 1);
+      setSens(SENS[0] + (rtl() ? 1 - k : k) * (SENS[1] - SENS[0]));
+    };
+    el.addEventListener("pointerdown", (e) => {
+      el.setPointerCapture(e.pointerId);
+      at(e);
+    });
+    el.addEventListener("pointermove", (e) => {
+      if (el.hasPointerCapture(e.pointerId)) at(e);
+    });
+    el.addEventListener("keydown", (e) => {
+      const side = rtl() ? -1 : 1, d = { ArrowRight: side, ArrowLeft: -side, ArrowUp: 1, ArrowDown: -1, PageUp: 10, PageDown: -10, Home: -99, End: 99 }[e.key];
+      if (d) {
+        e.preventDefault();
+        setSens(sens + d * SENS[2]);
+      }
+    });
+    setSens(sens);
+  }
   function buildMenu() {
-    $("nameInput").value = shownName(me.name);
-    $("nameInput").readOnly = IU_NAME;
+    showName();
     const sw = $("swatches");
     COLORS.forEach((c) => {
       const d = document.createElement("div");
@@ -38012,7 +37946,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
       sw.appendChild(d);
     });
     $("quality").value = quality;
-    $("sens").value = sens;
+    setupSens();
     const gal = $("gallery");
     const pool = [...UPGRADES].sort(() => Math.random() - 0.5).slice(0, 14).sort((a2, b) => RARITY[b.rarity].idx - RARITY[a2.rarity].idx);
     for (const u of pool) {
@@ -38025,7 +37959,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     $("playBtn").onclick = () => withProfile(() => startGame(false));
     $("tutBtn").onclick = () => withProfile(() => startGame(true));
     $("custBtn").onclick = openWardrobe;
-    $("tutExit").onclick = exitTutorial;
+    $("tutExit").onclick = $("pauseMenu").onclick = exitToMenu;
     $("nameInput").addEventListener("keydown", (e) => {
       if (e.key === "Enter") withProfile(() => startGame(false));
     });
@@ -38155,28 +38089,32 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
   }
   var basePR = 1;
   var resScale = 1;
+  var tuned = /* @__PURE__ */ new Map();
+  var tuneKey = () => [quality, innerWidth, innerHeight].join();
   function setPR() {
     const pr = basePR * resScale;
     if (Math.abs(renderer.getPixelRatio() - pr) < 0.01) return;
     renderer.setPixelRatio(pr);
-    composer.setPixelRatio(pr);
-    onResize();
+    fitPictures();
+  }
+  function lightsFor(q) {
+    sun.castShadow = q !== "low";
+    renderer.shadowMap.type = q === "high" ? PCFSoftShadowMap : PCFShadowMap;
+    fx.setLightCount(q === "high" ? 3 : q === "medium" ? 1 : 0);
   }
   function applyQuality() {
     const dpr = DEMO ? 1 : devicePixelRatio || 1;
     basePR = quality === "high" ? Math.min(dpr, touchMode ? 1.5 : 2) : quality === "medium" ? Math.min(dpr, 1.25) : Math.min(dpr, 1);
-    resScale = 1;
-    renderer.setPixelRatio(basePR);
-    composer.setPixelRatio(basePR);
-    onResize();
+    resScale = tuned.get(tuneKey()) || 1;
+    setPR();
+    fitPictures();
     const ns = quality === "low" ? 0 : MSAA;
     for (const t2 of [composer.renderTarget1, composer.renderTarget2]) if (t2.samples !== ns) {
       t2.samples = ns;
       t2.dispose();
     }
     fxaa.enabled = ns === 0;
-    sun.castShadow = quality !== "low";
-    renderer.shadowMap.type = quality === "high" ? PCFSoftShadowMap : PCFShadowMap;
+    lightsFor(quality);
     const ms = quality === "high" ? 2048 : 1024;
     if (sun.shadow.mapSize.x !== ms) {
       sun.shadow.mapSize.set(ms, ms);
@@ -38186,16 +38124,44 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
       }
     }
     bloom.enabled = quality !== "low";
+    finalPass.uniforms.uBloom.value = bloom.enabled ? 1 : 0;
     flare.visible = quality === "high";
     fx.q = quality === "low" ? 0.45 : quality === "medium" ? 0.75 : 1;
-    fx.setLightCount(quality === "high" ? 3 : quality === "medium" ? 1 : 0);
   }
   var frameMs = 16.7;
   var resT = 0;
-  var goodChecks = 0;
   var slowChecks = 0;
+  var slowRes = 0;
+  var RES = [1, 0.9, 0.8, 0.7];
+  var resFor = (ms, want) => RES.find((s) => s <= resScale * Math.sqrt(want / ms) + 0.02) || 0.7;
+  var lowering = false;
+  var qualityPicked = false;
+  $("quality").addEventListener("change", () => {
+    qualityPicked = true;
+  });
+  async function lowerQuality(far = false) {
+    if (lowering) return;
+    lowering = true;
+    const q = quality === "high" && !far ? "medium" : "low";
+    warmFor = q;
+    try {
+      await warmShaders(q);
+    } catch (e) {
+    }
+    lowering = false;
+    quality = q;
+    $("quality").value = quality;
+    saveProfile({ quality });
+    applyQuality();
+    frameMs = 16.7;
+    if (!Loader2.active) tellQuality();
+  }
+  function tellQuality() {
+    const q = quality;
+    if (inGame) later(() => addChatLine("", "#9ca3af", () => t("msg.quality", { q: t("menu." + q) })), 0);
+  }
   function adaptResolution(rawMs, dt) {
-    if (DEMO || Loader2.active || document.hidden) {
+    if (DEMO || lowering || Loader2.active || document.hidden) {
       resT = 0;
       return;
     }
@@ -38203,34 +38169,59 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     resT += dt;
     if (resT < 1.2) return;
     resT = 0;
-    if (frameMs > 21 && resScale > 0.71) {
-      resScale = Math.max(0.7, resScale - 0.05);
-      goodChecks = 0;
-      slowChecks = 0;
+    if (frameMs > 22 && resScale > 0.71) {
+      if (++slowRes < 3) return;
+      slowRes = slowChecks = 0;
+      resScale = Math.min(RES[RES.indexOf(resScale) + 1] || 0.7, resFor(frameMs, 16));
       setPR();
+      tuned.set(tuneKey(), resScale);
+      frameMs = 16.7;
       return;
     }
+    slowRes = 0;
     if (frameMs > 36 && resScale < 0.71 && quality !== "low") {
       if (++slowChecks >= 3) {
         slowChecks = 0;
-        quality = quality === "high" ? "medium" : "low";
-        $("quality").value = quality;
-        saveProfile({ quality });
-        applyQuality();
-        frameMs = 16.7;
-        goodChecks = 0;
-        addChatLine("", "#9ca3af", () => t("msg.quality", { q: t("menu." + quality) }));
+        lowerQuality();
       }
       return;
     }
     slowChecks = 0;
-    if (frameMs < 17.8) {
-      if (++goodChecks >= 4 && resScale < 1) {
-        resScale = Math.min(1, resScale + 0.05);
-        goodChecks = 0;
+  }
+  async function tune() {
+    if (DEMO) return;
+    const t0 = performance.now();
+    const gl = renderer.getContext(), px2 = new Uint8Array(4), q0 = quality;
+    for (let round = 0; round < 3; round++) {
+      let ms = 1e9;
+      for (let i = 0; i < 7; i++) {
+        const t2 = performance.now();
+        composer.render();
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px2);
+        if (i > 1) ms = Math.min(ms, performance.now() - t2);
+        await new Promise((r) => setTimeout(r, 0));
+      }
+      const most = qualityPicked ? 36 : 25;
+      if (ms * 0.55 > most && quality !== "low") {
+        await lowerQuality(ms * 0.55 * 0.5 > most);
+        continue;
+      }
+      const s = ms > 15 ? resFor(ms, 14) : ms < 8 ? resFor(ms, 12) : resScale;
+      if (s !== resScale) {
+        resScale = s;
         setPR();
       }
-    } else goodChecks = 0;
+      tuned.set(tuneKey(), resScale);
+      break;
+    }
+    if (quality !== q0) tellQuality();
+    if (quality !== q0) for (let i = 0, calm = 0, t2 = performance.now(); i < 400 && calm < 40; i++) {
+      await new Promise((r) => requestAnimationFrame(r));
+      const n = performance.now();
+      calm = n - t2 < 45 ? calm + 1 : 0;
+      if (n - t0 > 6e3) break;
+      t2 = n;
+    }
   }
   var myProfile = () => ({ ...IU_NAME ? {} : { name: me.name }, color: me.color, quality, sens, outfit: me.outfit });
   var netStarted = false;
@@ -38241,7 +38232,6 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     closeWardrobe();
     me.name = IU_NAME ? iuName() : ($("nameInput").value.trim() || me.name).slice(0, 16);
     quality = $("quality").value;
-    sens = parseFloat($("sens").value) || 1;
     if (profileHere) saveProfile(myProfile());
     me.avatar.setColor(me.color);
     me.avatar.setInfo(shownName(me.name), me.hp, me.stats.maxHp);
@@ -38254,9 +38244,12 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     mouseFreed = false;
     markPlaying();
     if (tutorial) startTutorial();
-    else if (!netStarted) {
-      netStarted = true;
-      net.start();
+    else {
+      leftMatch = false;
+      if (!netStarted) {
+        netStarted = true;
+        net.start();
+      }
     }
     spawnEntity(me);
     if (touchMode) {
@@ -38273,25 +38266,26 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     });
     renderOwned();
     Loader2.set(0.5, t("load.shaders"));
-    warmUp().then(() => Loader2.hide(1100));
+    warmUp().then(tune).catch(() => {
+    }).then(() => Loader2.hide(1100));
   }
   var warming = null;
+  var warmFor = "";
   var shown3D = !ARENA_BUILD;
   function warmUp() {
-    if (warming) return warming;
+    if (warming) {
+      const same = warmFor === quality;
+      warmFor = quality;
+      return same ? warming : warming.then(warmUp);
+    }
+    warmFor = quality;
     warming = (async () => {
       try {
         await paintTextures();
         camera.updateMatrixWorld();
-        if (ARENA_BUILD || DEMO) await compileStepByStep();
-        else if (renderer.compileAsync) {
-          await renderer.compileAsync(scene, camera);
-          await renderer.compileAsync(vm.scene, camera);
-        } else {
-          renderer.compile(scene, camera);
-          renderer.compile(vm.scene, camera);
-        }
+        await warmShaders(quality);
       } catch (e) {
+        console.warn("shader warm-up:", e);
       }
       shown3D = true;
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -38300,38 +38294,173 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     });
     return warming;
   }
-  async function compileStepByStep() {
-    const gl = renderer.getContext(), done = new Set(renderer.info.programs), keys2 = /* @__PURE__ */ new Set();
+  var WARM = 30;
+  var warmed = /* @__PURE__ */ new Set();
+  var shaderKey = (m) => [
+    m.type,
+    m.isShaderMaterial ? m.uuid : "",
+    m.transparent,
+    m.side,
+    m.blending,
+    m.toneMapped,
+    m.fog,
+    m.flatShading,
+    m.vertexColors,
+    m.alphaTest,
+    m.depthTest,
+    m.depthWrite,
+    m.colorWrite,
+    m.premultipliedAlpha,
+    ...["map", "emissiveMap", "normalMap", "roughnessMap", "metalnessMap", "alphaMap", "envMap"].map((k) => m[k] ? 1 : 0)
+  ].join();
+  var drawKey = (o) => {
+    const g = o.geometry;
+    return [[].concat(o.material).map(shaderKey), o.type, g ? Object.keys(g.attributes).sort() : "", o.castShadow, o.receiveShadow, o.instanceColor ? 1 : 0].join();
+  };
+  var closet = null;
+  async function fillCloset(pause) {
+    if (closet) return;
+    closet = [];
+    const seen = /* @__PURE__ */ new Set(), pictures = /* @__PURE__ */ new Set(), bags = [scene, vm.scene].map((sc2) => {
+      const g = new Group();
+      g.visible = g.matrixWorldAutoUpdate = false;
+      sc2.add(g);
+      return g;
+    });
+    const take = (o) => {
+      if (!o.material || o.isSprite) return;
+      for (const m of [].concat(o.material)) for (const k of ["map", "emissiveMap", "normalMap"]) if (m[k] && m[k].image) pictures.add(m[k]);
+      const key = drawKey(o);
+      if (seen.has(key) || o.isInstancedMesh) return;
+      seen.add(key);
+      for (const g of bags) {
+        const c = new o.constructor(o.geometry, o.material);
+        c.castShadow = o.castShadow;
+        c.receiveShadow = o.receiveShadow;
+        g.add(c);
+      }
+    };
+    const doll = new Avatar(scene, "#ffffff", "", false);
+    doll.setVisible(false);
+    const most = Math.max(...CATS.map((c) => c.items.length));
+    for (let i = 1; i <= most; i++) {
+      doll.setOutfit(encodeOutfit(CATS.map((c) => i <= c.items.length ? i : 0)));
+      doll.root.traverse(take);
+      if (i % 4 === 0) await pause();
+    }
+    doll.setBodyLook(2147483647);
+    doll.setLook(65535);
+    doll.root.traverse(take);
+    await pause();
+    for (let k = 0; k < KNIVES.length; k++) {
+      makeKnifeModel(k).traverse(take);
+      if (k % 4 === 3) await pause();
+    }
+    for (const [g, list] of [[SHOTGUN, SHOTGUNS], [SNIPER, SNIPERS]]) for (let k = 0; k < list.length; k++) {
+      makeGunModel(g, k).group.traverse(take);
+      if (k % 4 === 3) await pause();
+    }
+    doll.dispose();
+    scene.traverse((o) => {
+      if (o.material) {
+        for (const m of [].concat(o.material)) for (const k of ["map", "emissiveMap", "normalMap", "roughnessMap"]) if (m[k] && m[k].image) pictures.add(m[k]);
+      }
+    });
+    fx.samples().forEach(take);
+    for (const t2 of pictures) {
+      renderer.initTexture(t2);
+      await pause();
+    }
+  }
+  async function warmShaders(q) {
+    const gl = renderer.getContext(), done = new Set(renderer.info.programs), pause = () => new Promise((r) => setTimeout(r, 0));
+    const target = new WebGLRenderTarget(16, 16, { type: HalfFloatType, samples: composer.renderTarget1.samples });
     const settle = async () => {
       for (const p of renderer.info.programs) {
         if (done.has(p)) continue;
         done.add(p);
+        if (!DEMO) for (let i = 0; i < 400 && p.isReady && !p.isReady(); i++) await new Promise((r) => setTimeout(r, 4));
         gl.getProgramParameter(p.program, gl.LINK_STATUS);
-        await new Promise((r) => setTimeout(r, 0));
+        await pause();
       }
     };
+    const as = (fn) => {
+      lightsFor(q);
+      renderer.setRenderTarget(target);
+      try {
+        fn();
+      } finally {
+        renderer.setRenderTarget(null);
+        lightsFor(quality);
+      }
+    };
+    await fillCloset(pause);
     for (const sc2 of [scene, vm.scene]) {
-      const list = [];
+      const list = [], lights = [];
       sc2.traverse((o) => {
-        if (o.material) list.push(o);
+        if (o.isLight) lights.push(o);
+        else if (o.material && o !== flare) list.push(o);
       });
+      const todo = [], asked = /* @__PURE__ */ new Set();
       for (const o of list) {
-        const g = o.geometry, mats2 = Array.isArray(o.material) ? o.material : [o.material];
-        const key = mats2.map((m) => m.uuid).join() + o.type + (g ? Object.keys(g.attributes).join() + Object.keys(g.morphAttributes).join() : "") + (o.instanceColor ? 1 : 0);
-        if (keys2.has(key)) continue;
-        keys2.add(key);
-        renderer.compile(o, camera, sc2);
-        await settle();
+        if (q !== warmFor) return;
+        const key = [q, sc2 === scene, drawKey(o)].join();
+        if (warmed.has(key) || asked.has(key)) continue;
+        asked.add(key);
+        todo.push([key, o]);
+        as(() => renderer.compile(o, camera, sc2));
+        await pause();
+      }
+      await settle();
+      for (const [key, o] of todo) {
+        if (q !== warmFor) return;
+        warmed.add(key);
+        const g = o.geometry;
+        as(() => {
+          const shut = [], mask = o.layers.mask, seen = camera.layers.mask, cull = o.frustumCulled, count = o.count, range = g && g.drawRange.count;
+          for (let p = o; p; p = p.parent) if (!p.visible) {
+            shut.push(p);
+            p.visible = true;
+          }
+          for (const l of lights) l.layers.enable(WARM);
+          o.layers.set(WARM);
+          camera.layers.set(WARM);
+          o.frustumCulled = false;
+          if (o.isInstancedMesh && !count) o.count = 1;
+          if (g && !range) g.drawRange.count = 3;
+          try {
+            renderer.render(sc2, camera);
+          } finally {
+            o.layers.mask = mask;
+            camera.layers.mask = seen;
+            o.frustumCulled = cull;
+            if (o.isInstancedMesh) o.count = count;
+            if (g) g.drawRange.count = range;
+            for (const l of lights) l.layers.disable(WARM);
+            for (const p of shut) p.visible = false;
+          }
+        });
+        await pause();
       }
     }
     const quad = new Mesh(new PlaneGeometry(2, 2));
     for (const pass of composer.passes) for (const v of Object.values(pass)) for (const m of [].concat(v)) {
-      if (!m || !m.isMaterial) continue;
+      if (!m || !m.isMaterial || pass.enabled === false) continue;
       quad.material = m;
+      renderer.setRenderTarget(pass === fxaa || pass === finalPass && !fxaa.enabled ? null : target);
       renderer.compile(quad, camera);
+      renderer.setRenderTarget(null);
       await settle();
     }
     quad.geometry.dispose();
+    target.dispose();
+    const px2 = new Uint8Array(4), sync = !DEMO && gl.fenceSync ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) : null;
+    if (sync) {
+      gl.flush();
+      for (let i = 0; i < 1500 && gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED; i++) await new Promise((r) => setTimeout(r, 10));
+      gl.deleteSync(sync);
+    }
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px2);
   }
   function applyStats(e) {
     const oldMax = e.stats.maxHp, oldSt = e.gunSt || [e.stats, null, null];
@@ -38744,7 +38873,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
   }
   function flushShots() {
     for (const [o, l] of outShots) {
-      for (let i = 0; i < l.length; i += 40) net.send({ t: "shot", o, b: l.slice(i, i + 40) });
+      for (let i = 0; i < l.length; i += 40) say({ t: "shot", o, b: l.slice(i, i + 40) });
     }
     outShots.clear();
   }
@@ -38822,7 +38951,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
   var holeTex = (() => {
     const c = document.createElement("canvas");
     c.width = c.height = 64;
-    const g = c.getContext("2d");
+    const g = c.getContext("2d", { willReadFrequently: true });
     const gr = g.createRadialGradient(32, 32, 0, 32, 32, 30);
     gr.addColorStop(0, "rgba(8,8,10,1)");
     gr.addColorStop(0.25, "rgba(15,14,14,.95)");
@@ -38844,7 +38973,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     t2.colorSpace = SRGBColorSpace;
     return t2;
   })();
-  var holeMesh = new InstancedMesh(new PlaneGeometry(1, 1), new MeshStandardMaterial({
+  var holeMesh = new Many(new PlaneGeometry(1, 1), new MeshStandardMaterial({
     map: holeTex,
     transparent: true,
     depthWrite: false,
@@ -38853,8 +38982,6 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     polygonOffsetFactor: -4,
     polygonOffsetUnits: -4
   }), HOLES);
-  holeMesh.count = 0;
-  holeMesh.frustumCulled = false;
   holeMesh.renderOrder = 1;
   scene.add(holeMesh);
   var holeI = 0;
@@ -38870,16 +38997,13 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     _q2.setFromUnitVectors(ZAX, _hn);
     _q2.multiply(new Quaternion().setFromAxisAngle(ZAX, Math.random() * 6.28));
     const s = (0.16 + Math.random() * 0.06) * Math.min(3, Math.sqrt(size));
-    holeMesh.setMatrixAt(holeI, _m42.compose(_hp, _q2, _sc.set(s, s, 1)));
+    holeMesh.put(holeI, _m42.compose(_hp, _q2, _sc.set(s, s, s)));
     holeI = (holeI + 1) % HOLES;
     holeMesh.count = Math.max(holeMesh.count, holeI === 0 ? HOLES : holeI);
-    holeMesh.instanceMatrix.needsUpdate = true;
     fx.smokePuff(_hp, 2, 0.08, 0.25, 0.7, 0.5, 0.5);
   }
   var CASES = 30;
-  var caseMesh = new InstancedMesh(new CylinderGeometry(0.012, 0.012, 0.05, 8), new MeshStandardMaterial({ color: 13148746, metalness: 1, roughness: 0.3 }), CASES);
-  caseMesh.frustumCulled = false;
-  caseMesh.count = 0;
+  var caseMesh = new Many(new CylinderGeometry(0.012, 0.012, 0.05, 8), new MeshStandardMaterial({ color: 13148746, metalness: 1, roughness: 0.3 }), CASES);
   scene.add(caseMesh);
   var cases = [];
   var caseI = 0;
@@ -38897,11 +39021,16 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
   var _dq = new Quaternion();
   var _e2 = new Euler();
   function updateCases(dt) {
+    holeMesh.send();
     if (!caseMesh.count) return;
+    if (cases.every((c) => c.t <= 0)) {
+      caseI = caseMesh.count = 0;
+      return;
+    }
     for (let i = 0; i < caseMesh.count; i++) {
       const c = cases[i];
       if (!c || c.t <= 0) {
-        caseMesh.setMatrixAt(i, _m42.makeScale(0, 0, 0));
+        caseMesh.put(i, _m42.makeScale(0, 0, 0));
         continue;
       }
       c.t -= dt;
@@ -38920,9 +39049,9 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
       }
       _dq.setFromEuler(_e2.set(c.w.x * dt, c.w.y * dt, c.w.z * dt));
       c.q.multiply(_dq);
-      caseMesh.setMatrixAt(i, _m42.compose(c.p, c.q, _sc.set(1, 1, 1)));
+      caseMesh.put(i, _m42.compose(c.p, c.q, _sc.set(1, 1, 1)));
     }
-    caseMesh.instanceMatrix.needsUpdate = true;
+    caseMesh.send();
   }
   var _n = new V3();
   var _perp = new V3();
@@ -38954,7 +39083,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
         const t2 = nearestTarget(b.p, b.owner, 45, dirN2);
         if (t2) {
           center(t2, _c2).sub(b.p).normalize();
-          dirN2.lerp(_c2, Math.min(1, b.homing * dt)).normalize();
+          dirN2.lerp(_c2, Math.min(1, b.homing * (botAir(b.owner, t2) ? 0.15 : 1) * dt)).normalize();
           b.v.copy(dirN2).multiplyScalar(sp);
         }
       }
@@ -39072,7 +39201,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
   function warpTarget(b, dirN) {
     let best = null, bd = 60;
     for (const t2 of targets) {
-      if (t2.id === b.owner || b.hitSet.has(t2.id) || t2.cloaked || t2.flags & 8) continue;
+      if (t2.id === b.owner || b.hitSet.has(t2.id) || t2.cloaked || t2.flags & 8 || botAir(b.owner, t2)) continue;
       center(t2, _c2).sub(b.p);
       const d = _c2.length();
       if (d < bd && d > 3.5 && _c2.dot(dirN) / d > 0.985) {
@@ -39113,7 +39242,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
       fx.streak(from, to, WARP_C, 0.2, 0.3);
       fx.burst(from, WARP_C, 24, 5, 0.3, 0.5, 0, 2);
       fx.burst(to, WARP_C, 24, 5, 0.3, 0.5, 0, 2);
-      net.send({ t: "fx", k: "kfx", a: from.toArray().map(r2), b: to.toArray().map(r2), c: WARP_C });
+      say({ t: "fx", k: "kfx", a: from.toArray().map(r2), b: to.toArray().map(r2), c: WARP_C });
       if (e === me) {
         sfx.warp(1);
         floatText("an.blink", "#c9a2ff");
@@ -39142,7 +39271,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     if (!b.mini && st.hole > 0) createHole(p, st.hole, b.owner, true);
     if (st.confetti) {
       fx.confetti(p, 25);
-      net.send({ t: "fx", k: "conf", p: p.toArray().map(r2) });
+      say({ t: "fx", k: "conf", p: p.toArray().map(r2) });
     }
   }
   function expire(b) {
@@ -39250,7 +39379,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     if (pts.length > 1) {
       fx.zap(pts, "#9fd8ff");
       sfx.zap();
-      net.send({ t: "fx", k: "zap", pts: pts.map((p) => p.toArray().map(r2)) });
+      say({ t: "fx", k: "zap", pts: pts.map((p) => p.toArray().map(r2)) });
     }
   }
   function heal(e, x) {
@@ -39265,7 +39394,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     }
     const b = botById(id);
     if (b) return receiveHit(b, p);
-    net.send({ t: "hit", to: id, ...p, kb: (p.kb || [0, 0, 0]).map(r2), dmg: r2(p.dmg) });
+    say({ t: "hit", to: id, ...p, kb: (p.kb || [0, 0, 0]).map(r2), dmg: r2(p.dmg) });
   }
   function blocks(t2, from) {
     if (!(t2.guardT > 0 || t2.flags & 32)) return false;
@@ -39286,7 +39415,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
       if (foe && blocks(e, foe.pos)) {
         const d = new V3(foe.pos.x - e.pos.x, 0, foe.pos.z - e.pos.z).normalize(), at = center(e).addScaledVector(d, 1.1);
         blockFx(at, d);
-        net.send({ t: "fx", k: "block", p: at.toArray().map(r2) });
+        say({ t: "fx", k: "block", p: at.toArray().map(r2) });
         e.lastAttacker = { id: p.from, t: now2() };
         if (e.isBot && e.aware) e.aware.set(p.from, now2() + 15);
         if (!e.guardN++) {
@@ -39356,7 +39485,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     fx.explosion(p, r, color);
     sfx.boom(hearVol(p), r);
     fx.shake = Math.max(fx.shake, clamp3(1 - camera.position.distanceTo(p) / (r * 8 + 10), 0, 1) * 0.9);
-    if (broadcast) net.send({ t: "fx", k: "boom", p: p.toArray().map(r2), r: r2(r), c: color });
+    if (broadcast) say({ t: "fx", k: "boom", p: p.toArray().map(r2), r: r2(r), c: color });
     for (const t2 of targets) {
       const c = center(t2);
       const d = c.distanceTo(p), reach = r + 0.6 * t2.scale;
@@ -39384,7 +39513,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     fx.blackHole(p, 1.6, s);
     holes.push({ p: p.clone(), t: 1.6, s, owner });
     sfx.hole();
-    if (broadcast) net.send({ t: "fx", k: "hole", p: p.toArray().map(r2), s, o: owner });
+    if (broadcast) say({ t: "fx", k: "hole", p: p.toArray().map(r2), s, o: owner });
   }
   function updateHoles(dt) {
     for (let i = holes.length - 1; i >= 0; i--) {
@@ -39412,7 +39541,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
       e.burn = null;
       e.shieldHp = e.stats.shield;
       reviveFx(e.pos);
-      net.send({ t: "fx", k: "revive", p: e.pos.toArray().map(r2) });
+      say({ t: "fx", k: "revive", p: e.pos.toArray().map(r2) });
       if (e === me) {
         const n = e.stats.extraLife - e.livesUsed;
         announce(() => t("an.life", { n }), "#ffd23f");
@@ -39437,7 +39566,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     const bomb = e.stats.deathBomb;
     const lost = e.upgrades.slice();
     onDeath(msg);
-    net.send(msg);
+    say(msg);
     if (bomb > 0) explodeAt(e.pos.clone().add(new V3(0, 1, 0)), 5 + bomb * 2.5, 50 * bomb, e.id, e.color, 0, "boom");
     e.upgrades = [];
     e.pending = [];
@@ -39652,7 +39781,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     const up = new V3(d.x * 0.5, 1, d.z * 0.5).normalize();
     fx.jumpRing(e.pos, e.color);
     fx.dashBurst(e.pos, up, e.color);
-    net.send({ t: "fx", k: "dash", p: e.pos.toArray().map(r2), d: up.toArray().map(r2), c: e.color });
+    say({ t: "fx", k: "dash", p: e.pos.toArray().map(r2), d: up.toArray().map(r2), c: e.color });
     if (st.leapBoom) shockwave(e, e.pos.clone().add(new V3(0, 0.4, 0)), 5.5, st.leapBoom, e.color);
     sfx.leap(e === me ? 1 : 0.6 * hearVol(e.pos));
     if (e === me) me.dashFov = 0.8;
@@ -39688,7 +39817,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
       e.ramDmg = st.dashHit;
     }
     fx.dashBurst(e.pos, d, e.color);
-    net.send({ t: "fx", k: "dash", p: e.pos.toArray().map(r2), d: d.toArray().map(r2), c: e.color });
+    say({ t: "fx", k: "dash", p: e.pos.toArray().map(r2), d: d.toArray().map(r2), c: e.color });
     if (e === me) {
       sfx.dash();
       me.dashFov = 1;
@@ -39746,10 +39875,10 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
         if (best) {
           const p = best.pos.clone(), dmg = st.strike, id = e.id;
           strikeTele(p);
-          net.send({ t: "fx", k: "tele", p: p.toArray().map(r2) });
+          say({ t: "fx", k: "tele", p: p.toArray().map(r2) });
           later(() => {
             fx.zap([p.clone().add(new V3(rand(-3, 3), 40, rand(-3, 3))), p.clone().add(new V3(0, 0.5, 0))], "#ff5a6e");
-            net.send({ t: "fx", k: "zap", pts: [p.clone().add(new V3(0, 40, 0)), p].map((v) => v.toArray().map(r2)) });
+            say({ t: "fx", k: "zap", pts: [p.clone().add(new V3(0, 40, 0)), p].map((v) => v.toArray().map(r2)) });
             explodeAt(p.clone().add(new V3(0, 0.6, 0)), 4, dmg, id, "#ff3040", 0, "boom");
           }, 900);
         }
@@ -39799,7 +39928,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
   function shockwave(e, p, r, dmg, color) {
     fx.ring(p, color, 0.4, Math.max(2, r), 0.35);
     fx.burst(p, color, 24, 9, 0.3, 0.35, 0, 3);
-    net.send({ t: "fx", k: "pulse", p: p.toArray().map(r2), c: color, r: Math.max(2, r) });
+    say({ t: "fx", k: "pulse", p: p.toArray().map(r2), c: color, r: Math.max(2, r) });
     if (!dmg) return;
     for (const t2 of targets) {
       if (t2.id === e.id) continue;
@@ -39826,7 +39955,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     fx.zap([top, c], "#bfe0ff");
     fx.light(c, "#9fd8ff", 18, 0.2, 12);
     sfx.zap();
-    net.send({ t: "fx", k: "zap", pts: [top, c].map((v) => v.toArray().map(r2)) });
+    say({ t: "fx", k: "zap", pts: [top, c].map((v) => v.toArray().map(r2)) });
     dealDamage(t2.id, { dmg, kb: [0, 4, 0], from: owner, how: "zap" });
     if (owner === me.id) dmgNumber(c.clone().add(new V3(0, 0.6, 0)), dmg, true, false);
   }
@@ -39870,12 +39999,12 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     const mine = mines.filter((m) => m.local && m.owner === e.id);
     if (mine.length >= 8) {
       removeMine(mine[0].id);
-      net.send({ t: "fx", k: "mineX", id: mine[0].id });
+      say({ t: "fx", k: "mineX", id: mine[0].id });
     }
     const id = e.id + "-m" + mineSeq++;
     const M4 = addMineMesh(id, p, e.color);
     Object.assign(M4, { local: true, owner: e.id, dmg: 50 + e.stats.dmg * 0.6, r: 3.6 + e.stats.explode * 0.8, color: e.color });
-    net.send({ t: "fx", k: "mine", id, p: p.toArray().map(r2), c: e.color });
+    say({ t: "fx", k: "mine", id, p: p.toArray().map(r2), c: e.color });
   }
   function updateMines(dt) {
     for (let i = mines.length - 1; i >= 0; i--) {
@@ -39892,14 +40021,14 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
       }
       if (!boom) continue;
       removeMine(M4.id);
-      net.send({ t: "fx", k: "mineX", id: M4.id });
+      say({ t: "fx", k: "mineX", id: M4.id });
       explodeAt(M4.p.clone().add(new V3(0, 0.5, 0)), M4.r, M4.dmg, M4.owner, M4.color, 0, "boom");
     }
   }
   var fires = [];
   function addFirePatch(p, owner, burn, local) {
     fires.push({ p, owner, burn, local, t: 3, cd: {} });
-    if (local) net.send({ t: "fx", k: "fire", p: p.toArray().map(r2), o: owner });
+    if (local) say({ t: "fx", k: "fire", p: p.toArray().map(r2), o: owner });
   }
   function updateFire(dt) {
     for (let i = fires.length - 1; i >= 0; i--) {
@@ -39987,7 +40116,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     if (K.dash) {
       startSlashDash(e, fwd, base);
       sfx.slash(v, false);
-      net.send({ t: "fx", k: "knife", o: e.id, h: 0, kk: e.knifeKind, sd: e.swingDir, p: e.pos.toArray().map(r2), f: fwd.toArray().map(r2), r: r2(reach), sc: e.scale, hp: [] });
+      say({ t: "fx", k: "knife", o: e.id, h: 0, kk: e.knifeKind, sd: e.swingDir, p: e.pos.toArray().map(r2), f: fwd.toArray().map(r2), r: r2(reach), sc: e.scale, hp: [] });
       return;
     }
     for (const t2 of targets) {
@@ -40056,7 +40185,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     sfx.slash(v, hitPts.length > 0);
     if (K.quake) sfx.slam();
     knifeVisual(e.pos, e.scale, fwd, e.knifeKind, e.swingDir, reach, e === me);
-    net.send({ t: "fx", k: "knife", o: e.id, h: hitPts.length ? 1 : 0, kk: e.knifeKind, sd: e.swingDir, p: e.pos.toArray().map(r2), f: fwd.toArray().map(r2), r: r2(reach), sc: e.scale, hp: hitPts });
+    say({ t: "fx", k: "knife", o: e.id, h: hitPts.length ? 1 : 0, kk: e.knifeKind, sd: e.swingDir, p: e.pos.toArray().map(r2), f: fwd.toArray().map(r2), r: r2(reach), sc: e.scale, hp: hitPts });
   }
   var _bt = new V3();
   function bladeTip(e, fwd) {
@@ -40079,7 +40208,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
       }
       waveLaunchFx(tip, K, e === me);
       sfx.wave(e === me ? 1 : hearVol(tip));
-      net.send({ t: "fx", k: "kwave", o: e.id, kk: kind, sd, p: tip.toArray().map(r2), w: dirs, sz: r2(ws.size), sp: r2(ws.speed), pc: ws.pierce ? 1 : 0 });
+      say({ t: "fx", k: "kwave", o: e.id, kk: kind, sd, p: tip.toArray().map(r2), w: dirs, sz: r2(ws.size), sp: r2(ws.speed), pc: ws.pierce ? 1 : 0 });
     };
     if (delay) later(go, delay);
     else go();
@@ -40131,7 +40260,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
       const leech = (st.lifesteal || 0) + (st.knifeLeech || 0);
       if (isLocal(e) && leech) heal(e, dmg * leech);
       knifeHitFx(c, K, d, e.swingDir);
-      net.send({ t: "fx", k: "knife", o: e.id, h: 1, kk: e.knifeKind, sd: e.swingDir, hp: [c.toArray().map(r2)] });
+      say({ t: "fx", k: "knife", o: e.id, h: 1, kk: e.knifeKind, sd: e.swingDir, hp: [c.toArray().map(r2)] });
       if (e === me) {
         hitmarker(true);
         dmgNumber(c, dmg, crit, false);
@@ -40146,7 +40275,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
       const c1 = center(e);
       fx.streak(e.sdFrom, c1, K.c, 0.32, 0.35);
       fx.burst(c1, K.c, 20, 6, 0.25, 0.4, 0, 2);
-      net.send({ t: "fx", k: "kfx", a: e.sdFrom.toArray().map(r2), b: c1.toArray().map(r2), c: K.c });
+      say({ t: "fx", k: "kfx", a: e.sdFrom.toArray().map(r2), b: c1.toArray().map(r2), c: K.c });
       e.swingDir = -e.swingDir;
       e.avatar.swipe(e.swingDir);
       if (e === me) vm.swipe(e.swingDir);
@@ -40175,7 +40304,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     fx.smokePuff(from, 6, 0.5, 0.8, 0.6, 0.2, 2);
     fx.burst(from, "#9b5cff", 24, 5, 0.3, 0.5, 0, 2);
     fx.burst(center(e), "#9b5cff", 24, 5, 0.3, 0.5, 0, 2);
-    net.send({ t: "fx", k: "kfx", a: from.toArray().map(r2), b: center(e).toArray().map(r2), c: "#9b5cff" });
+    say({ t: "fx", k: "kfx", a: from.toArray().map(r2), b: center(e).toArray().map(r2), c: "#9b5cff" });
     if (e === me) {
       sfx.airJump();
       floatText("an.blink", "#c9a2ff");
@@ -40191,7 +40320,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
       dirs.push(d.toArray().map(r2));
     }
     fx.burst(c, "#ffffff", 20, 8, 0.15, 0.3, 4, 2);
-    net.send({ t: "fx", k: "kwave", o: e.id, kk: e.knifeKind, sh: 1, p: c.toArray().map(r2), w: dirs });
+    say({ t: "fx", k: "kwave", o: e.id, kk: e.knifeKind, sh: 1, p: c.toArray().map(r2), w: dirs });
   }
   function chainZap(e, first, dmg, n) {
     const pts = [center(first)], done = /* @__PURE__ */ new Set([e.id, first.id]);
@@ -40216,7 +40345,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     }
     if (pts.length > 1) {
       fx.zap(pts, "#9fd8ff");
-      net.send({ t: "fx", k: "zap", pts: pts.map((p) => p.toArray().map(r2)) });
+      say({ t: "fx", k: "zap", pts: pts.map((p) => p.toArray().map(r2)) });
       sfx.zap();
     } else fx.sparks(pts[0], null, "#9fd8ff", 16);
   }
@@ -40471,7 +40600,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     const p = muzzlePos(e);
     const v = dir.clone().multiplyScalar(32).add(new V3(0, 5, 0)).add(e.vel.clone().multiplyScalar(0.5));
     addThrown({ owner: e.id, local: true, p, v, n: st.throwN, st, color: e.color, conf: st.confetti, g: heldKey(e) });
-    net.send({ t: "fx", k: "throw", o: e.id, g: heldKey(e), p: p.toArray().map(r2), v: v.toArray().map(r2), c: e.color });
+    say({ t: "fx", k: "throw", o: e.id, g: heldKey(e), p: p.toArray().map(r2), v: v.toArray().map(r2), c: e.color });
     e.gunAway = 1.3;
     e.throwCd = st.throwCd;
     sfx.throwSnd();
@@ -40514,7 +40643,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
       for (let k = 0; k < T.n; k++) makeBullet(fake, T.p, randSphere(), 1, { mini: true, dmgMul: 0.55, sizeMul: 0.8, speedMul: 0.6, lifeMul: 0.7 });
       if (T.conf) {
         fx.confetti(T.p, 60);
-        net.send({ t: "fx", k: "conf", p: T.p.toArray().map(r2) });
+        say({ t: "fx", k: "conf", p: T.p.toArray().map(r2) });
       }
     }
   }
@@ -40751,7 +40880,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
   }
   function removeBot(b) {
     b.avatar.dispose();
-    net.send({ t: "leave", id: b.id });
+    say({ t: "leave", id: b.id });
   }
   function los(a2, b) {
     const d = b.clone().sub(a2), l = d.length();
@@ -40804,9 +40933,9 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     }
     return !world.raycast(_eye.set(p.x, p.y + 0.8, p.z), _dir.set(dx, 0, dz), 1.1);
   }
-  var TURNS = [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, 3.14];
+  var TURNS2 = [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, 3.14];
   function safeDir(b, wx, wz, look) {
-    for (const a2 of TURNS) {
+    for (const a2 of TURNS2) {
       const c = Math.cos(a2), q = Math.sin(a2) * b.strafe, x = wx * c - wz * q, z = wx * q + wz * c;
       if (walkable(b, x, z, look)) return [x, z, a2];
     }
@@ -40871,6 +41000,9 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
       b.dodgeT = 0.5;
     } else b.dodgeT = rand(0.25, 0.45);
   }
+  var inAir = (t2) => !!t2 && !t2.dummy && !t2.onGround && !(t2.slideT > 0);
+  var airMiss = (t2, dist) => inAir(t2) ? (1.2 + dist * 0.05 + (t2.vel ? t2.vel.length() : 0) * 0.05) * (1 - 0.3 * botD) : 0;
+  var botAir = (owner, t2) => /^bot-/.test(owner) && inAir(t2);
   function updateBot(b, dt) {
     botCatchUp(b, dt);
     if (!b.alive) {
@@ -40964,7 +41096,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
         const c = center(foe);
         b.yaw = Math.atan2(-(c.x - b.pos.x), -(c.z - b.pos.z));
         const m = muzzlePos(b);
-        shoot(b, m, jitter(c.add(b.aimOff).sub(m).normalize(), 0.06));
+        shoot(b, m, jitter(c.add(b.aimOff).addScaledVector(randSphere(), Math.cbrt(Math.random()) * airMiss(foe, dist)).sub(m).normalize(), 0.06));
         b.fireCd = 1 / (gst(b).rate * 0.3) + rand(0.2, 0.5);
       } else b.yaw = angLerp(b.yaw, d > 0.6 ? Math.atan2(-wx, -wz) : Math.atan2(b.pos.x - foe.pos.x, b.pos.z - foe.pos.z), 1 - Math.exp(-6 * dt));
       b.pitch *= 0.9;
@@ -40994,9 +41126,10 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
       if (b.react <= 0 && b.guardT <= 0 && b.fireCd <= 0 && b.reload <= 0 && b.ammo > 0 && b.gunAway <= 0 && !b.knifeOut && b.swapT <= 0) {
         const m = muzzlePos(b);
         const tv = b.target.vel || new V3();
-        const lead = c.clone().addScaledVector(tv, Math.min(0.5, m.distanceTo(c) / gst(b).speed) * rand(0.2, 0.9)).add(b.aimOff);
+        const lead = c.clone().addScaledVector(tv, Math.min(0.5, m.distanceTo(c) / gst(b).speed) * rand(0.2, 0.9)).add(b.aimOff).addScaledVector(randSphere(), Math.cbrt(Math.random()) * airMiss(b.target, dist));
         shoot(b, m, jitter(lead.sub(m).normalize(), 0.02));
         b.fireCd = 1 / (gst(b).rate * rateMult(b) * (0.38 + 0.27 * botD)) + rand(0.05, 0.3) * (1 - botD * 0.6);
+        if (inAir(b.target)) b.fireCd *= 1.4;
       }
       if (b.stats.throwN > 0 && Math.random() < 5e-3) throwGun(b, c.clone().sub(muzzlePos(b)).normalize());
       if (b.knifeOut && b.swapT <= 0 && b.knifeCd <= 0 && (center(b).distanceTo(c) < b.stats.knifeRange + 0.5 || bws && dist < 15 && Math.random() < 0.04)) {
@@ -41131,8 +41264,8 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
   }
   setInterval(() => {
     if (!inGame) return;
-    net.send(stateMsg(me));
-    for (const b of bots) net.send(stateMsg(b));
+    say(stateMsg(me));
+    for (const b of bots) say(stateMsg(b));
   }, 33);
   function onState(m) {
     if (m.id === me.id || botById(m.id)) return;
@@ -41303,7 +41436,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     fx.shake = Math.max(fx.shake, clamp3(1 - camera.position.distanceTo(p) / (r * 8 + 10), 0, 1) * 0.9);
   }
   function onMessage(m) {
-    if (!m || !m.t) return;
+    if (!m || !m.t || leftMatch || tut) return;
     switch (m.t) {
       case "s":
         onState(m);
@@ -41331,7 +41464,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
       case "chat": {
         const e = entityById(m.id);
         if (!e || e === me || botById(m.id) || typeof m.x !== "string") break;
-        const said = m.x.replace(/\s+/g, " ").trim().slice(0, 80);
+        const said = safeChat(m.x.replace(/\s+/g, " ").trim().slice(0, 80));
         if (typeof m.b === "string" && /^[kd][0-7]$/.test(m.b)) showChat(e, () => t("bot." + m.b));
         else if (said) showChat(e, () => said);
         break;
@@ -41341,6 +41474,10 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
   var netState = "connecting";
   var netText = ["net.connecting"];
   function onNetStatus(s, key, params) {
+    if (tut) {
+      tut.net = [s, [key, params]];
+      return;
+    }
     netState = s;
     netText = [key, params];
     botTimer = 0;
@@ -41717,7 +41854,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     for (const id of me.upgrades) counts.set(id, (counts.get(id) || 0) + 1);
     const list = [...counts.entries()].sort((a2, b) => RARITY[UPGRADES[b[0]].rarity].idx - RARITY[UPGRADES[a2[0]].rarity].idx);
     const low = innerHeight > innerWidth && innerHeight <= 700;
-    const most = !touchMode ? 1e9 : low ? innerWidth < 300 ? 6 : 8 : 11;
+    const most = !touchMode ? 1e9 : low ? innerWidth < 300 ? 6 : 8 : innerHeight <= 350 ? 5 : 11;
     $("owned").innerHTML = list.slice(0, list.length > most + 1 ? most : list.length).map(([id, n]) => {
       const u = UPGRADES[id];
       return `<div class="own" style="--rc:${RARITY[u.rarity].color}"><img src="${iconURL(u.icon, u.rarity, 64)}">${n > 1 ? `<b>\xD7${n}</b>` : ""}<span>${esc(tn(u.name))}</span></div>`;
@@ -41804,18 +41941,23 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     $("tutExit").classList.remove("hidden");
     later(() => announce(() => t("an.tutorial"), "#22d3ee"), 400);
   }
-  function exitTutorial() {
-    if (!tut) return;
+  function exitToMenu() {
+    if (!inGame) return;
     cancelRoundTimers();
+    while (bots.length) removeBot(bots.pop());
+    say({ t: "leave", id: me.id });
+    for (const id of [...others.keys()]) removeOther(id);
     inGame = false;
     mouseFreed = false;
     markPlaying();
-    while (bots.length) removeBot(bots.pop());
-    for (const d of tut.dummies) scene.remove(d.avatar.root);
-    tut.map.hide();
-    [netState, netText] = tut.net;
-    tut = null;
-    labelCanvas();
+    leftMatch = netStarted;
+    if (tut) {
+      for (const d of tut.dummies) scene.remove(d.avatar.root);
+      tut.map.hide();
+      [netState, netText] = tut.net;
+      tut = null;
+      labelCanvas();
+    }
     botTimer = noBotsT = botD = topUps = 0;
     while (bullets.length) removeBullet(bullets.length - 1);
     outShots.clear();
@@ -42034,7 +42176,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
   }
   function drawDummy(d, dps, kbs, idle) {
     d.redraw = () => drawDummy(d, dps, kbs, idle);
-    const g = d.statCv.getContext("2d");
+    const g = d.statCv.getContext("2d", { willReadFrequently: true });
     setDir(g, t("dm.title"));
     g.clearRect(0, 0, 512, 176);
     g.fillStyle = "rgba(10,6,22,.78)";
@@ -42145,14 +42287,19 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     txt = String(txt).replace(/\s+/g, " ").trim().slice(0, 80);
     if (!txt || now2() - lastChatT < 0.7) return;
     lastChatT = now2();
+    const safe = safeChat(txt);
+    if (safe !== txt) {
+      txt = safe;
+      addChatLine("", "#9ca3af", () => t("msg.chatSafe"));
+    }
     showChat(me, () => txt);
-    if (!tut) net.send({ t: "chat", id: me.id, x: txt });
+    if (!tut) say({ t: "chat", id: me.id, x: txt });
   }
   function botSay(b, lines) {
     const code = lines + (Math.random() * 8 | 0);
     later(() => {
       showChat(b, () => t("bot." + code));
-      if (!tut) net.send({ t: "chat", id: b.id, x: DICT.en["bot." + code], b: code });
+      if (!tut) say({ t: "chat", id: b.id, x: DICT.en["bot." + code], b: code });
     }, 400 + Math.random() * 900);
   }
   function showChat(e, txt) {
@@ -42211,10 +42358,13 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     camera.aspect = W2 / H2;
     camera.updateProjectionMatrix();
     renderer.setSize(W2, H2);
-    composer.setSize(W2, H2);
-    bloom.resolution.set(W2, H2);
-    const pr = renderer.getPixelRatio();
-    fxaa.material.uniforms.resolution.value.set(1 / (W2 * pr), 1 / (H2 * pr));
+    fitPictures();
+  }
+  function fitPictures() {
+    const v = renderer.getSize(new Vector2()), pr = renderer.getPixelRatio();
+    composer._pixelRatio = pr;
+    composer.setSize(v.x, v.y);
+    fxaa.material.uniforms.resolution.value.set(1 / (v.x * pr), 1 / (v.y * pr));
   }
   addEventListener("resize", onResize);
   addEventListener("resize", () => {
@@ -42309,7 +42459,45 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
         drawMinimap();
       }
     }
-    if (shown3D) composer.render();
+    if (shown3D) {
+      const away = hideUnseen(t2);
+      composer.render();
+      for (const r of away) r.visible = r.matrixWorldAutoUpdate = true;
+    }
+  }
+  var frustum = new Frustum();
+  var viewM = new Matrix4();
+  var ball = new Sphere();
+  var awayList = [];
+  function hideUnseen(t2) {
+    awayList.length = 0;
+    frustum.setFromProjectionMatrix(viewM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse.copy(camera.matrixWorld).invert()));
+    const focal = renderer.domElement.height / 2 / Math.tan(camera.fov * Math.PI / 360);
+    const see = (av, scale) => {
+      const R2 = av.root;
+      if (!R2.visible) return;
+      const d = camera.position.distanceTo(R2.position);
+      ball.center.copy(R2.position);
+      ball.center.y += 1.5 * scale;
+      ball.radius = 4 * scale + 1;
+      if (!frustum.intersectsSphere(ball) && (!sun.castShadow || d > 85)) {
+        R2.visible = R2.matrixWorldAutoUpdate = false;
+        awayList.push(R2);
+        return;
+      }
+      if (t2 < (av.pieceT || 0)) return;
+      av.pieceT = t2 + 250;
+      const least = 0.5 * d / (focal * scale);
+      R2.traverse((o) => {
+        if (!o.isMesh) return;
+        const g = o.geometry;
+        if (!g.boundingSphere) g.computeBoundingSphere();
+        o.layers.mask = d > 12 && (g.boundingSphere.radius + g.boundingSphere.center.length()) * Math.max(o.scale.x, o.scale.y, o.scale.z) < least ? 0 : 1;
+      });
+    };
+    for (const b of bots) see(b.avatar, b.scale);
+    for (const o of others.values()) see(o.avatar, o.scale);
+    return awayList;
   }
   buildMenu();
   drawLanguage();
@@ -42328,7 +42516,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
     profileHere = true;
     if (p.name && !IU_NAME) {
       me.name = p.name;
-      $("nameInput").value = p.name;
+      showName();
     }
     if (p.color) {
       me.color = p.color;
@@ -42349,10 +42537,7 @@ Ninja School|l|ghost|slide*1.3 leap*1.25 guardCd*0.7
       $("quality").value = quality;
       applyQuality();
     }
-    if (p.sens) {
-      sens = p.sens;
-      $("sens").value = sens;
-    }
+    if (p.sens) setSens(p.sens);
   }).catch(() => {
     profileHere = true;
   });

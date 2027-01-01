@@ -45,7 +45,7 @@ const tc = {};
 function tex(key, draw) {
   if (tc[key]) return tc[key];
   const c = document.createElement('canvas'); c.width = c.height = 128;
-  draw(c.getContext('2d'));
+  draw(c.getContext('2d', { willReadFrequently: true }));
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   return (tc[key] = t);
 }
@@ -210,7 +210,7 @@ const BACKS = [
 ];
 
 // ---------------------------------------------------------------- EFFECTS around the player (models here, particles in styles.js)
-const disc = (key, draw) => { const m = mc['disc' + key]; if (m) return m; const c = document.createElement('canvas'); c.width = c.height = 256; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return (mc['disc' + key] = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false, color: new THREE.Color(1.9, 1.9, 1.9) })); };
+const disc = (key, draw) => { const m = mc['disc' + key]; if (m) return m; const c = document.createElement('canvas'); c.width = c.height = 256; draw(c.getContext('2d', { willReadFrequently: true })); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return (mc['disc' + key] = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false, color: new THREE.Color(1.9, 1.9, 1.9) })); };
 const plane = (w) => G('plane' + w, () => new THREE.PlaneGeometry(w, w));
 const AURAS = [
   { n: 'Magic Circle', b: () => { const m = disc('magic', (g) => { g.translate(128, 128); g.strokeStyle = '#b06bff'; g.lineWidth = 5; for (const r of [120, 100, 52]) { g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke(); } g.lineWidth = 3; for (const o of [0, Math.PI / 3]) { g.beginPath(); for (let i = 0; i < 4; i++) g.lineTo(Math.cos(o + i * 2.0944) * 100, Math.sin(o + i * 2.0944) * 100); g.stroke(); } g.fillStyle = '#e0c4ff'; for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; g.beginPath(); g.arc(Math.cos(a) * 110, Math.sin(a) * 110, 4, 0, 7); g.fill(); } });
